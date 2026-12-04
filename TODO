@@ -29,6 +29,38 @@ Erste Spalte 'Backend', Zweite Spalte 'Frontend'
    In epghttpd per WebSocket (MHD upgrade) + forkpty(ssh) + xterm.js nur mit Login und eigenem Benutzerrecht, möglichst HTTPS
    Nur über Konfig Option aktivierbar
 
+++ Doppelte Aufnahmen bei VDRs, die Aufnahmen eines anderen VDR per NFS einbinden (z.B. yavdr 'Recordings_on_<host>(nfs)')
+   Ursache: der einbindende VDR meldet die fremden Aufnahmen als eigene (OWNER = eigene uuid, usecommonrecfolder = 0),
+   md5path wird aus dem Pfad inkl. Link-Präfix gebildet -> anderer Schlüssel, gleiche Aufnahme zweimal in recordinglist
+   (WebIf Übersicht 'Letzte Aufnahmen', Aufnahmeliste, Kachel 'Aufnahmen' zählt doppelt)
+   usecommonrecfolder hilft nicht: OWNER wird leer, md5path bleibt wegen des Präfix verschieden
+   Idee: epg2vdr Option UseCommonRecFolder um dritten Zustand 'Mixed' erweitern
+     -> eigene Aufnahmen wie bisher mit eigener uuid, Kopien fremder VDRs werden erkannt und nicht eingetragen
+     -> Name des Links ist pro VDR verschieden (und nicht nur yavdr) -> kein konfigurierter Ordner,
+        Erkennung ohne Präfix über das Ende des Pfads
+   Schlüssel für 'gleiche Aufnahme': Namensordner/.rec-Name + timerid
+     -> timerid steht im Timer-Aux, VDR übernimmt ihn in die info Datei: '@ <epgd>...<timerid>n</timerid>...</epgd>'
+        wird bisher beim Einlesen der Aufnahmen nicht ausgewertet, recordinglist hat kein Feld dafür
+     -> timers.id ist AUTO_INCREMENT der zentralen Tabelle -> über alle VDRs eindeutig
+        auch nach Zurücksetzen des Zählers eindeutig zusammen mit dem .rec-Namen (andere Startzeit)
+     -> .rec-Name: Startzeit Timer, Kanalnummer, Instanz-ID ('YYYY-MM-DD.hh.mm.<kanal>-<instanz>.rec')
+        unterbrochene Aufnahme schreibt in dasselbe .rec weiter (nur neue .ts)
+     -> Schnitt: info inkl. @-Zeile wird kopiert (gleiche timerid), '%' vor dem Namensordner,
+        Startzeit = Start + erste Marke auf Minuten gerundet (VDR cutter.c EditedFileName) -> neuer .rec-Name
+        nur bei erster Marke < 0:30 gleicher .rec-Name -> dann unterscheidet nur '%' im Namensordner
+     -> Aufnahmen ohne timerid (alt, fremde Timer): nur Namensordner/.rec-Name + starttime
+   Offen: Reihenfolge - der einbindende VDR liest die Aufnahme ggf. vor dem Besitzer ein -> späteres Aufräumen nötig
+   Offen: 'duration' der NFS-Kopien weicht teils ab (z.B. 9601 statt 4800 s), Ursache unbekannt
+
++- WebIf Übersicht 'Laufende Aufnahmen' zeigt deaktivierte Timer und Umschalt-Timer
+   Ursache: overview.js 'd.running' nimmt state 'R' ODER Zeitfenster (start <= jetzt < end), das Zeitfenster
+   prüft weder 'active' noch 'type' -> geladen werden alle state P,R mit action 'A', deaktivierte Timer haben 'P'
+   Zeitfenster vermutlich zum Überbrücken bis epg2vdr nach dem Start 'R' setzt (Annahme, nicht kommentiert)
+   Lösung: Zeitfenster nur für aktive Aufnahme-Timer
+     state === 'R' || (active && type !== 'V' && start <= jetzt && end > jetzt)
+   Folge: deaktivierte Timer mit vergangener Startzeit erscheinen weder in 'Laufende Aufnahmen' noch in 'Nächste Timer'
+   PR-Kandidat (Code von horchi)
+
 --------------------------------------------------------
 Braucht man dass wirklich?
 --------------------------------------------------------
