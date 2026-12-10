@@ -61,6 +61,19 @@ Erste Spalte 'Backend', Zweite Spalte 'Frontend'
    Folge: deaktivierte Timer mit vergangener Startzeit erscheinen weder in 'Laufende Aufnahmen' noch in 'Nächste Timer'
    PR-Kandidat (Code von horchi)
 
+++ Doppelte Titel einer Serie teilen sich eine Zeile in 'episodes' (gefunden 2026-12-10)
+   Ursache: Primärschlüssel compname + comppartname + lang, Staffel/Folge/Nummer gehören nicht dazu
+     -> storeToTable() findet beim zweiten gleichen Titel die Zeile des ersten und überschreibt sie,
+        die letzte Zeile der Datei gewinnt
+   Umfang 2026-12-10: 277 Serien, 1487 überschriebene Zeilen (contrib/eplists-test/dups.py)
+     z.B. Weissensee 1x06/4x06 'Am Ende des Tages', 2 Broke Girls 3x23/5x22 'Verzockt', 24 1x08/4x01
+   Events werden nur über den Titel zugeordnet (series.c: COMPSHORTTEXT gegen COMPPARTNAME)
+   Lösung bräuchte Staffel/Folge im Schlüssel und eine Regel, welche Folge ein Event bei doppeltem Titel bekommt
+   In PR #32 (2026-12-10) horchi angeboten -> seine Richtung abwarten
+
++  eplists 'Disney Classic Cartoons' 83x1 (Nr. 676): Titel fehlt in der Datei, epgd speichert '2003' als Titel
+   -> Zeile auf eplists korrigieren (30x4 / Nr. 449 am 2026-12-10 bereits korrigiert)
+
 --------------------------------------------------------
 Braucht man dass wirklich?
 --------------------------------------------------------
