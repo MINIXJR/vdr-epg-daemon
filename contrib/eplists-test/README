@@ -1,0 +1,27 @@
+eplists test tools
+==================
+
+Helpers used to check the eplists import of epgd (episode.c) against the
+real eplists data. Not needed for building or running epgd.
+
+fetch.py <output-dir>
+   Downloads all eplists files from www.eplists.de:2006 the same way epgd's
+   updateEpisodes() does with "GET all" and stores one file per series.
+   It identifies itself only as "HELLO epgtest". The full download is
+   about 2800 files / 14 MB - don't run it more often than needed.
+
+run-compare.sh <data-dir> [<build-dir>]
+   Parses every episode line of the downloaded files with the old sscanf()
+   parser (upstream <= 1.4.28, copied into harness.cc) and with the column
+   parser of episode.c (splitColumns()/toInt() are taken from the current
+   episode.c, the per-line logic in harness.cc mirrors storeToTable())
+   and prints every line with a different result.
+   Result on 2026-12-10: 170325 lines, 170317 identical, the 8 others
+   were skipped by the old parser (Weissensee season 4, 2 lines of
+   Disney Classic Cartoons without title).
+
+dups.py <data-dir>
+   Counts episode titles that occur more than once in one file after
+   epgd's prepareCompressed(). Such titles share one row in the episodes
+   table (key compname, comppartname, lang), the last line wins.
+   Result on 2026-12-10: 277 series, 1487 overwritten lines.
