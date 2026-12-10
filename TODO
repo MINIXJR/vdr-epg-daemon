@@ -74,6 +74,19 @@ Erste Spalte 'Backend', Zweite Spalte 'Frontend'
 +  eplists 'Disney Classic Cartoons' 83x1 (Nr. 676): Titel fehlt in der Datei, epgd speichert '2003' als Titel
    -> Zeile auf eplists korrigieren (30x4 / Nr. 449 am 2026-12-10 bereits korrigiert)
 
++  Massen-Rescrap von Aufnahmen blockiert die Timer-Aufträge von epg2vdr stundenlang (gefunden 2026-12-10)
+   Auslöser: leere 'episodes'-Tabelle -> Voll-Import, alle Zeilen neu = 'C'
+     -> markChangedEpisodeRecordings() (series.c) setzt scrnew=1 bei jeder Aufnahme mit Episodenbezug
+   2026-12-10 18:55: 22970 Aufnahmen markiert, davon 14957 gelöscht (state 'D'), Scraping ab 19:00:38
+     mit ~155/min (ca. 2,5 h); am 2026-12-08 (Build 277) genauso 22848
+   epg2vdr zählt esBusyScraping als busy (update.c: if (epgdBusy) continue;) -> keine Timer-Aufträge
+   Schwachstellen (Code von horchi, 1.4.19):
+     - markChangedEpisodeRecordings() markiert auch gelöschte Aufnahmen (state 'D')
+     - scrapNewRecordings() (update.c) läuft in einer einzigen Transaktion: ein epgd-Neustart
+       verwirft den ganzen Fortschritt, von außen nur mit READ UNCOMMITTED sichtbar
+   Mögliche Lösung: state 'D' ausschließen, in Blöcken committen
+   PR-Kandidat (Code von horchi)
+
 --------------------------------------------------------
 Braucht man dass wirklich?
 --------------------------------------------------------
