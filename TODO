@@ -87,6 +87,24 @@ Erste Spalte 'Backend', Zweite Spalte 'Frontend'
    Mögliche Lösung: state 'D' ausschließen, in Blöcken committen
    PR-Kandidat (Code von horchi)
 
++  channelmap-Generator /net/nase2021/VDR/epgd_create_chanmap.sh an den aktuellen Stand anpassen (2026-12-11)
+   NICHT unverändert ausführen - würde /etc/epgd/channelmap.conf mit veraltetem Inhalt ersetzen
+   Stand /etc/epgd/channelmap.conf 2026-12-11 (von Hand gepflegt, Backup channelmap.conf.20261211):
+     - 12 Kanäle entfernt, die nicht mehr in channels.conf stehen (CNBC, Genius Trend, meinTVshop,
+       NICER DICER TV, QVC UHD, SES UHD Demo Channel 1-6, '.') -> epg2vdr-Fehler "don't exist on this VDR"
+     - 52 fehlende Kanäle als vdr:000 eingetragen: Gruppe 'ARD Regional' (18) und alle IPTV-Kanäle (34)
+     -> deckt jetzt genau die 154 Kanäle von /var/lib/vdr/channels.conf ab
+   Abweichungen des Skripts:
+     - liest /net/nase2021/VDR/channels.conf (Stand 2025-10-25, 148 Kanäle, ohne 'ARD Regional')
+       statt der aktuellen /var/lib/vdr/channels.conf
+     - kennt nur tvm/tvsp (beide nicht mehr genutzt, in der Map auskommentiert), keine xmltv-Einträge
+       (8 Stück, z.B. SR Fernsehen, RTLup) -> von Hand ergänzte Zeilen gingen beim Neuerzeugen verloren
+     - schreibt 'vdr:000:0:0', die gepflegte Map nutzt 'vdr:000'
+     - Gruppenzeilen (':Name') werden nicht ausgefiltert (sed entfernt nur '.'), erzeugen leere Einträge
+     - Kanal-ID ohne RID (Feld 13) - aktuell ohne Folgen, kein Kanal hat eine RID
+     - Namenssuche grep -i "'Name'" ohne Anker und ohne Escaping ('.', '+'), kann mehrere Zeilen treffen
+     - Temp-Datei unter /tmp, 'echo -e' unter /bin/sh
+
 --------------------------------------------------------
 Braucht man dass wirklich?
 --------------------------------------------------------
