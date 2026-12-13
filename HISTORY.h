@@ -4,8 +4,8 @@
  * -----------------------------------
  */
 
-#define _VERSION     "1.4.28"
-#define VERSION_DATE "07.12.2026"
+#define _VERSION     "1.4.30"
+#define VERSION_DATE "13.12.2026"
 #define DB_API       8
 
 #ifdef GIT_REV
@@ -16,6 +16,14 @@
 
 /*
  * ------------------------------------
+
+2026-12-13: version 1.4.30 (horchi)
+   - Bugfix: VDR is woken for not assumed timers also without EPG update, wakeup hours are respected
+   - Bugfix: webif, not assumed timers showed 00:00-00:00 as time
+
+2026-12-12: version 1.4.29 (horchi)
+   - Bugfix: eplists import, empty extra columns are read correctly, removed values are cleared (MINIXJR)
+   - Bugfix: webif channel list, reloaded after saving (MINIXJR)
 
 2026-12-07: version 1.4.28 (horchi)
    - Change: webif remote control, name of the VDR passed to fb.html of osd2web
