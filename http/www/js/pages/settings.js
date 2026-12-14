@@ -173,6 +173,13 @@ function profileTab($body) {
 
       const $chFormat = $('<input class="input" placeholder="z.B. HD,SD">').val(val('chFormat'));
       const $timerVdr = select(vdrOpts(true), val('timerDefaultVDRuuid'));
+      const numInput = (name, max = 99) => $(`<input type="number" class="input input-num" min="0" max="${max}">`).val(val(name));
+      const $timerPrio = numInput('timerDefaultPriority');
+      const $timerLife = numInput('timerDefaultLifetime');
+
+      // parameter of epgd (for all users), shown here because it belongs to the timers
+
+      const $timerWakeup = hasRight(rights.configEdit) && byName.timerWakeupHours ? numInput('timerWakeupHours', 999) : null;
       const $mail = $('<input type="email" class="input">').val(val('mailReceiver'));
       const mailTypes = Object.entries(trt.messageTypes).map(([k, l]) => ({ k, cb: checkbox(l, String(val('messageMailTypes')).includes(k)) }));
       const searchAdv = checkbox('Suchoptionen standardmäßig anzeigen', val('searchAdv') == 1);
@@ -184,6 +191,9 @@ function profileTab($body) {
 
       controls.chFormat = () => $chFormat.val();
       controls.timerDefaultVDRuuid = () => $timerVdr.val() || '';
+      controls.timerDefaultPriority = () => $timerPrio.val();
+      controls.timerDefaultLifetime = () => $timerLife.val();
+      if ($timerWakeup) controls.timerWakeupHours = () => $timerWakeup.val();
       controls.mailReceiver = () => $mail.val();
       controls.messageMailTypes = () => mailTypes.filter((m) => m.cb.$cb.prop('checked')).map((m) => m.k).join('');
       controls.searchAdv = () => searchAdv.$cb.prop('checked') ? '1' : '0';
@@ -205,7 +215,8 @@ function profileTab($body) {
 
       const labels = {
          startPage: 'Startseite', logoPage: 'Seite hinter dem Logo', quickTimes: 'Schnellzeiten', maxListEntries: 'Max. Einträge',
-         mailReceiver: trp.mailReceiver, chFormat: trt.chFormat
+         mailReceiver: trp.mailReceiver, chFormat: trt.chFormat,
+         timerDefaultPriority: trt.prio, timerDefaultLifetime: trt.lifetime, timerWakeupHours: 'VDR zur Übernahme wecken (Std. vorher)'
       };
 
       $body.append($('<div class="settings-grid">').append(
@@ -221,7 +232,9 @@ function profileTab($body) {
             hfield('Constabel-Login', $constabel, 'p_constabelLoginPath')),
          card(tr.pages.timer.timerList,
             ...naming,
-            $('<div class="row">').append(hfield(trt.chFormat, $chFormat, 'p_chFormat', 'grow'), hfield('VDR', $timerVdr, 'p_timerDefaultVDRuuid', 'grow'))),
+            $('<div class="row">').append(hfield(trt.chFormat, $chFormat, 'p_chFormat', 'grow'), hfield('VDR', $timerVdr, 'p_timerDefaultVDRuuid', 'grow')),
+            $('<div class="row">').append(hfield(trt.prio, $timerPrio, 'p_timerDefaultPriority'), hfield(trt.lifetime, $timerLife, 'p_timerDefaultLifetime')),
+            $timerWakeup ? hfield('VDR zur Übernahme wecken (Std. vorher) – für alle Benutzer', $timerWakeup, 'p_timerWakeupHours') : null),
          card('Benachrichtigungen',
             hfield(trp.mailReceiver, $('<div class="row row-tight">').append($mail, $mailTest), 'p_mailReceiver'),
             field(trp.sendMessages, $('<div class="check-row">').append(mailTypes.map((m) => m.cb.$el)))),
@@ -817,6 +830,10 @@ function vdrsTab($body) {
 
 const ptNum = 0, ptTime = 1, ptBool = 2, ptAscii = 3, ptBitMask = 4;
 
+// epgd parameters shown at the profile tab
+
+const profileParams = ['timerWakeupHours'];
+
 // parameters sharing one help text
 
 const helpAlias = {
@@ -868,7 +885,7 @@ function systemTab($body) {
       const order = Object.keys(titles);
       const rank = (p) => { const i = order.indexOf(p.name); return i < 0 ? order.length : i; };
 
-      for (const p of params.filter((x) => x.owner === 'epgd').sort((a, b) => (rank(a) - rank(b)) || a.name.localeCompare(b.name))) {
+      for (const p of params.filter((x) => x.owner === 'epgd' && !profileParams.includes(x.name)).sort((a, b) => (rank(a) - rank(b)) || a.name.localeCompare(b.name))) {
          const v = p.value ?? p.default ?? '';
          let $ctl;
 
