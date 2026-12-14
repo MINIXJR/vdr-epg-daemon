@@ -58,6 +58,21 @@ Erste Spalte 'Backend', Zweite Spalte 'Frontend'
    In epghttpd per WebSocket (MHD upgrade) + forkpty(ssh) + xterm.js nur mit Login und eigenem Benutzerrecht, möglichst HTTPS
    Nur über Konfig Option aktivierbar
 
+++ Vor- und Nachlauf in den Timerdialogen (Timer und Suchtimer) und als Standardwert im Profil (2026-12-14)
+   Heute: Timer zu einer Sendung gehen ohne Zeiten an den VDR, er rechnet Beginn/Ende aus dem Event + eigenem Vor-/Nachlauf
+   Nicht ausreichend: STARTTIME/ENDTIME/DAY von epgd mitschicken
+     - Anlegen funktioniert, epg2vdr übernimmt die Werte aus der Zeile
+     - bei verschobener Sendung (taAdjust) rechnet epg2vdr neu mit dem Vor-/Nachlauf des VDR -> eigene Werte verloren
+     - verschobene Sendung vor der Übernahme (taCreate): Timer würde mit den alten Zeiten angelegt
+     - Vorlauf über Mitternacht: DAY muss der Vortag sein
+   Lösung: Vor-/Nachlauf in Minuten als eigene Spalten in timers und searchtimers (epg.dat, DB_API erhöhen)
+     - NULL = Vorgabe des VDR (wie PRIORITY/LIFETIME), keine festen Werte im Code
+     - epgd: aus dem Suchtimer in den Timer übernehmen
+     - epg2vdr: beim Anlegen und bei taAdjust damit rechnen, muss auf allen VDRs aktualisiert werden
+     - WebIf: Felder in beiden Dialogen, nur für Aufnahmen und Timer zu einer Sendung, Standardwerte im Profil
+   Nebenwirkung: längere Zeiten -> mehr Tunerkonflikte
+   Schemaänderung vorher mit horchi abstimmen
+
 ++ Doppelte Aufnahmen bei VDRs, die Aufnahmen eines anderen VDR per NFS einbinden (z.B. yavdr 'Recordings_on_<host>(nfs)')
    Ursache: der einbindende VDR meldet die fremden Aufnahmen als eigene (OWNER = eigene uuid, usecommonrecfolder = 0),
    md5path wird aus dem Pfad inkl. Link-Präfix gebildet -> anderer Schlüssel, gleiche Aufnahme zweimal in recordinglist
