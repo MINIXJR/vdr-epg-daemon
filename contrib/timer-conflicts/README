@@ -1,0 +1,20 @@
+Timer conflicts of VDRs with bonded sat tuners
+----------------------------------------------
+
+Prototype for a conflict check in epgd, the timer conflict check there only
+compares the number of transponders with the number of devices.
+
+Rules: tuners sharing a sat cable can only receive transponders with the same
+polarization and band at the same time, each tuner one transponder. One IPTV
+device per VDR. No DiSEqC. The VDRs and the number of their cables are set
+in conflicts.py (CAB).
+
+  conflicts.py     conflicts of the active timers, reads the timers and the
+                   channels by SVDRP
+  propose.py       which timer of each conflict could be moved to the other
+                   VDR, changes nothing
+  move-timers.sh   move timers to an other VDR, writes a dump of the rows to
+                   the current directory. CHANGES the timers.
+
+propose.py doesn't reserve a cable for live TV. The timers can change at any
+time, check again shortly before the recordings.
