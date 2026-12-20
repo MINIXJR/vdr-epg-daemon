@@ -500,6 +500,14 @@ export const sections = [
             Sendung lief schon), die Länge ab Timerbeginn geprüft – die Aufnahme gilt dann meist als unvollständig.
             Ausgeschaltet zählt bei solchen Timern nur die Zeit ab dem Aufnahmestart.</p>
          </div>
+         <div id="h_p_recErrorTolerance" class="help-param">
+            <h5>Fehlerstellen am Beginn und Ende der Sendung</h5>
+            <p>VDR (ab 2.7.2) merkt sich, an welchen Stellen einer Aufnahme der Empfang gestört war. epg2vdr ordnet sie ein:
+            in der Sendung, in der Werbung oder außerhalb der Sendung. Maßgeblich sind die Schnittmarken (z. B. von markad),
+            ohne Marken die von markad erkannten VPS-Zeiten und sonst die Zeiten des EPG. Nur im letzten Fall ist der
+            tatsächliche Beginn nicht bekannt: Stellen, die höchstens so viele Minuten vom geplanten Beginn oder Ende
+            entfernt sind, gelten als <i>unsicher</i>. Ändern sich die Schnittmarken, wird neu eingeordnet.</p>
+         </div>
          <div id="h_p_logo" class="help-param">
             <h5>Kanallogos</h5>
             <p>Die Logos liegen im Verzeichnis <code>channellogos</code> der Weboberfläche. Der Dateiname ist der

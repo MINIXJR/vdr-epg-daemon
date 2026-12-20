@@ -333,7 +333,8 @@ function recRow(r, showPath) {
             showPath && r.folderPath ? $('<div class="rec-path dim">').append(icon('folder'), $('<span>').text(r.folderPath)) : null),
          $('<div class="rec-meta">').append(
             $('<div>').text(formatDate(r.starttime, 'medium')),
-            $('<div class="dim">').text(formatTime(r.starttime) + ' · ' + Math.round((r.duration || 0) / 60) + ' ' + tr.minutes)),
+            $('<div class="dim">').text(formatTime(r.starttime) + ' · ' + Math.round((r.duration || 0) / 60) + ' ' + tr.minutes),
+            r.errspotsbc ? $('<div class="rec-errors">').attr('title', tr.pages.eventDetail.errorSpotsHint).append(icon('alert'), $('<span>').text(r.errspotsbc)) : null),
          !pg.select && hasRight(rights.recordings)
             ? iconButton('film', 'Im Browser abspielen').addClass('btn-flat rec-play').on('click', (ev) => {
                ev.stopPropagation();
