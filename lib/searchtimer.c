@@ -8,6 +8,7 @@
 #include "python.h"
 #include "searchtimer.h"
 
+#include <algorithm>
 #include <list>
 #include <set>
 
@@ -73,7 +74,8 @@ cSearchTimer::cSearchTimer(cFrame* aParent)
    selectAllTimer = 0;
    selectRPTimerByEvent = 0;
    selectTimerByEventId = 0;
-   selectConflictingTimers = 0;
+   selectVdrDevices = 0;
+   selectVdrChannels = 0;
    selectFailedTimerByEvent = 0;
    selectSearchTimerByName = 0;
    selectSearchTimerById = 0;
@@ -125,6 +127,12 @@ int cSearchTimer::initDb()
 
    vdrDb = new cDbTable(connection, "vdrs");
    if ((status = vdrDb->open(yes)) != success) return status;
+
+   vdrDevicesDb = new cDbTable(connection, "vdrdevices");
+   if ((status = vdrDevicesDb->open(yes)) != success) return status;
+
+   vdrChannelsDb = new cDbTable(connection, "vdrchannels");
+   if ((status = vdrChannelsDb->open(yes)) != success) return status;
 
    // ----------
    // select ...
@@ -212,11 +220,13 @@ int cSearchTimer::initDb()
 
    status += selectChannelFromMap->prepare();
 
-   // select t.*, v.name, v.tunercount
+   // select t.*, v.name
    //   from timers t, vdrs v
-   //     where t.state in ('P','R')
+   //     where t.state in ('P','R','U')     -> 'U' not yet taken by the VDR
+   //       and  t.active = 1
+   //       and  (t.type <> 'V' or t.type is null)
+   //       and  t.action not in ('D','T')   -> requested to be deleted / rejected
    //       and  t.vdruuid = v.uuid
-   //   order by t.day, t.starttime
 
    selectAllTimer = new cDbStatement(timerDb);
 
@@ -225,13 +235,14 @@ int cSearchTimer::initDb()
    selectAllTimer->bindAllOut();
    selectAllTimer->setBindPrefix("v.");
    selectAllTimer->bind(vdrDb, "NAME", cDBS::bndOut, ", ");
-   selectAllTimer->bind(vdrDb, "TUNERCOUNT", cDBS::bndOut, ", ");
    selectAllTimer->build(" from %s t, %s v ", timerDb->TableName(), vdrDb->TableName());
-   selectAllTimer->build(" where t.%s in ('P','R')", timerDb->getField("STATE")->getDbName());
+   selectAllTimer->build(" where t.%s in ('P','R','U')", timerDb->getField("STATE")->getDbName());
+   selectAllTimer->build(" and t.%s = 1", timerDb->getField("ACTIVE")->getDbName());
+   selectAllTimer->build(" and t.%s not in ('D','T')", timerDb->getField("ACTION")->getDbName());
+   selectAllTimer->build(" and (t.%s <> '%c' or t.%s is null)",
+                         timerDb->getField("TYPE")->getDbName(), ttView,
+                         timerDb->getField("TYPE")->getDbName());
    selectAllTimer->build(" and t.VDRUUID = v.UUID");
-   selectAllTimer->build(" order by t.%s, t.%s",
-                         timerDb->getField("DAY")->getDbName(),
-                         timerDb->getField("STARTTIME")->getDbName());
 
    status += selectAllTimer->prepare();
 
@@ -263,49 +274,35 @@ int cSearchTimer::initDb()
 
    status += selectTimerByEventId->prepare();
 
-/*
-   // select * from timers
-   //  where state in ('P','R')
-   //        and active = 1
-   //        and day + starttime div 100 * 60 * 60 + starttime % 100 * 60 >= ?
-   //        and day + starttime div 100 * 60 * 60 + starttime % 100 * 60 <= ?
-   //        and vdruuid = ?
-   //     group by SUBSTRING_INDEX(channelid, '-', 3);
+   // select device, bondgroup
+   //   from vdrdevices
+   //     where vdruuid = ?
 
-   selectConflictingTimers = new cDbStatement(timerDb);
+   selectVdrDevices = new cDbStatement(vdrDevicesDb);
 
-   selectConflictingTimers->build("select ");
-   selectConflictingTimers->bindAllOut();
-   selectConflictingTimers->build(" from %s where %s in ('P','R')",
-                                  timerDb->TableName(), timerDb->getField("STATE")->getDbName());
-   selectConflictingTimers->build(" and active = 1");
-   selectConflictingTimers->bindText("day + starttime div 100 * 60 * 60 + starttime % 100 * 60", &startValue, ">=", " and ");
-   selectConflictingTimers->bindText("day + starttime div 100 * 60 * 60 + starttime % 100 * 60", &endValue, "<=", " and ");
-   selectConflictingTimers->bind("VDRUUID", cDBS::bndIn | cDBS::bndSet, " and ");
-   selectConflictingTimers->build(" group by SUBSTRING_INDEX(channelid, '-', 3)");
+   selectVdrDevices->build("select ");
+   selectVdrDevices->bind("DEVICE", cDBS::bndOut);
+   selectVdrDevices->bind("BONDGROUP", cDBS::bndOut, ", ");
+   selectVdrDevices->build(" from %s where ", vdrDevicesDb->TableName());
+   selectVdrDevices->bind("VDRUUID", cDBS::bndIn | cDBS::bndSet);
 
-   status += selectConflictingTimers->prepare();
-*/
+   status += selectVdrDevices->prepare();
 
-   // select * from timers
-   //  where state in ('P','R')
-   //        and active = 1
-   //        and day + starttime div 100 * 60 * 60 + starttime % 100 * 60 >= ?
-   //        and day + starttime div 100 * 60 * 60 + starttime % 100 * 60 <= ?
-   //        and vdruuid = ?
+   // select channelid, device, transponder, bondkey
+   //   from vdrchannels
+   //     where vdruuid = ?
 
-   selectConflictingTimers = new cDbStatement(timerDb);
+   selectVdrChannels = new cDbStatement(vdrChannelsDb);
 
-   selectConflictingTimers->build("select ");
-   selectConflictingTimers->bindAllOut();
-   selectConflictingTimers->build(" from %s where %s in ('P','R')",
-                                  timerDb->TableName(), timerDb->getField("STATE")->getDbName());
-   selectConflictingTimers->build(" and active = 1");
-   selectConflictingTimers->bindText("day + starttime div 100 * 60 * 60 + starttime % 100 * 60", &startValue, ">=", " and ");
-   selectConflictingTimers->bindText("day + starttime div 100 * 60 * 60 + starttime % 100 * 60", &endValue, "<=", " and ");
-   selectConflictingTimers->bind("VDRUUID", cDBS::bndIn | cDBS::bndSet, " and ");
+   selectVdrChannels->build("select ");
+   selectVdrChannels->bind("CHANNELID", cDBS::bndOut);
+   selectVdrChannels->bind("DEVICE", cDBS::bndOut, ", ");
+   selectVdrChannels->bind("TRANSPONDER", cDBS::bndOut, ", ");
+   selectVdrChannels->bind("BONDKEY", cDBS::bndOut, ", ");
+   selectVdrChannels->build(" from %s where ", vdrChannelsDb->TableName());
+   selectVdrChannels->bind("VDRUUID", cDBS::bndIn | cDBS::bndSet);
 
-   status += selectConflictingTimers->prepare();
+   status += selectVdrChannels->prepare();
 
    // select * from timers
    //   where
@@ -374,7 +371,8 @@ int cSearchTimer::exitDb()
       delete selectDoneTimer;           selectDoneTimer = 0;
       delete selectChannelFromMap;      selectChannelFromMap = 0;
       delete selectAllTimer;            selectAllTimer = 0;
-      delete selectConflictingTimers;   selectConflictingTimers = 0;
+      delete selectVdrDevices;          selectVdrDevices = 0;
+      delete selectVdrChannels;         selectVdrChannels = 0;
       delete selectRPTimerByEvent;      selectRPTimerByEvent = 0;
       delete selectTimerByEventId;      selectTimerByEventId = 0;
       delete selectFailedTimerByEvent;  selectFailedTimerByEvent = 0;
@@ -389,6 +387,8 @@ int cSearchTimer::exitDb()
       delete timerDb;                   timerDb = 0;
       delete timersDoneDb;              timersDoneDb = 0;
       delete vdrDb;                     vdrDb = 0;
+      delete vdrDevicesDb;              vdrDevicesDb = 0;
+      delete vdrChannelsDb;             vdrChannelsDb = 0;
 
       delete connection;                connection = 0;
    }
@@ -1780,6 +1780,7 @@ int cSearchTimer::modifyCreateTimer(cDbRow* timerRow, int& newid, int createRetr
       // create new on other vdr
 
       timerDb->copyValues(timerRow, cDBS::ftData);          // takeover all data (can be modified by user)
+      timerDb->getValue("TCCMAILCNT")->setNull();           // report conflicts of the new timer
       timerDb->setValue("ID", 0);
       timerDb->setCharValue("ACTION", taCreate);
       status += timerDb->insert();
@@ -1793,6 +1794,7 @@ int cSearchTimer::modifyCreateTimer(cDbRow* timerRow, int& newid, int createRetr
       // create 'C'reate oder 'M'odify request ...
 
       timerDb->copyValues(timerRow, cDBS::ftData);
+      timerDb->getValue("TCCMAILCNT")->setNull();           // report conflicts of the modified timer
 
       // createRetry ... verry special case ...
 
@@ -1834,12 +1836,17 @@ int cSearchTimer::modifyCreateTimer(cDbRow* timerRow, int& newid, int createRetr
 }
 
 //***************************************************************************
-// Check Timer Conficts
+// Check Timer Conflicts
+//  - a conflict can only arise when a timer starts, therefore each start is
+//    checked together with the timers running at this time
+//  - the priority isn't considered, also a timer which gets its device due to
+//    a higher priority stops another recording
 //***************************************************************************
 
 int cSearchTimer::checkTimerConflicts(std::string& mailBody)
 {
    int conflicts = 0;
+   std::map<std::string,std::vector<cTccTimer>> vdrTimers;
 
    tell(eloSearch, "TCC: Starting timer conflict check");
    mailBody = "";
@@ -1847,79 +1854,97 @@ int cSearchTimer::checkTimerConflicts(std::string& mailBody)
    if (checkConnection() != success)
       return fail;
 
-   timerDb->clear();
-   vdrDb->clear();
+   readTccTimers(vdrTimers);
 
-   for (int f = selectAllTimer->find(); f; f = selectAllTimer->fetch())
+   for (const auto& vdr : vdrTimers)
    {
-      if (!timerDb->getIntValue("ACTIVE"))
-         continue;
+      const std::vector<cTccTimer>& timers = vdr.second;
+      const char* vdrName = timers.front().vdrName.c_str();
+      cTunerCheck tuners;
+      std::set<std::set<long>> checked;
 
-      if (timerDb->getIntValue("TCCMAILCNT") > 0)
-         continue;
+      loadTuners(vdr.first.c_str(), tuners);
 
-      tell(eloSearch, "TCC: Check conflicts for timer (%ld) '%s' on '%s'; channel '%s'",
-           timerDb->getIntValue("ID"), timerDb->getStrValue("FILE"),
-           vdrDb->getStrValue("NAME"), timerDb->getStrValue("CHANNELID"));
-
-      // calc 'start' and 'end' time of this timer ..
-
-      int sDay = timerDb->getIntValue("DAY");
-      int sTime = timerDb->getIntValue("STARTTIME");
-      int eDay = timerDb->getIntValue("DAY");
-      int eTime = timerDb->getIntValue("ENDTIME");
-
-      if (eTime < sTime)
-         eDay += tmeSecondsPerDay;
-
-      time_t lStartTime = sDay + sTime / 100 * tmeSecondsPerHour + sTime % 100 * tmeSecondsPerMinute;
-      time_t lEndTime = eDay + eTime / 100 * tmeSecondsPerHour + eTime % 100 * tmeSecondsPerMinute;
-
-      // check for conflicts
-
-      std::string mailPart;
-      int tunerCount = getUsedTransponderAt(lStartTime, lEndTime, mailPart);
-
-      if (tunerCount > vdrDb->getIntValue("TUNERCOUNT"))
+      if (!tuners.hasDevices())
       {
+         tell(eloSearch, "TCC: VDR '%s' didn't publish its devices, can't check its timers", vdrName);
+         continue;
+      }
+
+      for (const auto& timer : timers)
+      {
+         tell(eloSearch, "TCC: Check conflicts for timer (%ld) '%s' on '%s'; channel '%s'",
+              timer.id, timer.file.c_str(), vdrName, timer.channelId.c_str());
+
+         if (!tuners.isKnown(timer.channelId))
+         {
+            tell(eloSearch, "TCC: Channel '%s' of timer (%ld) isn't received by '%s', ignoring",
+                 timer.channelId.c_str(), timer.id, vdrName);
+            continue;
+         }
+
+         // the timers running at the start of this timer
+
+         std::vector<const cTccTimer*> parallel;
+         std::set<std::string> channelIds;
+
+         for (const auto& t : timers)
+         {
+            if (t.startTime <= timer.startTime && timer.startTime < t.endTime)
+            {
+               parallel.push_back(&t);
+               channelIds.insert(t.channelId);
+            }
+         }
+
+         std::set<std::string> competing = tuners.getConflict(timer.channelId, channelIds);
+
+         if (competing.empty())
+            continue;
+
+         // the affected timers, report only if at least one wasn't part of a former report
+
+         std::vector<const cTccTimer*> affected;
+         std::set<long> ids;
+         bool reported {true};
+
+         for (const auto* t : parallel)
+         {
+            if (competing.count(t->channelId))
+            {
+               affected.push_back(t);
+               ids.insert(t->id);
+               reported = reported && t->reported;
+            }
+         }
+
+         if (reported || !checked.insert(ids).second)
+            continue;
+
          conflicts++;
 
-         tell(eloSearch, "TCC: Timer (%ld) '%s' conflict at '%s - %s' needed %d transponders on '%s'",
-              timerDb->getIntValue("ID"),
-              timerDb->getStrValue("FILE"),
-              l2pTime(lStartTime).c_str(),
-              l2pTime(lEndTime).c_str(),
-              tunerCount,
-              vdrDb->getStrValue("NAME"));
+         tell(eloSearch, "TCC: Timer (%ld) '%s' conflict at '%s' with %zu other timers on '%s'",
+              timer.id, timer.file.c_str(), l2pTime(timer.startTime).c_str(), affected.size()-1, vdrName);
 
          mailBody +=
             "<tbody>"
             "<tr>"
             "<th style=\"text-align:left;vertical-align:top;white-space:nowrap;padding:15px 0 5px 0;border-bottom: 1px solid #ccc;\" colspan=\"6\">  conflict #"
-            + num2Str(conflicts) + " on VDR '" + vdrDb->getStrValue("NAME")
-            + "' at " + l2pDate(lStartTime) + "</th>"
+            + num2Str(conflicts) + " on VDR '" + vdrName
+            + "' at " + l2pDate(timer.startTime) + "</th>"
             "</tr>";
 
-         mailBody += mailPart;
+         mailBody += tccMailPart(affected);
 
-         mailBody +=
-                       "</tbody>";
+         mailBody += "</tbody>";
 
-         timerDb->setValue("TCCMAILCNT", timerDb->getIntValue("TCCMAILCNT") + 1);
-         timerDb->update();
+         for (const auto* t : affected)
+            setTccReported(t);
 
          // #TODO - reject autotimer ... ?
          // rejectTimer(timerDb->getRow());
       }
-
-      else if (tunerCount <= 0)  // DEBUG-tell - to be removed?
-         tell(eloSearch, "TCC: Fatal got 0 used transponders for timer (%ld) between %s (%ld) and %s (%ld)",
-              timerDb->getIntValue("ID"),
-              l2pTime(lStartTime).c_str(), lStartTime,
-              l2pTime(lEndTime).c_str(), lEndTime);
    }
-
-   selectAllTimer->freeResult();
 
    tell(eloSearch, "TCC: Finished timer conflict check with (%d) conflicts", conflicts);
 
@@ -1927,78 +1952,156 @@ int cSearchTimer::checkTimerConflicts(std::string& mailBody)
 }
 
 //***************************************************************************
-// Get Used Transponder At
+// Read TCC Timers
+//  - all active timers which aren't finished yet, by VDR
 //***************************************************************************
 
-int cSearchTimer::getUsedTransponderAt(time_t lStartTime, time_t lEndTime, std::string& mailPart)
+void cSearchTimer::readTccTimers(std::map<std::string,std::vector<cTccTimer>>& timers)
 {
-   if (checkConnection() != success)
-      return fail;
+   timerDb->clear();
+   vdrDb->clear();
 
-   startValue.setValue(lStartTime);
-   endValue.setValue(lEndTime);
-
-   std::map<std::string, cTccTransponder> transponders;
-   std::map<std::string, cTccTransponder>::iterator it;
-
-   for (int f = selectConflictingTimers->find(); f; f = selectConflictingTimers->fetch())
+   for (int f = selectAllTimer->find(); f; f = selectAllTimer->fetch())
    {
-      cTccTimerData timer;
-      std::string transponder = timerDb->getStrValue("CHANNELID");
-      size_t endpos = transponder.find_last_of("-");
-      const char* channelName = "unknown";
+      cTccTimer timer;
+
+      // calc 'start' and 'end' time of this timer ..
+
+      if (!timerDb->getValue("DAY")->isNull())
+      {
+         int sDay = timerDb->getIntValue("DAY");
+         int eDay = sDay;
+
+         timer.begin = timerDb->getIntValue("STARTTIME");
+         timer.end = timerDb->getIntValue("ENDTIME");
+
+         if (timer.end < timer.begin)
+            eDay += tmeSecondsPerDay;
+
+         timer.startTime = sDay + timer.begin / 100 * tmeSecondsPerHour + timer.begin % 100 * tmeSecondsPerMinute;
+         timer.endTime = eDay + timer.end / 100 * tmeSecondsPerHour + timer.end % 100 * tmeSecondsPerMinute;
+      }
+      else
+      {
+         // event based timer not yet assumed by its VDR -> DAY/STARTTIME/ENDTIME are set by the
+         //   VDR first, until then take them from the event (the margins are only known by the VDR)
+
+         useeventsDb->clear();
+         useeventsDb->setValue("USEID", timerDb->getIntValue("EVENTID"));
+
+         if (selectEvent->find())
+         {
+            timer.startTime = useeventsDb->getIntValue("STARTTIME");
+            timer.endTime = timer.startTime + useeventsDb->getIntValue("DURATION");
+            timer.begin = l2hhmm(timer.startTime);
+            timer.end = l2hhmm(timer.endTime);
+         }
+
+         selectEvent->freeResult();
+      }
+
+      if (timer.endTime <= time(0))
+         continue;
+
+      timer.id = timerDb->getIntValue("ID");
+      timer.vdrUuid = timerDb->getStrValue("VDRUUID");
+      timer.vdrName = vdrDb->getStrValue("NAME");
+      timer.channelId = timerDb->getStrValue("CHANNELID");
+      timer.file = timerDb->getStrValue("FILE");
+      timer.reported = timerDb->getIntValue("TCCMAILCNT") > 0;
+
+      timers[timer.vdrUuid].push_back(timer);
+   }
+
+   selectAllTimer->freeResult();
+
+   for (auto& vdr : timers)
+      std::stable_sort(vdr.second.begin(), vdr.second.end(),
+                       [](const cTccTimer& a, const cTccTimer& b) { return a.startTime < b.startTime; });
+}
+
+//***************************************************************************
+// Load Tuners
+//  - the devices and the channels they can receive, as published by the VDR
+//***************************************************************************
+
+void cSearchTimer::loadTuners(const char* vdrUuid, cTunerCheck& tuners)
+{
+   vdrDevicesDb->clear();
+   vdrDevicesDb->setValue("VDRUUID", vdrUuid);
+
+   for (int f = selectVdrDevices->find(); f; f = selectVdrDevices->fetch())
+      tuners.addDevice(vdrDevicesDb->getIntValue("DEVICE"), vdrDevicesDb->getIntValue("BONDGROUP"));
+
+   selectVdrDevices->freeResult();
+
+   vdrChannelsDb->clear();
+   vdrChannelsDb->setValue("VDRUUID", vdrUuid);
+
+   for (int f = selectVdrChannels->find(); f; f = selectVdrChannels->fetch())
+      tuners.addReception(vdrChannelsDb->getStrValue("CHANNELID"), vdrChannelsDb->getIntValue("DEVICE"),
+                          vdrChannelsDb->getStrValue("TRANSPONDER"), vdrChannelsDb->getStrValue("BONDKEY"));
+
+   selectVdrChannels->freeResult();
+}
+
+//***************************************************************************
+// Set TCC Reported
+//***************************************************************************
+
+void cSearchTimer::setTccReported(const cTccTimer* timer)
+{
+   // only this field, the row may be changed by the VDR or the web frontend meanwhile
+
+   const char* field = timerDb->getField("TCCMAILCNT")->getDbName();
+
+   connection->query("update %s set %s = ifnull(%s,0) + 1 where %s = %ld and %s = '%s'",
+                     timerDb->TableName(), field, field,
+                     timerDb->getField("ID")->getDbName(), timer->id,
+                     timerDb->getField("VDRUUID")->getDbName(), timer->vdrUuid.c_str());
+}
+
+//***************************************************************************
+// TCC Mail Part
+//***************************************************************************
+
+std::string cSearchTimer::tccMailPart(const std::vector<const cTccTimer*>& timers)
+{
+   std::string mailPart;
+
+   for (const auto* timer : timers)
+   {
+      std::string transponder = timer->channelId.substr(0, timer->channelId.find_last_of("-"));
+      std::string channelName {"unknown"};
 
       mapDb->clear();
-      mapDb->setValue("CHANNELID", timerDb->getStrValue("CHANNELID"));
+      mapDb->setValue("CHANNELID", timer->channelId.c_str());
 
       if (selectChannelFromMap->find())
          channelName = mapDb->getStrValue("CHANNELNAME");
 
       selectChannelFromMap->freeResult();
 
-      if (endpos == std::string::npos)
-         continue;
+      tell(eloDetail, "TCC: found (%ld) '%s'", timer->id, timer->file.c_str());
 
-      transponder = transponder.substr(0, endpos);  // build transponder name
-      transponders[transponder].count++;
+      // built as std::string - the timer file has no length limit, a fixed buffer
+      //   overflowed with long file names and crashed epgd
 
-      timer.id = timerDb->getIntValue("ID");
-      timer.file = timerDb->getStrValue("FILE");
-      timer.begin = timerDb->getIntValue("STARTTIME");
-      timer.end = timerDb->getIntValue("ENDTIME");
-      timer.channel = channelName;
-      transponders[transponder].timers.push_back(timer);
+      const std::string tdLeft = "<td style=\"text-align:left;vertical-align:top;white-space:nowrap;padding:3px 2px;\"><div>";
+      const std::string tdRight = "<td style=\"text-align:right;vertical-align:top;white-space:nowrap;padding:3px 2px;\"><div>";
+      const std::string tdEnd = "</div></td>";
+
+      mailPart += "<tr>"
+         + tdLeft + transponder + tdEnd
+         + tdLeft + channelName + tdEnd
+         + tdLeft + std::to_string(timer->id) + tdEnd
+         + tdLeft + timer->file + tdEnd
+         + tdRight + hhmm2pTime(timer->begin) + tdEnd
+         + tdRight + hhmm2pTime(timer->end) + tdEnd
+         + "</tr>";
    }
 
-   selectConflictingTimers->freeResult();
-
-   for (it = transponders.begin(); it != transponders.end(); it++)
-   {
-      std::list<cTccTimerData>::iterator li;
-
-      for (li = it->second.timers.begin(); li != it->second.timers.end(); ++li)
-      {
-         tell(eloDetail, "TCC: found (%ld) '%s'", (*li).id, (*li).file.c_str());
-
-         // built as std::string - the timer file has no length limit, a fixed buffer
-         //   overflowed with long file names and crashed epgd
-
-         const std::string tdLeft = "<td style=\"text-align:left;vertical-align:top;white-space:nowrap;padding:3px 2px;\"><div>";
-         const std::string tdRight = "<td style=\"text-align:right;vertical-align:top;white-space:nowrap;padding:3px 2px;\"><div>";
-         const std::string tdEnd = "</div></td>";
-
-         mailPart += "<tr>"
-            + tdLeft + it->first + tdEnd
-            + tdLeft + (*li).channel + tdEnd
-            + tdLeft + std::to_string((*li).id) + tdEnd
-            + tdLeft + (*li).file + tdEnd
-            + tdRight + hhmm2pTime((*li).begin) + tdEnd
-            + tdRight + hhmm2pTime((*li).end) + tdEnd
-            + "</tr>";
-      }
-   }
-
-   return transponders.size();
+   return mailPart;
 }
 
 // //***************************************************************************

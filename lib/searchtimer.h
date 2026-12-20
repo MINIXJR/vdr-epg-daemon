@@ -9,13 +9,16 @@
 #define __SEARCHTIMER_H
 
 #include <list>
+#include <map>
 #include <string>
+#include <vector>
 
 #include "common.h"
 #include "configuration.h"
 #include "db.h"
 #include "epgservice.h"
 #include "json.h"
+#include "tunercheck.h"
 
 class Python;
 
@@ -45,24 +48,27 @@ class cSearchTimer
       int getSearchMatches(cDbRow* searchTimer, json_t* obj, int start = 0, int max = na, int hideDone = no);
       int getDoneFor(cDbRow* searchTimer, cDbRow* useevent, json_t* obj);
       int checkTimerConflicts(std::string& mailBody);
-      int getUsedTransponderAt(time_t lStartTime, time_t lEndTime, std::string& mailBody);
 
    private:
 
-      struct cTccTimerData
+      struct cTccTimer
       {
-         long id;
-         int begin;
-         int end;
-         std::string channel;
+         long id {0};
+         std::string vdrUuid;
+         std::string vdrName;
+         std::string channelId;
          std::string file;
+         int begin {0};                // HHMM
+         int end {0};                  // HHMM
+         time_t startTime {0};
+         time_t endTime {0};
+         bool reported {false};
       };
 
-      struct cTccTransponder
-      {
-         int count;
-         std::list<cTccTimerData> timers;
-      };
+      void loadTuners(const char* vdrUuid, cTunerCheck& tuners);
+      void readTccTimers(std::map<std::string,std::vector<cTccTimer>>& timers);
+      std::string tccMailPart(const std::vector<const cTccTimer*>& timers);
+      void setTccReported(const cTccTimer* timer);
 
       // timers rejected by checkTimers() since their event is no longer in the EPG,
       //   reported after the search timer run (replaced or not)
@@ -103,6 +109,8 @@ class cSearchTimer
       cDbTable* timerDb {};
       cDbTable* mapDb {};
       cDbTable* vdrDb {};
+      cDbTable* vdrDevicesDb {};
+      cDbTable* vdrChannelsDb {};
       // cDbTable* messageDb {};
 
       cDbStatement* selectChannelFromMap {};
@@ -115,7 +123,8 @@ class cSearchTimer
       cDbStatement* selectAllTimer {};
       cDbStatement* selectRPTimerByEvent {};
       cDbStatement* selectTimerByEventId {};
-      cDbStatement* selectConflictingTimers {};
+      cDbStatement* selectVdrDevices {};
+      cDbStatement* selectVdrChannels {};
       cDbStatement* selectFailedTimerByEvent {};
       cDbStatement* selectEvent {};
       cDbStatement* selectEventByChannelTime {};
