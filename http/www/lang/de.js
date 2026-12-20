@@ -150,6 +150,8 @@ export default {
                 'J': 'Sendung nicht mehr im EPG'
             },
             conflictHead: 'Konflikt $1 auf VDR $2 am $3',
+            conflict: 'Konflikt',
+            conflicts: 'Timerkonflikte',
             messageStates: {
                 'N': 'Neu',
                 'R': 'gelesen'

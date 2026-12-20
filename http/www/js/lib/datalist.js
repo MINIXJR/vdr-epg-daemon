@@ -4,6 +4,8 @@
 //      columns:  [{ key, label, render(row) -> jQuery|string, sort(row) -> value, cls, sortDefault: 1|-1,
 //                   filter: { value(row) -> key, label(key) -> text } }],   // select in the column header
 //                   (filter.sortByValue: options ordered by key instead of label, e.g. dates)
+//                   (filter.value may return an array, the row then belongs to several groups)
+//                   (filter.keep: key which stays selected if no row matches anymore, instead of showing all)
 //      rowCls(row), rowActions(row) -> [jQuery buttons], onRowClick(row, ev),
 //      selectable: true, bulkActions: [{ icon, label, run(rows) }],
 //      editMode: true,  // selection only after 'Bearbeiten', with 'select all' and 'select group'
@@ -59,13 +61,14 @@ export function dataList(o) {
       return $s;
    }
 
+   const filterKeys = (i, r) => [cols[i].filter.value(r)].flat().map((k) => String(k ?? ''));
+
    function groupsOf(i, list = rows) {
       const counts = new Map();
 
-      for (const r of list) {
-         const k = String(cols[i].filter.value(r) ?? '');
-         counts.set(k, (counts.get(k) || 0) + 1);
-      }
+      for (const r of list)
+         for (const k of filterKeys(i, r))
+            counts.set(k, (counts.get(k) || 0) + 1);
 
       const byValue = !!cols[i].filter.sortByValue;
 
@@ -77,6 +80,9 @@ export function dataList(o) {
       for (const i of filterCols) {
          const groups = groupsOf(i);
          const cur = colFilter.get(i) || '';
+
+         if (cur && cur === cols[i].filter.keep && !groups.some((g) => g.key === cur))
+            groups.push({ key: cur, n: 0, label: cols[i].filter.label?.(cur) ?? cur });
 
          for (const $s of $colSelects.get(i))
             $s.empty().append($('<option value="">').text((cols[i].label || '') + ': ' + tr.filterAll),
@@ -97,7 +103,7 @@ export function dataList(o) {
       const [i, key] = this.value.split('|');
 
       if (this.value !== '')
-         textFiltered().filter((r) => String(cols[+i].filter.value(r) ?? '') === key).forEach((r) => selected.add(r));
+         textFiltered().filter((r) => filterKeys(+i, r).includes(key)).forEach((r) => selected.add(r));
 
       this.value = '';
       renderBody();
@@ -198,7 +204,7 @@ export function dataList(o) {
 
       for (const [i, key] of colFilter)
          if (key !== '')
-            list = list.filter((r) => String(cols[i].filter.value(r) ?? '') === key);
+            list = list.filter((r) => filterKeys(i, r).includes(key));
 
       if (sortCol >= 0 && cols[sortCol].sort) {
          const key = cols[sortCol].sort;
@@ -322,6 +328,10 @@ export function dataList(o) {
          selected.clear();
          fillFilterSelects();
          renderBody();
+      },
+      setFilter(key, value) {          // select a column filter, applied with the next setRows()
+         const i = filterCols.find((n) => cols[n].key === key);
+         i !== undefined && colFilter.set(i, value);
       },
       rows: () => rows
    };

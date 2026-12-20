@@ -4,7 +4,7 @@ import { state, hasRight, rights } from '../state.js';
 import { get, post } from '../api.js';
 import { busy, toast, toastError, dialog, confirmBox } from '../ui.js';
 import { formatDate, formatDateTime, formatTime } from '../utils.js';
-import { channelBadge, channelName, channelLogo } from '../data.js';
+import { channelBadge, channelName, channelLogo, loadConflicts, conflictsOf } from '../data.js';
 import { icon } from '../icons.js';
 import { dataList, rowButton } from '../lib/datalist.js';
 import { hhmmToStr } from '../forms.js';
@@ -82,6 +82,8 @@ function stateBadge(name, text, cls = '') {
 //   both use 'F' and 'D' with different meanings. A deactivated timer in sync is 'i:' - it
 //   never starts, 'waiting for start' would be misleading.
 
+const CONFLICT = 'k:';       // additional state, see loadWithConflicts()
+
 function timerStateKey(t) {
    const action = (t.action || 'A').toUpperCase();
 
@@ -97,6 +99,9 @@ function timerStateText(key) {
    if (kind === 'i')
       return trt.timerInactive;
 
+   if (key === CONFLICT)
+      return trt.conflict;
+
    return (kind === 'a' ? trt.timerActions[code] : trt.timerStates[code]) || code;
 }
 
@@ -111,6 +116,19 @@ function timerState(t) {
       return stateBadge('close', timerStateText(key), 'state-inactive');
 
    return stateBadge(timerStateIcons[code] || 'help', timerStateText(key), 'state-' + code);
+}
+
+// state, message of the VDR and the other timers which can't be recorded together with this one
+
+function timerStateCell(t) {
+   const $c = $('<div>').append(timerState(t), t.info ? $('<div class="dim small">').text(t.info) : null);
+
+   if (t.conflicts?.length)
+      $c.append($('<div>').append(stateBadge('alert', trt.conflict, 'state-E')),
+         t.conflicts.map((c) => $('<div class="dim small">').text(
+            formatTime(c.start) + ' – ' + formatTime(c.end) + ' ' + channelName(c.channelid) + ': ' + c.file.replace(/~/g, ' / '))));
+
+   return $c;
 }
 
 function titleCell(t, evId) {
@@ -143,8 +161,8 @@ function timerColumns() {
    return [
       { key: 'channel', label: tr.channel, cls: 'col-channel', render: (t) => channelBadge(t.channelid), sort: (t) => channelName(t.channelid),
         filter: { value: (t) => t.channelid || '', label: (k) => k ? channelName(k) : '–' } },
-      { key: 'state', label: 'Status', cls: 'col-state', render: (t) => $('<div>').append(timerState(t), t.info ? $('<div class="dim small">').text(t.info) : null), sort: (t) => (t.action || '') + (t.state || ''),
-        filter: { value: timerStateKey, label: timerStateText } },
+      { key: 'state', label: 'Status', cls: 'col-state', render: timerStateCell, sort: (t) => (t.action || '') + (t.state || ''),
+        filter: { value: (t) => t.conflicts?.length ? [timerStateKey(t), CONFLICT] : timerStateKey(t), label: timerStateText, keep: CONFLICT } },
       { key: 'start', label: trt.startTime, cls: 'col-time', sortDefault: 1,
         render: (t) => $('<div>').append($('<div>').text(t.day ? formatDate(t.day, 'full') : '–'),
            $('<b>').text(hhmmToStr(t.starttime) + ' – ' + hhmmToStr(t.endtime))),
@@ -157,6 +175,16 @@ function timerColumns() {
         sort: (t) => vdrName(t.vdruuid),
         filter: { value: (t) => t.vdruuid || '', label: vdrName } }
    ];
+}
+
+// timers with the other timers they are in conflict with
+
+async function loadWithConflicts(url) {
+   const [timers, conflicts] = await Promise.all([load(url, 'timers'),
+      loadConflicts().catch((e) => { toastError(e); return []; })]);
+
+   timers.forEach((t) => { t.conflicts = conflictsOf(conflicts, t.id); });
+   return timers;
 }
 
 function toolButton(name, label, fn) {
@@ -177,7 +205,7 @@ async function load(url, key) {
 // ---------------------------------------------------------------------------
 // tabs
 
-function timersTab($body) {
+function timersTab($body, params) {
    const canEdit = hasRight(rights.timerEdit);
 
    const list = dataList({
@@ -196,7 +224,11 @@ function timersTab($body) {
    });
 
    $body.append(list.$el);
-   const reload = async () => list.setRows(await load('data/timers?state=P,R', 'timers'));
+
+   if (params.conflict)
+      list.setFilter('state', CONFLICT);
+
+   const reload = async () => list.setRows(await loadWithConflicts('data/timers?state=P,R'));
    return { reload };
 }
 
@@ -381,7 +413,7 @@ function jobsTab($body) {
    });
 
    $body.append(list.$el);
-   const reload = async () => list.setRows(await load('data/timers?notaction=A', 'timers'));
+   const reload = async () => list.setRows(await loadWithConflicts('data/timers?notaction=A'));
    return { reload };
 }
 

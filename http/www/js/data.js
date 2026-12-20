@@ -190,3 +190,23 @@ export async function createSwitchTimer(event) {
 }
 
 export const isRunningOrFuture = (e) => nowUnix() < e.starttime + e.duration;
+
+// ---------------------------------------------------------------------------
+// timer conflicts - timers which can't be recorded at the same time at their VDR
+//   returns [{ vdruuid, start, timers: [{ id, channelid, file, start, end }] }]
+
+export async function loadConflicts() {
+   return (await get('data/timerconflicts')).conflicts || [];
+}
+
+// the other timers (once) with which the timer 'id' is in conflict
+
+export function conflictsOf(conflicts, id) {
+   const others = new Map();
+
+   for (const c of conflicts)
+      if (c.timers.some((t) => t.id === id))
+         c.timers.forEach((t) => t.id !== id && others.set(t.id, t));
+
+   return [...others.values()];
+}

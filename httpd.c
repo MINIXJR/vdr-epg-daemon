@@ -62,6 +62,7 @@ cEpgHttpd::UserRight cEpgHttpd::userrights[] =
    { "/data/events",            umAll                    },
    { "/data/event",             umAll                    },
    { "/data/timers",            umAll                    },
+   { "/data/timerconflicts",    umTimer                  },
    { "/data/recordings",        umAll                    },
    { "/data/recording",         umAll                    },
    { "/data/recordingdirs",     umAll                    },
@@ -1572,6 +1573,8 @@ int cEpgHttpd::performDataRequest(MHD_Connection* tcp, const char* url, MemorySt
          statusCode = doEvents(tcp, response);
       else if (strcmp(method, "timers") == 0)
          statusCode = doTimers(tcp, response);
+      else if (strcmp(method, "timerconflicts") == 0)
+         statusCode = doTimerConflicts(tcp, response);
       else if (strcmp(method, "recordings") == 0)
          statusCode = doRecordings(tcp, response);
       else if (strcmp(method, "recording") == 0)
