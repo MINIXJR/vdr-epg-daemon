@@ -171,6 +171,11 @@ function renderDoubles($list, words) {
    }
 }
 
+// count of the error spots within the broadcast
+
+export const errorSpots = (r) => r.errspotsbc ? $('<div class="rec-errors">').attr('title', tr.pages.eventDetail.errorSpotsHint)
+   .append(icon('alert'), $('<span>').text(r.errspotsbc)) : null;
+
 export function prepare(r) {
    const segs = (r.path || '').split('/');
    segs.pop();                                   // xxx.rec
@@ -334,7 +339,7 @@ function recRow(r, showPath) {
          $('<div class="rec-meta">').append(
             $('<div>').text(formatDate(r.starttime, 'medium')),
             $('<div class="dim">').text(formatTime(r.starttime) + ' · ' + Math.round((r.duration || 0) / 60) + ' ' + tr.minutes),
-            r.errspotsbc ? $('<div class="rec-errors">').attr('title', tr.pages.eventDetail.errorSpotsHint).append(icon('alert'), $('<span>').text(r.errspotsbc)) : null),
+            errorSpots(r)),
          !pg.select && hasRight(rights.recordings)
             ? iconButton('film', 'Im Browser abspielen').addClass('btn-flat rec-play').on('click', (ev) => {
                ev.stopPropagation();
