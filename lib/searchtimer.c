@@ -1947,7 +1947,7 @@ int cSearchTimer::checkTimerConflicts(std::string& mailBody)
          "<th style=\"text-align:left;vertical-align:top;white-space:nowrap;padding:15px 0 5px 0;border-bottom: 1px solid #ccc;\" colspan=\"6\">  conflict #"
          + num2Str(count) + " on VDR '" + conflict.vdrName
          + "' at " + l2pDate(conflict.startTime) + "</th>"
-         "</tr>";
+         "</tr>\n";
 
       mailBody += tccMailPart(conflict.timers);
 
@@ -2103,7 +2103,7 @@ std::string cSearchTimer::tccMailPart(const std::vector<cTccTimer>& timers)
 
       const std::string tdLeft = "<td style=\"text-align:left;vertical-align:top;white-space:nowrap;padding:3px 2px;\"><div>";
       const std::string tdRight = "<td style=\"text-align:right;vertical-align:top;white-space:nowrap;padding:3px 2px;\"><div>";
-      const std::string tdEnd = "</div></td>";
+      const std::string tdEnd = "</div></td>\n";   // line breaks, see sendTccMail()
 
       mailPart += "<tr>"
          + tdLeft + transponder + tdEnd
@@ -2112,7 +2112,7 @@ std::string cSearchTimer::tccMailPart(const std::vector<cTccTimer>& timers)
          + tdLeft + timer.file + tdEnd
          + tdRight + hhmm2pTime(timer.begin) + tdEnd
          + tdRight + hhmm2pTime(timer.end) + tdEnd
-         + "</tr>";
+         + "</tr>\n";
    }
 
    return mailPart;
