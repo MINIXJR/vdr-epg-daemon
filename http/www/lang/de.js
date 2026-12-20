@@ -295,6 +295,7 @@ export default {
                     recCompleteMinPct: "Aufnahme gilt als vollständig ab (%)",
                     recCompleteMinPctVps: "Aufnahme mit VPS gilt als vollständig ab (%)",
                     recErrorTolerance: "Fehlerstellen gelten so nah am Beginn oder Ende der Sendung als unsicher (Minuten)",
+                    recErrorCheckDays: "Schnittmarken für die Fehlerstellen stündlich prüfen bei Aufnahmen der letzten (Tage, 0 = nie)",
                     recCheckLateManualTimer: "Länge auch bei verspätet gestarteten manuellen Timern ab Timerbeginn prüfen",
                     logoSuffix: "Dateiendung der Kanallogos",
                     logoById: "Kanallogos über die Kanal-ID statt den Namen suchen",
@@ -320,6 +321,7 @@ export default {
                     recCompleteMinPct: "eine Zahl von 0 bis 100",
                     recCompleteMinPctVps: "eine Zahl von 0 bis 100",
                     recErrorTolerance: "eine Zahl von 0 bis 60",
+                    recErrorCheckDays: "eine Zahl von 0 bis 999",
                     mailScript: "höchstens 150 Zeichen",
                     vdrStartScript: "höchstens 150 Zeichen, z.B. /usr/local/bin/epgd-startvdr"
                 },
