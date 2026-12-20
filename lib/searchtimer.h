@@ -30,6 +30,28 @@ class cSearchTimer
 {
    public:
 
+      struct cTccTimer
+      {
+         long id {0};
+         std::string vdrUuid;
+         std::string vdrName;
+         std::string channelId;
+         std::string file;
+         int begin {0};                // HHMM
+         int end {0};                  // HHMM
+         time_t startTime {0};
+         time_t endTime {0};
+         bool reported {false};
+      };
+
+      struct cTccConflict
+      {
+         std::string vdrUuid;
+         std::string vdrName;
+         time_t startTime {0};         // start of the timer which can't get a device
+         std::vector<cTccTimer> timers;
+      };
+
       explicit cSearchTimer(cFrame* aParent);
       ~cSearchTimer();
 
@@ -47,28 +69,15 @@ class cSearchTimer
 
       int getSearchMatches(cDbRow* searchTimer, json_t* obj, int start = 0, int max = na, int hideDone = no);
       int getDoneFor(cDbRow* searchTimer, cDbRow* useevent, json_t* obj);
+      int getTimerConflicts(std::vector<cTccConflict>& conflicts);
       int checkTimerConflicts(std::string& mailBody);
 
    private:
 
-      struct cTccTimer
-      {
-         long id {0};
-         std::string vdrUuid;
-         std::string vdrName;
-         std::string channelId;
-         std::string file;
-         int begin {0};                // HHMM
-         int end {0};                  // HHMM
-         time_t startTime {0};
-         time_t endTime {0};
-         bool reported {false};
-      };
-
       void loadTuners(const char* vdrUuid, cTunerCheck& tuners);
       void readTccTimers(std::map<std::string,std::vector<cTccTimer>>& timers);
-      std::string tccMailPart(const std::vector<const cTccTimer*>& timers);
-      void setTccReported(const cTccTimer* timer);
+      std::string tccMailPart(const std::vector<cTccTimer>& timers);
+      void setTccReported(const cTccTimer& timer);
 
       // timers rejected by checkTimers() since their event is no longer in the EPG,
       //   reported after the search timer run (replaced or not)

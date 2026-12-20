@@ -5,7 +5,7 @@ import { state, hasRight, rights } from '../state.js';
 import { get, mediaUrl, fallbackImg } from '../api.js';
 import { busy } from '../ui.js';
 import { formatDate, formatTime, formatDateTime, progressOf, nowUnix, agoText, sizeText } from '../utils.js';
-import { channelLogo, channelName } from '../data.js';
+import { channelLogo, channelName, loadConflicts, conflictsOf } from '../data.js';
 import { icon } from '../icons.js';
 import { hhmmToStr } from '../forms.js';
 import { autoRefresh } from '../gridtools.js';
@@ -34,7 +34,8 @@ export function render($content) {
    $page = $('<section class="page page-overview">').append(
       $('<div class="ov-tiles">'),
       $('<div class="ov-grid">'))
-      .on('click', 'a[href^="#"]', () => { state.backTo = { hash: '#overview', label: tr.menu.overview }; });
+      .on('click', 'a[href^="#"]', () => { state.backTo = { hash: '#overview', label: tr.menu.overview }; })
+      .on('keydown', '.ov-row[tabindex]', function (ev) { if (ev.key === 'Enter' && ev.target === this) $(this).trigger('click'); });
 
    $content.empty().append($page);
    stopRefresh = autoRefresh(() => load(true));
@@ -68,10 +69,11 @@ async function load(quiet = false) {
       canTimer ? safe(get('data/timers?notaction=A')) : null,
       canRecs ? safe(get('data/recordings')) : null,
       safe(get('data/messages')),
-      hasRight(rights.searchTimer) ? safe(get('data/searchtimers')) : null
+      hasRight(rights.searchTimer) ? safe(get('data/searchtimers')) : null,
+      canTimer ? safe(loadConflicts()) : []
    ]);
 
-   const [vdrs, timers, failed, jobs, recs, msgs, search] = await (quiet ? work : busy(work));
+   const [vdrs, timers, failed, jobs, recs, msgs, search, conflicts] = await (quiet ? work : busy(work));
 
    if (seq !== loadSeq || !$page)
       return;
@@ -88,7 +90,9 @@ async function load(quiet = false) {
       jobs: jobs?.timers || null,
       recs: recs ? (recs.recordings || []).map(prepareRecording).sort((a, b) => b.starttime - a.starttime) : null,
       msgs: msgs ? (msgs.messages || []).filter((m) => m.state === 'N').sort((a, b) => b.updsp - a.updsp) : null,
-      search: search?.searchtimers || null
+      search: search?.searchtimers || null,
+      conflicts: conflicts || [],
+      conflictsFailed: !conflicts
    };
 
    d.running = d.timers?.filter((t) => t.state === 'R' || (t.start <= nowUnix() && t.end > nowUnix())) || [];
@@ -193,12 +197,15 @@ function renderCards(d) {
    if (d.allVdrs.length || d.epgd)
       $g.append(card('VDRs', 'tv', hasRight(rights.configEdit) ? '#settings?tab=vdrs' : null, vdrList(d)));
 
+   if (d.conflicts.length)
+      $g.append(card(tr.pages.timerList.conflicts, 'alert', '#timers?tab=timers&conflict=1', conflictList(d), 'ov-conflicts'));
+
    if (d.running.length)
       $g.append(card('Laufende Aufnahmen', 'alarm', '#timers?tab=timers', runningList(d.running), 'ov-running'));
 
    if (d.timers)
       $g.append(card('Nächste Timer', 'timer', '#timers?tab=timers',
-         d.next.length ? timerList(d.next.slice(0, MAX_TIMERS)) : empty(tr.pages.timerList.empty)));
+         d.next.length ? timerList(d.next.slice(0, MAX_TIMERS), d.conflicts) : empty(tr.pages.timerList.empty)));
 
    if (d.recs)
       $g.append(card('Letzte Aufnahmen', 'film', '#records', d.recs.length ? recList(d.recs.slice(0, MAX_RECS)) : empty(tr.error.noData)));
@@ -265,7 +272,38 @@ function runningList(timers) {
    }));
 }
 
-function timerList(timers) {
+// timers which can't be recorded together, a click opens the timer dialog (e.g. to move it to another VDR)
+//   - a conflict which is part of a larger one isn't listed on its own
+
+function conflictList(d) {
+   const $ul = $('<ul class="ov-list">');
+   const known = new Map([...(d.timers || []), ...(d.jobs || [])].map((t) => [t.id, t]));
+   const within = (a, b) => a.timers.every((t) => b.timers.some((o) => o.id === t.id));
+   const list = d.conflicts.filter((c, i) => !d.conflicts.some((o, n) => n !== i && within(c, o) && (!within(o, c) || n < i)))
+      .sort((a, b) => a.start - b.start);
+
+   for (const c of list) {
+      $ul.append($('<li class="ov-day">').text([formatDate(c.timers[0].start, 'full'), vdrName(c.vdruuid)].filter(Boolean).join(' · ')));
+
+      for (const ct of c.timers) {
+         const t = known.get(ct.id);
+
+         $('<li class="ov-row">').append(
+            $('<span class="ov-logo">').append(channelLogo(ct.channelid)),
+            $('<div class="ov-main">').append(
+               $('<div class="ov-title">').text(t?.title || ct.file || '–'),
+               $('<div class="dim small">').text([formatTime(ct.start) + ' – ' + formatTime(ct.end), channelName(ct.channelid), t?.shorttext]
+                  .filter(Boolean).join(' · '))))
+            .attr(t ? { tabindex: 0 } : {})
+            .on('click', () => t && (hasRight(rights.timerEdit) ? openTimerDialog(t) : openTimer(t)))
+            .appendTo($ul);
+      }
+   }
+
+   return $ul;
+}
+
+function timerList(timers, conflicts) {
    let lastDay = null;
    const $ul = $('<ul class="ov-list">');
 
@@ -281,7 +319,9 @@ function timerList(timers) {
          $('<span class="ov-time">').text(hhmmToStr(t.starttime)),
          $('<span class="ov-logo">').append(channelLogo(t.channelid)),
          $('<div class="ov-main">').append(
-            $('<div class="ov-title">').append(t.type === 'V' ? icon('tv') : null, document.createTextNode(t.title || t.file || '–')),
+            $('<div class="ov-title">').append(
+               conflictsOf(conflicts, t.id).length ? $('<span class="state-E">').attr('title', tr.pages.timerList.conflict).append(icon('alert')) : null,
+               t.type === 'V' ? icon('tv') : null, document.createTextNode(t.title || t.file || '–')),
             $('<div class="dim small">').text([t.shorttext, t.autotimername ? 'Suchtimer ' + t.autotimername : '', vdrName(t.vdruuid)]
                .filter(Boolean).join(' · '))))
          .toggleClass('inactive', !t.active)
@@ -338,6 +378,9 @@ function notesList(d) {
    const note = (iconName, cls, title, text, href) => $('<li class="ov-note">').addClass(cls).append(icon(iconName),
       $('<div class="ov-main">').append($(href ? '<a>' : '<b>').attr(href ? { href } : {}).text(title), text ? $('<div class="dim small">').text(text) : null))
       .appendTo($ul);
+
+   if (d.conflictsFailed)
+      note('alert', 'state-E', 'Timerkonflikte konnten nicht geprüft werden');
 
    for (const t of d.failed || [])
       note('alert', 'state-E', 'Timer-Fehler: ' + (t.title || t.file || '–'),

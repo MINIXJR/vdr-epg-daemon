@@ -185,6 +185,7 @@ class cEpgHttpd : public cFrame, public cWebTools, public cSystemNotification
       int doEvents(MHD_Connection* connection, json_t* obj);
       int doEvent(MHD_Connection* connection, json_t* obj, MemoryStruct* data);
       int doTimers(MHD_Connection* connection, json_t* obj);
+      int doTimerConflicts(MHD_Connection* tcp, json_t* obj);
       int doRecordings(MHD_Connection* connection, json_t* obj);
       int doRecording(MHD_Connection* connection, json_t* obj);
       int doParameters(MHD_Connection* tcp, json_t* obj);

@@ -30,6 +30,9 @@ export const sections = [
             <li><b>Kacheln</b> – laufende Aufnahmen, geplante Timer (und wie viele davon in den nächsten 24 Stunden),
                 Anzahl und Gesamtlänge der Aufnahmen, freier Platz mit geschätzter Aufnahmezeit, aktive Suchtimer,
                 neue Nachrichten und das letzte bzw. nächste EPG-Update des epgd.</li>
+            <li><b>Timerkonflikte</b> – Timer, die ein VDR nicht gleichzeitig aufnehmen kann, weil ihm passende Tuner fehlen, auch wenn
+                sich nur Vor- und Nachlauf überschneiden. Ein Klick öffnet den Timer, dort lässt er sich z.&nbsp;B. einem anderen VDR
+                zuweisen. Der Hinweis verschwindet, sobald der Konflikt gelöst ist.</li>
             <li><b>Laufende Aufnahmen</b> – mit Fortschritt und Restzeit, nur wenn gerade aufgenommen wird.</li>
             <li><b>Nächste Timer</b> – nach Tagen gruppiert; ein Klick öffnet die Sendung.</li>
             <li><b>Letzte Aufnahmen</b> – die neuesten Aufnahmen, mit Knopf zum Abspielen im Browser.</li>
@@ -243,7 +246,8 @@ export const sections = [
          Danach werden die Daten des VDR-Timers in die Liste übernommen.</p>
          <h4>Die Reiter</h4>
          <ul>
-            <li><b>Timer</b> – alle Timer, die auf ihre Ausführung warten oder gerade aufnehmen.</li>
+            <li><b>Timer</b> – alle Timer, die auf ihre Ausführung warten oder gerade aufnehmen. Über die Auswahl im Spaltenkopf
+                <i>Status</i> zeigst du mit <i>Konflikt</i> nur Timer, die sich mit anderen Timern nicht gleichzeitig aufnehmen lassen.</li>
             <li><b>Suchtimer</b> – gespeicherte Suchkriterien, aus deren Treffern regelmäßig automatisch Timer erzeugt werden.
                 Unterschieden werden Aufnahme-, Umschalt-Suchtimer und <i>gespeicherte Suchen</i> (nur für die Suche bzw. Schnellzeiten).
                 Über ⌄ siehst du die erzeugten Timer bzw. die Treffer.</li>

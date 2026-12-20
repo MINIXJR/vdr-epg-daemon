@@ -662,6 +662,7 @@ img { max-width: 100%; }
    .dl tbody tr:hover { border-color: var(--accent); }
    .dl td.col-title { grid-column: 1 / -1; order: -1; padding-right: 80px; }
    .dl td.col-channel { grid-column: 1; }
+   .dl td.col-state { overflow-wrap: anywhere; }
    .dl:has(.dl-sel) tbody tr { padding-left: 40px; }
    .dl td.dl-sel { position: absolute; left: 12px; top: 12px; width: auto; }
    .dl td.dl-actions { position: absolute; top: 4px; right: 4px; width: auto; }

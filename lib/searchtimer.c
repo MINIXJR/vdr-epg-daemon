@@ -1836,20 +1836,18 @@ int cSearchTimer::modifyCreateTimer(cDbRow* timerRow, int& newid, int createRetr
 }
 
 //***************************************************************************
-// Check Timer Conflicts
+// Get Timer Conflicts
 //  - a conflict can only arise when a timer starts, therefore each start is
 //    checked together with the timers running at this time
 //  - the priority isn't considered, also a timer which gets its device due to
 //    a higher priority stops another recording
 //***************************************************************************
 
-int cSearchTimer::checkTimerConflicts(std::string& mailBody)
+int cSearchTimer::getTimerConflicts(std::vector<cTccConflict>& conflicts)
 {
-   int conflicts = 0;
    std::map<std::string,std::vector<cTccTimer>> vdrTimers;
 
-   tell(eloSearch, "TCC: Starting timer conflict check");
-   mailBody = "";
+   conflicts.clear();
 
    if (checkConnection() != success)
       return fail;
@@ -1861,7 +1859,7 @@ int cSearchTimer::checkTimerConflicts(std::string& mailBody)
       const std::vector<cTccTimer>& timers = vdr.second;
       const char* vdrName = timers.front().vdrName.c_str();
       cTunerCheck tuners;
-      std::set<std::set<long>> checked;
+      std::set<std::set<long>> found;
 
       loadTuners(vdr.first.c_str(), tuners);
 
@@ -1873,7 +1871,7 @@ int cSearchTimer::checkTimerConflicts(std::string& mailBody)
 
       for (const auto& timer : timers)
       {
-         tell(eloSearch, "TCC: Check conflicts for timer (%ld) '%s' on '%s'; channel '%s'",
+         tell(eloDetail, "TCC: Check conflicts for timer (%ld) '%s' on '%s'; channel '%s'",
               timer.id, timer.file.c_str(), vdrName, timer.channelId.c_str());
 
          if (!tuners.isKnown(timer.channelId))
@@ -1902,53 +1900,82 @@ int cSearchTimer::checkTimerConflicts(std::string& mailBody)
          if (competing.empty())
             continue;
 
-         // the affected timers, report only if at least one wasn't part of a former report
+         // the affected timers, only once if some of them start at the same time
 
-         std::vector<const cTccTimer*> affected;
+         cTccConflict conflict;
          std::set<long> ids;
-         bool reported {true};
 
          for (const auto* t : parallel)
          {
             if (competing.count(t->channelId))
             {
-               affected.push_back(t);
+               conflict.timers.push_back(*t);
                ids.insert(t->id);
-               reported = reported && t->reported;
             }
          }
 
-         if (reported || !checked.insert(ids).second)
+         if (!found.insert(ids).second)
             continue;
 
-         conflicts++;
-
-         tell(eloSearch, "TCC: Timer (%ld) '%s' conflict at '%s' with %zu other timers on '%s'",
-              timer.id, timer.file.c_str(), l2pTime(timer.startTime).c_str(), affected.size()-1, vdrName);
-
-         mailBody +=
-            "<tbody>"
-            "<tr>"
-            "<th style=\"text-align:left;vertical-align:top;white-space:nowrap;padding:15px 0 5px 0;border-bottom: 1px solid #ccc;\" colspan=\"6\">  conflict #"
-            + num2Str(conflicts) + " on VDR '" + vdrName
-            + "' at " + l2pDate(timer.startTime) + "</th>"
-            "</tr>";
-
-         mailBody += tccMailPart(affected);
-
-         mailBody += "</tbody>";
-
-         for (const auto* t : affected)
-            setTccReported(t);
-
-         // #TODO - reject autotimer ... ?
-         // rejectTimer(timerDb->getRow());
+         conflict.vdrUuid = vdr.first;
+         conflict.vdrName = vdrName;
+         conflict.startTime = timer.startTime;
+         conflicts.push_back(conflict);
       }
    }
 
-   tell(eloSearch, "TCC: Finished timer conflict check with (%d) conflicts", conflicts);
+   return success;
+}
 
-   return conflicts;
+//***************************************************************************
+// Check Timer Conflicts
+//  - build the mail for the conflicts with at least one timer which wasn't
+//    part of a former report
+//***************************************************************************
+
+int cSearchTimer::checkTimerConflicts(std::string& mailBody)
+{
+   int count = 0;
+   std::vector<cTccConflict> conflicts;
+
+   tell(eloSearch, "TCC: Starting timer conflict check");
+   mailBody = "";
+
+   if (getTimerConflicts(conflicts) != success)
+      return fail;
+
+   for (const auto& conflict : conflicts)
+   {
+      if (std::all_of(conflict.timers.begin(), conflict.timers.end(), [](const cTccTimer& t) { return t.reported; }))
+         continue;
+
+      count++;
+
+      tell(eloSearch, "TCC: Conflict of %zu timers at '%s' on '%s'",
+           conflict.timers.size(), l2pTime(conflict.startTime).c_str(), conflict.vdrName.c_str());
+
+      mailBody +=
+         "<tbody>"
+         "<tr>"
+         "<th style=\"text-align:left;vertical-align:top;white-space:nowrap;padding:15px 0 5px 0;border-bottom: 1px solid #ccc;\" colspan=\"6\">  conflict #"
+         + num2Str(count) + " on VDR '" + conflict.vdrName
+         + "' at " + l2pDate(conflict.startTime) + "</th>"
+         "</tr>\n";
+
+      mailBody += tccMailPart(conflict.timers);
+
+      mailBody += "</tbody>";
+
+      for (const auto& timer : conflict.timers)
+         setTccReported(timer);
+
+      // #TODO - reject autotimer ... ?
+      // rejectTimer(timerDb->getRow());
+   }
+
+   tell(eloSearch, "TCC: Finished timer conflict check with (%d) conflicts", count);
+
+   return count;
 }
 
 //***************************************************************************
@@ -2049,7 +2076,7 @@ void cSearchTimer::loadTuners(const char* vdrUuid, cTunerCheck& tuners)
 // Set TCC Reported
 //***************************************************************************
 
-void cSearchTimer::setTccReported(const cTccTimer* timer)
+void cSearchTimer::setTccReported(const cTccTimer& timer)
 {
    // only this field, the row may be changed by the VDR or the web frontend meanwhile
 
@@ -2057,48 +2084,48 @@ void cSearchTimer::setTccReported(const cTccTimer* timer)
 
    connection->query("update %s set %s = ifnull(%s,0) + 1 where %s = %ld and %s = '%s'",
                      timerDb->TableName(), field, field,
-                     timerDb->getField("ID")->getDbName(), timer->id,
-                     timerDb->getField("VDRUUID")->getDbName(), timer->vdrUuid.c_str());
+                     timerDb->getField("ID")->getDbName(), timer.id,
+                     timerDb->getField("VDRUUID")->getDbName(), timer.vdrUuid.c_str());
 }
 
 //***************************************************************************
 // TCC Mail Part
 //***************************************************************************
 
-std::string cSearchTimer::tccMailPart(const std::vector<const cTccTimer*>& timers)
+std::string cSearchTimer::tccMailPart(const std::vector<cTccTimer>& timers)
 {
    std::string mailPart;
 
-   for (const auto* timer : timers)
+   for (const auto& timer : timers)
    {
-      std::string transponder = timer->channelId.substr(0, timer->channelId.find_last_of("-"));
+      std::string transponder = timer.channelId.substr(0, timer.channelId.find_last_of("-"));
       std::string channelName {"unknown"};
 
       mapDb->clear();
-      mapDb->setValue("CHANNELID", timer->channelId.c_str());
+      mapDb->setValue("CHANNELID", timer.channelId.c_str());
 
       if (selectChannelFromMap->find())
          channelName = mapDb->getStrValue("CHANNELNAME");
 
       selectChannelFromMap->freeResult();
 
-      tell(eloDetail, "TCC: found (%ld) '%s'", timer->id, timer->file.c_str());
+      tell(eloDetail, "TCC: found (%ld) '%s'", timer.id, timer.file.c_str());
 
       // built as std::string - the timer file has no length limit, a fixed buffer
       //   overflowed with long file names and crashed epgd
 
       const std::string tdLeft = "<td style=\"text-align:left;vertical-align:top;white-space:nowrap;padding:3px 2px;\"><div>";
       const std::string tdRight = "<td style=\"text-align:right;vertical-align:top;white-space:nowrap;padding:3px 2px;\"><div>";
-      const std::string tdEnd = "</div></td>";
+      const std::string tdEnd = "</div></td>\n";   // line breaks, see sendTccMail()
 
       mailPart += "<tr>"
          + tdLeft + transponder + tdEnd
          + tdLeft + channelName + tdEnd
-         + tdLeft + std::to_string(timer->id) + tdEnd
-         + tdLeft + timer->file + tdEnd
-         + tdRight + hhmm2pTime(timer->begin) + tdEnd
-         + tdRight + hhmm2pTime(timer->end) + tdEnd
-         + "</tr>";
+         + tdLeft + std::to_string(timer.id) + tdEnd
+         + tdLeft + timer.file + tdEnd
+         + tdRight + hhmm2pTime(timer.begin) + tdEnd
+         + tdRight + hhmm2pTime(timer.end) + tdEnd
+         + "</tr>\n";
    }
 
    return mailPart;

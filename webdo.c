@@ -2208,6 +2208,48 @@ int cEpgHttpd::doTimers(MHD_Connection* tcp, json_t* obj)
 }
 
 //***************************************************************************
+// Do Timer Conflicts
+//  - the conflicts of the actual timers, independent of the messages
+//***************************************************************************
+
+int cEpgHttpd::doTimerConflicts(MHD_Connection* tcp, json_t* obj)
+{
+   std::vector<cSearchTimer::cTccConflict> conflicts;
+
+   if (search->getTimerConflicts(conflicts) != success)
+      return buildResponse(obj, MHD_HTTP_INTERNAL_SERVER_ERROR, "Checking the timer conflicts failed");
+
+   json_t* oConflicts = json_array();
+
+   for (const auto& conflict : conflicts)
+   {
+      json_t* oData = json_object();
+      json_t* oTimers = json_array();
+
+      for (const auto& timer : conflict.timers)
+      {
+         json_t* oTimer = json_object();
+
+         json_object_set_new(oTimer, "id", json_integer(timer.id));
+         json_object_set_new(oTimer, "channelid", json_string(timer.channelId.c_str()));
+         json_object_set_new(oTimer, "file", json_string(timer.file.c_str()));
+         json_object_set_new(oTimer, "start", json_integer(timer.startTime));
+         json_object_set_new(oTimer, "end", json_integer(timer.endTime));
+         json_array_append_new(oTimers, oTimer);
+      }
+
+      json_object_set_new(oData, "vdruuid", json_string(conflict.vdrUuid.c_str()));
+      json_object_set_new(oData, "start", json_integer(conflict.startTime));
+      json_object_set_new(oData, "timers", oTimers);
+      json_array_append_new(oConflicts, oData);
+   }
+
+   json_object_set_new(obj, "conflicts", oConflicts);
+
+   return MHD_HTTP_OK;
+}
+
+//***************************************************************************
 // Do Recordings
 //***************************************************************************
 
