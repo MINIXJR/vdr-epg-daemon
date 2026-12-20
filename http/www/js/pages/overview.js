@@ -98,8 +98,29 @@ async function load(quiet = false) {
    d.running = d.timers?.filter((t) => t.state === 'R' || (t.start <= nowUnix() && t.end > nowUnix())) || [];
    d.next = d.timers?.filter((t) => !d.running.includes(t) && t.start > nowUnix()) || [];
 
+   d.recsOnce = d.recs && uniqueRecs(d.recs);
+
    renderTiles(d);
    renderCards(d);
+}
+
+// a recording can be listed by several VDRs, e.g. if they mount the folder of another VDR or of a NAS,
+//   the paths differ only at the start -> list it once, preferred with the entry of an attached VDR
+//   (the others may be outdated), at best of the selected one
+
+function uniqueRecs(recs) {
+   const byKey = new Map();
+   const rank = (r) => (state.vdrs[r.vdruuid]?.state === 'attached' ? 2 : 0) + (r.vdruuid === state.currentVdr?.uuid ? 1 : 0);
+
+   for (const r of recs) {
+      const key = r.starttime + '/' + (r.path || r.md5path).split('/').slice(-2).join('/');
+      const other = byKey.get(key);
+
+      if (!other || rank(r) > rank(other))
+         byKey.set(key, r);
+   }
+
+   return [...byKey.values()];
 }
 
 // start / end (unix) of a timer from day + HHMM, over midnight if the end is before the start
@@ -149,8 +170,8 @@ function renderTiles(d) {
    }
 
    if (d.recs) {
-      const minutes = d.recs.reduce((s, r) => s + (r.duration || 0), 0) / 60;
-      $t.append(tile('#records', 'film', 'Aufnahmen', String(d.recs.length), hoursText(minutes) + ' h'));
+      const minutes = d.recsOnce.reduce((s, r) => s + (r.duration || 0), 0) / 60;
+      $t.append(tile('#records', 'film', 'Aufnahmen', String(d.recsOnce.length), hoursText(minutes) + ' h'));
    }
 
    const disks = diskList(d.vdrs);
@@ -208,7 +229,7 @@ function renderCards(d) {
          d.next.length ? timerList(d.next.slice(0, MAX_TIMERS), d.conflicts) : empty(tr.pages.timerList.empty)));
 
    if (d.recs)
-      $g.append(card('Letzte Aufnahmen', 'film', '#records', d.recs.length ? recList(d.recs.slice(0, MAX_RECS)) : empty(tr.error.noData)));
+      $g.append(card('Letzte Aufnahmen', 'film', '#records', d.recsOnce.length ? recList(d.recsOnce.slice(0, MAX_RECS)) : empty(tr.error.noData)));
 
    const notes = notesList(d);
 
