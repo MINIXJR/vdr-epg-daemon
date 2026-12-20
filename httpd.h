@@ -219,7 +219,41 @@ class cEpgHttpd : public cFrame, public cWebTools, public cSystemNotification
       const char* methodOf(const char* url);
       int ipOfVdr(const char* uuid, const char*& ip, int& port);
       int startVdr(const char* uuid, std::string& result);
-      int vdrOfRecording(const char* uuid, int common, std::string& ip, int& port, std::string& videoDir);
+
+      enum CommonRecFolder { crfNone, crfAll, crfAuto };       // like epg2vdr
+
+      struct RecordingVdr
+      {
+         std::string uuid;
+         std::string name;
+         std::string ip;
+         int port {0};
+         std::string videoDir;
+         int attached {no};
+         int common {crfNone};
+         int shareInWeb {no};
+         std::string path;          // of the recording, relative to the video directory of this VDR
+      };
+
+      struct RecordingStorage
+      {
+         std::string vdrUuid;
+         std::string path;          // relative to the video directory
+         std::string source;        // <host>:<directory> of a network drive
+         int missing;
+      };
+
+      struct RecordingFolders
+      {
+         std::vector<RecordingVdr> vdrs;
+         std::vector<RecordingStorage> storages;
+      };
+
+      int loadRecordingFolders(RecordingFolders& folders);
+      int vdrsOfRecording(const RecordingFolders& folders, const char* uuid, const char* owner, const char* path,
+                          std::vector<RecordingVdr>& vdrs, int activeOnly = yes);
+      int vdrOfRecording(const char* uuid, const char* owner, const char* path,
+                         std::string& ip, int& port, std::string& videoDir);
       int triggerVdrs(const char* trg, const char* plug = 0, const char* options = 0);
       int triggerVdr(const char* ip, unsigned int port, const char* trg,
                      const char* plug = 0, const char* options = 0, char* res = 0);
@@ -274,6 +308,7 @@ class cEpgHttpd : public cFrame, public cWebTools, public cSystemNotification
       cDbTable* seriesActorsDb {};
       cDbTable* recordingDirDb {};
       cDbTable* recordingListDb {};
+      cDbTable* storageDb {};
       cDbTable* recordingImageDb {};
       cDbTable* userDb {};
       cDbTable* messageDb {};
@@ -292,6 +327,7 @@ class cEpgHttpd : public cFrame, public cWebTools, public cSystemNotification
       cDbStatement* selectAllMap {};
       cDbStatement* selectMapById {};
       cDbStatement* selectVdrs {};
+      cDbStatement* selectStorages {};
       cDbStatement* selectUsers {};
       cDbStatement* selectAllTimer {};
       cDbStatement* selectTimerById {};

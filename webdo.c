@@ -5,6 +5,8 @@
  *
  */
 
+#include <algorithm>
+
 #include "lib/imgtools.h"
 #include "lib/curl.h"
 
@@ -321,8 +323,8 @@ int cEpgHttpd::doRenameRecording(MHD_Connection* tcp, json_t* obj)
    if (!recordingListDb->find())
       return buildResponse(obj, MHD_HTTP_NOT_FOUND, "Recording '%s' not found", md5path);
 
-   alive = vdrOfRecording(recordingListDb->getStrValue("VDRUUID"), isEmpty(recordingListDb->getStrValue("OWNER")),
-                          ip, port, videoBasePath);
+   alive = vdrOfRecording(recordingListDb->getStrValue("VDRUUID"), recordingListDb->getStrValue("OWNER"),
+                          recordingListDb->getStrValue("PATH"), ip, port, videoBasePath);
 
    recordingListDb->reset();
 
@@ -368,8 +370,8 @@ int cEpgHttpd::doDeleteRecording(MHD_Connection* tcp, json_t* obj)
    if (!recordingListDb->find())
       return buildResponse(obj, MHD_HTTP_NOT_FOUND, "Recording '%s' not found", md5path);
 
-   alive = vdrOfRecording(recordingListDb->getStrValue("VDRUUID"), isEmpty(recordingListDb->getStrValue("OWNER")),
-                          ip, port, videoBasePath);
+   alive = vdrOfRecording(recordingListDb->getStrValue("VDRUUID"), recordingListDb->getStrValue("OWNER"),
+                          recordingListDb->getStrValue("PATH"), ip, port, videoBasePath);
 
    recordingListDb->reset();
 
@@ -397,7 +399,7 @@ int cEpgHttpd::doReplayRecording(MHD_Connection* tcp, json_t* obj)
    const char* ip {};
    int port {0};
    char* opt {};
-   const char* name {};
+   std::string name;
    char result[512+TB] {};
    const char* videoBasePath {};
 
@@ -424,6 +426,20 @@ int cEpgHttpd::doReplayRecording(MHD_Connection* tcp, json_t* obj)
    alive = ipOfVdr(vUuid, ip, port);
    name = recordingListDb->getStrValue("PATH");
 
+   // the path may be a different one at this VDR
+
+   RecordingFolders folders;
+   std::vector<RecordingVdr> vdrs;
+
+   loadRecordingFolders(folders);
+   vdrsOfRecording(folders, recordingListDb->getStrValue("VDRUUID"), recordingListDb->getStrValue("OWNER"), name.c_str(), vdrs);
+
+   for (const auto& vdr : vdrs)
+   {
+      if (vdr.uuid == vUuid)
+         name = vdr.path;
+   }
+
    recordingListDb->reset();
 
    vdrDb->clear();
@@ -438,7 +454,7 @@ int cEpgHttpd::doReplayRecording(MHD_Connection* tcp, json_t* obj)
    if (!alive || isEmpty(ip) || !port)
       return buildResponse(obj, MHD_HTTP_NOT_FOUND, "Can't replay recording, VDR is not alive");
 
-   asprintf(&opt, "%s/%s %s", videoBasePath, name, position);
+   asprintf(&opt, "%s/%s %s", videoBasePath, name.c_str(), position);
    status = triggerVdr(ip, port, "PLAYREC", "epg2vdr", opt, result);
    free(opt);
 
@@ -2189,30 +2205,31 @@ int cEpgHttpd::doRecordings(MHD_Connection* tcp, json_t* obj)
    json_t* oRecording = json_array();
    cDbStatement* select = getIntParameter(tcp, "doubles", 0) ? selectDoubleRecordings : selectAllRecordings;
 
-   // a recording of the common recording folder (empty owner) is listed only once, by the VDR
-   //   which found it first -> show it if any VDR using the common folder is shared in web
+   // a recording of a common recording folder (empty owner) is listed only once, by one of the
+   //   VDRs -> show it if any VDR with access to this folder is shared in web
 
-   int commonShared = no;
+   RecordingFolders folders;
 
-   vdrDb->clear();
+   loadRecordingFolders(folders);
 
-   for (int found = selectVdrs->find(); found; found = selectVdrs->fetch())
+   auto isCommonShared = [&]()
    {
-      if (strcmp(vdrDb->getStrValue("UUID"), "epgd") != 0 &&
-          vdrDb->getIntValue("SHAREINWEB") && vdrDb->getIntValue("USECOMMONRECFOLDER"))
-         commonShared = yes;
-   }
+      std::vector<RecordingVdr> vdrs;
 
-   selectVdrs->freeResult();
+      if (!isEmpty(recordingListDb->getStrValue("OWNER")))
+         return false;
+
+      vdrsOfRecording(folders, recordingListDb->getStrValue("VDRUUID"), "", recordingListDb->getStrValue("PATH"), vdrs, no);
+
+      return std::any_of(vdrs.begin(), vdrs.end(), [](const RecordingVdr& v) { return v.shareInWeb != no; });
+   };
 
    vdrDb->clear();
    recordingListDb->clear();
 
    for (int found = select->find(); found; found = select->fetch())
    {
-      int common = isEmpty(recordingListDb->getStrValue("OWNER"));
-
-      if (!vdrDb->getIntValue("SHAREINWEB") && !(common && commonShared))  // via join
+      if (!vdrDb->getIntValue("SHAREINWEB") && !isCommonShared())  // via join
       {
          tell(eloDetail, "Skipping recording '%s' due to not shareinweb flag", recordingListDb->getStrValue("TITLE"));
          continue;
@@ -2313,6 +2330,21 @@ int cEpgHttpd::doRecording(MHD_Connection* tcp, json_t* obj)
       if (!def->getField(i)->hasType(cDBS::ftMeta))
          addFieldToJson(oRecording, recordingListDb->getValue(def->getField(i)));
    }
+
+   // the VDRs which can play it
+
+   RecordingFolders folders;
+   std::vector<RecordingVdr> vdrs;
+   json_t* oVdrs = json_array();
+
+   loadRecordingFolders(folders);
+   vdrsOfRecording(folders, recordingListDb->getStrValue("VDRUUID"), recordingListDb->getStrValue("OWNER"),
+                   recordingListDb->getStrValue("PATH"), vdrs);
+
+   for (const auto& vdr : vdrs)
+      json_array_append_new(oVdrs, json_string(vdr.uuid.c_str()));
+
+   json_object_set_new(oRecording, "vdrs", oVdrs);
 
    // state of the timer history, the id belongs to another broadcast if the
    //   recording was made with another database -> compare also the time

@@ -425,8 +425,10 @@ async function doPlay() {
 }
 
 async function replayRecording(r) {
-   const vdr = state.vdrs[r.vdruuid];
-   const uuid = vdr && !vdr.usecommonrecfolder ? r.vdruuid : state.currentVdr?.uuid;
+   // at the selected VDR if it has access, else at the one which lists the recording
+
+   const current = state.currentVdr?.uuid;
+   const uuid = r.vdrs?.includes(current) ? current : r.vdrs?.[0] || r.vdruuid || current;
    const res = await busy(get('data/replayrecording?' + new URLSearchParams({ vdruuid: uuid || '', starttime: r.starttime, md5path: r.md5path, owner: r.owner || '' })));
    toast((state.vdrs[uuid]?.name || 'VDR') + ': ' + (res.result?.message || 'OK'));
 }

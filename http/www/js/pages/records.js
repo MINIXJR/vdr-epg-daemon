@@ -183,10 +183,11 @@ export function prepare(r) {
    const folders = segs.map(decodeName);
    const vdr = state.vdrs[r.vdruuid];
 
-   // VDRs without common recording folder get their own root folder - with only one VDR there
-   //   is nothing to tell apart, so no extra level (state.vdrs holds only the VDRs shared in web)
+   // recordings which aren't located at a common folder (owner set) get a root folder per VDR -
+   //   with only one VDR there is nothing to tell apart, so no extra level (state.vdrs holds
+   //   only the VDRs shared in web)
 
-   if (vdr && !vdr.usecommonrecfolder && Object.keys(state.vdrs).length > 1)
+   if (vdr && r.owner && Object.keys(state.vdrs).length > 1)
       folders.unshift('VDR – ' + vdr.name);
 
    r.folders = folders;
