@@ -14,7 +14,7 @@ import { openTimerDialog } from '../timerDialog.js';
 import { playRecording } from '../player.js';
 import { vdrState, epgdState, startButton, remoteButton } from '../vdrstate.js';
 import { renderDisks, updateDiskTimes, diskList, mbPerMinute, hoursText } from '../disks.js';
-import { prepare as prepareRecording } from './records.js';
+import { prepare as prepareRecording, errorSpots } from './records.js';
 import { messagePlain } from './timers.js';
 import tr from '../../lang/de.js';
 
@@ -316,6 +316,7 @@ function recList(recs) {
             $('<div class="ov-title">').text(r.displayName),
             $('<div class="dim small">').text([sub, dayText(r.starttime) + ' ' + formatTime(r.starttime),
                Math.round((r.duration || 0) / 60) + ' ' + tr.minutes].filter(Boolean).join(' · '))),
+         errorSpots(r),
          $('<button type="button" class="btn btn-icon btn-flat">').attr('title', 'Im Browser abspielen').html(icon('play'))
             .on('click', (ev) => { ev.stopPropagation(); playRecording(r); }))
          .on('click', () => openRec(recs, i));

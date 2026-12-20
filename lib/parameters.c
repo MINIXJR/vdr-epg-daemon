@@ -26,6 +26,8 @@ cParameters::Parameter cParameters::parameters[] =
    { "epgd",     "messageHistory",                 ptNum,     "30",                       "^[0-9]{1,4}$",         no,    yes },
    { "epgd",     "recCompleteMinPct",              ptNum,     "98",                       "^([0-9]|[1-9][0-9]|100)$", no, yes },
    { "epgd",     "recCompleteMinPctVps",           ptNum,     "90",                       "^([0-9]|[1-9][0-9]|100)$", no, yes },
+   { "epgd",     "recErrorTolerance",              ptNum,     "5",                        "^([0-9]|[1-5][0-9]|60)$", no,  yes },
+   { "epgd",     "recErrorCheckDays",              ptNum,     "14",                       "^[0-9]{1,3}$",         no,    yes },
    { "epgd",     "recCheckLateManualTimer",        ptBool,    "1",                        "^[01]$",               no,    yes },
 
    { "epgd",     "logoUpperCase",                  ptBool,    "0",                        "^[01]$",               no,    yes },

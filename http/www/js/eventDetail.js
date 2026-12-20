@@ -168,6 +168,7 @@ function frame() {
       iconButton('live', 'Live im Browser ansehen').addClass('ed-live')
          .on('click', () => playLiveEvent(event)),
       iconButton('check', tre.markRecorded).addClass('ed-mark-rec').on('click', doMarkRecorded),
+      iconButton('refresh', tre.recordAgain).addClass('ed-rec-again').on('click', doRecordAgain),
       iconButton('repeat', tre.repeat).addClass('ed-repeat').on('click', () => {
          repeats = true;
          repeatsCache = null;
@@ -389,6 +390,25 @@ async function doMarkRecorded() {
    finally { $btn.prop('disabled', false); }
 }
 
+async function doRecordAgain() {
+   const name = event.title + (event.shorttext ? ' – ' + event.shorttext : '');
+
+   if (!await confirmBox(tre.recordAgainConfirm.replace('$1', () => name), tre.recordAgain))
+      return;
+
+   const rec = event;
+   const $btn = $dlg.find('.ed-rec-again').prop('disabled', true);
+
+   try {
+      await busy(post('data/store-donetimers', { failed: [rec.doneid] }));
+      rec.donestate = 'F';
+      $btn.toggle(event.donestate === 'R');
+      toast(tre.recordAgainDone);
+   }
+   catch (e) { toastError(e); }
+   finally { $btn.prop('disabled', false); }
+}
+
 async function doPlay() {
    try {
       if (kind === 'rec')
@@ -498,6 +518,7 @@ function render() {
    $d.find('.ed-next').toggle(isRec ? !!ctx.next : ctx.list ? !!listNeighbor(1) : kind === 'event' && e.starttime + e.duration + 500 <= p.maxEventTime);
    $d.find('.ed-rec-edit').toggle(canEditRec && !!ctx.rename);
    $d.find('.ed-mark-rec').toggle(kind === 'event' && !!e.id && e.donestate !== 'R' && hasRight(rights.timerEdit));
+   $d.find('.ed-rec-again').toggle(isRec && !!e.doneid && e.donestate === 'R' && hasRight(rights.timerEdit));
    $d.find('.ed-repeat').toggle(hasRight(rights.searchTimer) && !!e.title);
    $d.find('.ed-rec-del').toggle(canEditRec && !!ctx.remove);
 
@@ -630,18 +651,45 @@ function renderTop(e, sc, media, ep) {
          $('<div class="ed-rating">').append(
             e.numrating ? $('<span class="rate">').addClass('rate' + e.numrating) : null,
             e.tipp ? $('<span class="badge badge-tipp">').text(e.tipp) : null,
-            doneBadge(e)?.append(' ', $('<span>').text(e.donestate === 'R' ? tre.alreadyRecorded : tre.plannedOther)),
+            (kind === 'rec' ? null : doneBadge(e))?.append(' ', $('<span>').text(e.donestate === 'R' ? tre.alreadyRecorded : tre.plannedOther)),
             e.txtrating ? $('<span class="ed-txtrating">').text(e.txtrating) : null,
             e.shortreview ? $('<span>').text(e.shortreview) : null),
          stars.children().length ? stars : null,
          flags.children().length ? flags : null,
          infoList([
             [tr.pages.timerList.folder, e.path?.replace(/\//g, ' / ')],
+            ...errorSpotRows(e),
             [tre.genre, e.genre], [tre.category, e.category], [tre.country, e.country], [tre.year, e.year],
             [tre.season, ep.season], [tre.part, ep.part ? ep.part + (ep.parts ? ' / ' + ep.parts : '') : null],
             [tre.number, ep.number],
             ['', ep.extracol1], ['', ep.extracol2], ['', ep.extracol3]
          ], 'ed-info')));
+}
+
+// damaged parts of a recording, errinfo: '<second><class> ...', class see tre.errorSpotClass
+
+function errorSpotRows(e) {
+   if (!e.errsource)
+      return [];
+
+   if (e.errsource === 'N' || e.errsource === '-')
+      return [[tre.errorSpots, e.errsource === 'N' ? tre.errorSpotsNone : tre.errorSpotsNoPos]];
+
+   const pos = (s) => Math.floor(s / 3600) + ':' + String(Math.floor(s / 60) % 60).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0');
+   const spots = (e.errinfo || '').split(' ').filter(Boolean).map((x) => ({ pos: pos(parseInt(x, 10)), cls: x.slice(-1) }));
+   const rows = [[tre.errorSpots, e.errspots + (tre.errorSpotSource[e.errsource] ? ' (' + tre.errorSpotSource[e.errsource] + ')' : '')]];
+
+   for (const c in tre.errorSpotClass) {
+      const list = spots.filter((x) => x.cls === c);
+
+      if (list.length)
+         rows.push(['', tre.errorSpotClass[c] + ': ' + list.map((x) => x.pos).join(', ')]);
+   }
+
+   if (spots.length < e.errspots)
+      rows.push(['', tre.errorSpotsMore.replace('$1', e.errspots - spots.length)]);
+
+   return rows;
 }
 
 function infoList(rows, cls = '') {
