@@ -267,6 +267,7 @@ class cEpgd : public cFrame, public cSystemNotification
       time_t nextUpdateAt {0};
       time_t lastUpdateAt {0};
       time_t lastMergeAt {0};
+      time_t lastTccMailAt {0};
 
       bool fullupdate {false};
       bool fullreload {false};

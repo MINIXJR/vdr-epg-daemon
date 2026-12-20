@@ -553,6 +553,7 @@ int cEpgHttpd::modifyCreateTimer(cDbRow* timerRow)
       // create new on other vdr
 
       timerDb->copyValues(timerRow, cDBS::ftData);          // takeover all data (possibly modified by user)
+      timerDb->getValue("TCCMAILCNT")->setNull();           // report conflicts of the new timer
       timerDb->setValue("VDRUUID", timerRow->getStrValue("VDRUUID"));
       timerDb->setValue("ID", 0);
       timerDb->setCharValue("ACTION", taCreate);
@@ -566,6 +567,7 @@ int cEpgHttpd::modifyCreateTimer(cDbRow* timerRow)
       // create 'C'reate oder 'M'odify request ...
 
       timerDb->copyValues(timerRow, cDBS::ftData);
+      timerDb->getValue("TCCMAILCNT")->setNull();           // report conflicts of the modified timer
       timerDb->setCharValue("ACTION", knownTimer ? taModify : taCreate);
 
       if (knownTimer)

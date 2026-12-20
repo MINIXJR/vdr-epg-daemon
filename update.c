@@ -1641,9 +1641,11 @@ void cEpgd::loop()
             loadEloquence();
          }
 
-         // all 15 minutes perform timer conflict check
+         // all 15 minutes perform timer conflict check, at most one mail per hour
+         //  - no check without mail, it marks the timers as reported
 
-         if (!doShutDown() && lastTccCheckAt < time(0) - 15*tmeSecondsPerMinute)
+         if (!doShutDown() && lastTccCheckAt < time(0) - 15*tmeSecondsPerMinute &&
+             lastTccMailAt < time(0) - tmeSecondsPerHour)
          {
             std::string mailBody;
 
@@ -3251,8 +3253,6 @@ int cEpgd::sendTccTestMail()
 
 int cEpgd::sendTccMail(const std::string& mailBody)
 {
-   static time_t lastMailAt {0};
-
    const char* htmlHead =
       "<head>"
       "<title>Conflicting Timers</title>"
@@ -3260,11 +3260,6 @@ int cEpgd::sendTccMail(const std::string& mailBody)
       "</head>";
 
    char* html {};
-
-   // max one mail per hour
-
-   if (lastMailAt > time(0) - tmeSecondsPerHour)
-      return done;
 
    if (!mailBody.length())
       return fail;
@@ -3324,7 +3319,7 @@ int cEpgd::sendTccMail(const std::string& mailBody)
    // printf("%s\n", html);  // #DEBUG
 
    message(3, 'E', "EPGD: Timer conflicts", "%s", html);
-   lastMailAt = time(0);
+   lastTccMailAt = time(0);
    free(html);
 
    return success;
