@@ -112,12 +112,14 @@ void cEpgHttpd::fillDoneFromEvent(char state, const char* channelname)
 // Store Done Timer(s)
 //  -> { "delete": [ id, ... ] }         remove rows of timersdone
 //  -> { "recorded": [ eventid, ... ] }  mark events as 'already recorded'
+//  -> { "failed": [ id, ... ] }         mark recorded ones as failed, search timers record them again
 //***************************************************************************
 
 int cEpgHttpd::storeDoneTimers(json_t* jInData, json_t* response)
 {
    json_t* idArray = json_object_get(jInData, "delete");
    json_t* recArray = json_object_get(jInData, "recorded");
+   json_t* failedArray = json_object_get(jInData, "failed");
 
    // ---------------------------
    // mark events as recorded
@@ -166,6 +168,37 @@ int cEpgHttpd::storeDoneTimers(json_t* jInData, json_t* response)
       }
 
       return buildResponse(response, MHD_HTTP_OK, "marked %d event(s) as recorded", count);
+   }
+
+   // ---------------------------
+   // mark recorded ones as failed -> will be recorded again
+
+   if (failedArray && json_is_array(failedArray))
+   {
+      int count {0};
+
+      for (size_t i = 0; i < json_array_size(failedArray); ++i)
+      {
+         long id = json_integer_value(json_array_get(failedArray, i));
+
+         timersDoneDb->clear();
+         timersDoneDb->setValue("ID", id);
+
+         if (timersDoneDb->find() && timersDoneDb->hasCharValue("STATE", tdsRecordingDone))
+         {
+            timersDoneDb->setCharValue("STATE", tdsRecordingFailed);
+            timersDoneDb->setValue("INFO", "marked to be recorded again in the web interface");
+            timersDoneDb->update();
+            count++;
+         }
+
+         timersDoneDb->reset();
+      }
+
+      if (!count)
+         return buildResponse(response, MHD_HTTP_NOT_FOUND, "No matching entry of the timer history found");
+
+      return buildResponse(response, MHD_HTTP_OK, "marked %d recording(s) as failed", count);
    }
 
    // ---------------------------

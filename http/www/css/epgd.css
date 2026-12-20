@@ -850,6 +850,8 @@ img { max-width: 100%; }
 .rec-sub { font-size: 13.5px; overflow-wrap: anywhere; }
 .rec-path { display: flex; align-items: center; gap: 4px; font-size: 12.5px; margin-top: 2px; }
 .rec-path .icon { width: 13px; height: 13px; }
+.rec-errors { color: var(--danger); }
+.rec-errors .icon { width: 14px; height: 14px; vertical-align: -2px; margin-right: 3px; }
 .rec-meta { flex: none; text-align: right; font-size: 13px; white-space: nowrap; }
 .rec-play { flex: none; }
 .rec-info { margin: 0 0 8px; }

@@ -2310,6 +2310,9 @@ int cEpgHttpd::doRecordings(MHD_Connection* tcp, json_t* obj)
       addFieldToJson(oData, recordingListDb, "DURATION");
       addFieldToJson(oData, recordingListDb, "VDRUUID");
 
+      if (recordingListDb->getIntValue("ERRSPOTSBC") > 0)
+         addFieldToJson(oData, recordingListDb, "ERRSPOTSBC");
+
       // scraper ids - image fallback in the web interface
 
       if (recordingListDb->getIntValue("SCRMOVIEID") > 0)
@@ -2378,6 +2381,21 @@ int cEpgHttpd::doRecording(MHD_Connection* tcp, json_t* obj)
    {
       if (!def->getField(i)->hasType(cDBS::ftMeta))
          addFieldToJson(oRecording, recordingListDb->getValue(def->getField(i)));
+   }
+
+   // state of the timer history, the id belongs to another broadcast if the
+   //   recording was made with another database -> compare also the time
+
+   if (recordingListDb->getIntValue("DONEID") > 0)
+   {
+      timersDoneDb->clear();
+      timersDoneDb->setValue("ID", recordingListDb->getIntValue("DONEID"));
+
+      if (timersDoneDb->find() &&
+          labs(timersDoneDb->getIntValue("STARTTIME") - recordingListDb->getIntValue("STARTTIME")) <= 2 * tmeSecondsPerHour)
+         addFieldToJson(oRecording, timersDoneDb, "STATE", yes, "donestate");
+
+      timersDoneDb->reset();
    }
 
    // ---------------------
