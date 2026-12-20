@@ -760,7 +760,7 @@ function vdrsTab($body) {
       add('DB-API', v.dbapi);
       add('Tuner', v.tunercount);
       add('Im Web freigegeben', isEpgd ? null : v.shareinweb ? 'ja' : 'nein');
-      add('Gemeinsame Aufnahmen', isEpgd ? null : v.usecommonrecfolder ? 'ja' : 'nein');
+      add('Gemeinsame Aufnahmen', isEpgd ? null : ['nein', 'ja', 'automatisch (Netzlaufwerke)'][v.usecommonrecfolder || 0]);
       add('Videoverzeichnis', v.videodir);
 
       if (v.videototal) {

@@ -427,6 +427,9 @@ int cEpgHttpd::initDb()
    recordingListDb = new cDbTable(connection, "recordinglist");
    if ((status = recordingListDb->open()) != success) return status;
 
+   storageDb = new cDbTable(connection, "vdrstorages");
+   if ((status = storageDb->open()) != success) return status;
+
    recordingImageDb = new cDbTable(connection, "recordingimages");
    if ((status = recordingImageDb->open()) != success) return status;
 
@@ -464,6 +467,18 @@ int cEpgHttpd::initDb()
    selectVdrs->build(" from %s", vdrDb->TableName());
 
    status += selectVdrs->prepare();
+
+   // ----------
+   // select *
+   //   from vdrstorages
+
+   selectStorages = new cDbStatement(storageDb);
+
+   selectStorages->build("select ");
+   selectStorages->bindAllOut();
+   selectStorages->build(" from %s", storageDb->TableName());
+
+   status += selectStorages->prepare();
 
    // ----------
    // select ip, svdrp from vdrs
@@ -1306,6 +1321,7 @@ int cEpgHttpd::exitDb()
    delete selectAllMap;              selectAllMap = 0;
    delete selectMapById;             selectMapById = 0;
    delete selectVdrs;                selectVdrs = 0;
+   delete selectStorages;            selectStorages = 0;
    delete selectUsers;               selectUsers = 0;
    delete updateMap;                 updateMap = 0;
    delete updateTimerAName;          updateTimerAName = 0;
@@ -1351,6 +1367,7 @@ int cEpgHttpd::exitDb()
    delete seriesActorsDb;            seriesActorsDb = 0;
    delete recordingDirDb;            recordingDirDb = 0;
    delete recordingListDb;           recordingListDb = 0;
+   delete storageDb;                 storageDb = 0;
    delete recordingImageDb;          recordingImageDb = 0;
    delete userDb;                    userDb = 0;
    delete messageDb;                 messageDb = 0;
@@ -2217,56 +2234,203 @@ int cEpgHttpd::ipOfVdr(const char* uuid, const char*& ip, int& port)
 }
 
 //***************************************************************************
-// VDR of Recording
-//   the VDR to rename/delete a recording: the one which listed it, for a recording of the
-//   common recording folder (common) any other attached VDR using the common folder if
-//   it is not alive; returns yes if one was found
+// Load Recording Folders
 //***************************************************************************
 
-int cEpgHttpd::vdrOfRecording(const char* uuid, int common, std::string& ip, int& port, std::string& videoDir)
+int cEpgHttpd::loadRecordingFolders(RecordingFolders& folders)
 {
-   int found {no};
+   folders.vdrs.clear();
+   folders.storages.clear();
+
+   vdrDb->clear();
+
+   for (int f = selectVdrs->find(); f; f = selectVdrs->fetch())
+   {
+      RecordingVdr v;
+
+      v.uuid = vdrDb->getStrValue("UUID");
+
+      if (v.uuid == "epgd")
+         continue;
+
+      v.name = vdrDb->getStrValue("NAME");
+      v.ip = vdrDb->getStrValue("IP");
+      v.port = vdrDb->getIntValue("SVDRP");
+      v.videoDir = vdrDb->getStrValue("VIDEODIR");
+      v.attached = vdrDb->hasValue("STATE", "attached") && v.port > 0 && !v.ip.empty();
+      v.common = vdrDb->getIntValue("USECOMMONRECFOLDER");
+      v.shareInWeb = vdrDb->getIntValue("SHAREINWEB");
+      folders.vdrs.push_back(v);
+   }
+
+   selectVdrs->freeResult();
+   vdrDb->reset();
+
+   storageDb->clear();
+
+   for (int f = selectStorages->find(); f; f = selectStorages->fetch())
+      folders.storages.push_back({ storageDb->getStrValue("VDRUUID"), storageDb->getStrValue("PATH"),
+                                   storageDb->getStrValue("SOURCE"), storageDb->getIntValue("MISSINGDAYS") > 0 });
+
+   selectStorages->freeResult();
+
+   return done;
+}
+
+//***************************************************************************
+// VDRs of Recording
+//   the VDRs which have access to the recording, at first the one which listed it
+//    - recording of a common folder (empty owner): all using the common video directory or
+//      which have mounted the same network drive with the same name
+//    - others: VDRs which have mounted the video directory of the VDR which listed it
+//   activeOnly: only attached VDRs where the network drive isn't missing
+//***************************************************************************
+
+int cEpgHttpd::vdrsOfRecording(const RecordingFolders& folders, const char* uuid, const char* owner, const char* path,
+                               std::vector<RecordingVdr>& vdrs, int activeOnly)
+{
+   const RecordingVdr* lister {};
+
+   auto isBelow = [](const std::string& p, const std::string& parent)
+   { return parent.empty() || p.compare(0, parent.length()+1, parent + "/") == 0; };
+
+   auto shortHost = [](std::string host)
+   {
+      std::transform(host.begin(), host.end(), host.begin(), ::tolower);
+      return host.find_first_not_of("0123456789.") == std::string::npos ? host : host.substr(0, host.find('.'));
+   };
+
+   // where the path of a VDR is located at the network, empty if it is a local one
+
+   auto locationOf = [&](const std::string& vdrUuid, int& missing)
+   {
+      const RecordingStorage* storage {};
+
+      for (const auto& s : folders.storages)
+      {
+         if (s.vdrUuid == vdrUuid && isBelow(path, s.path) && (!storage || s.path.length() > storage->path.length()))
+            storage = &s;
+      }
+
+      missing = storage && storage->missing;
+
+      if (!storage || storage->source.empty())
+         return std::string();
+
+      return storage->source + (storage->source.back() == '/' ? "" : "/")
+         + std::string(path).substr(storage->path.empty() ? 0 : storage->path.length() + 1);
+   };
+
+   vdrs.clear();
+
+   for (const auto& v : folders.vdrs)
+   {
+      if (!isEmpty(uuid) && v.uuid == uuid)
+         lister = &v;
+   }
+
+   int listerMissing {no};
+   const std::string location = lister ? locationOf(lister->uuid, listerMissing) : "";
+
+   for (const auto& v : folders.vdrs)
+   {
+      RecordingVdr vdr = v;
+      bool access {false};
+      int missing {no};
+
+      if (activeOnly && !v.attached)
+         continue;
+
+      vdr.path = path;
+
+      if (&v == lister)
+      {
+         access = true;
+         missing = listerMissing;
+      }
+
+      else if (isEmpty(owner) && v.common == crfAll)
+         access = true;
+
+      else if (isEmpty(owner) && v.common == crfAuto)
+      {
+         const std::string l = locationOf(v.uuid, missing);
+
+         access = !l.empty() && (location.empty() || location == l);
+      }
+
+      else if (!isEmpty(owner) && lister && !lister->videoDir.empty())
+      {
+         const std::string file = lister->videoDir + "/" + path;
+
+         for (const auto& s : folders.storages)
+         {
+            size_t pos = s.source.find(":/");
+
+            if (access || s.vdrUuid != v.uuid || pos == std::string::npos)
+               continue;
+
+            std::string host = s.source.substr(0, pos);
+            std::string dir = s.source.substr(pos + 1);
+
+            if (host != shortHost(lister->name) && host != lister->ip)
+               continue;
+
+            // at least the video directory of the other one, not something above
+
+            if ((dir == lister->videoDir || isBelow(dir, lister->videoDir)) && isBelow(file, dir))
+            {
+               vdr.path = (s.path.empty() ? "" : s.path + "/") + file.substr(dir.length() + 1);
+               missing = s.missing;
+               access = true;
+            }
+         }
+      }
+
+      if (access && !(activeOnly && missing))
+         vdrs.insert(&v == lister ? vdrs.begin() : vdrs.end(), vdr);
+   }
+
+   return vdrs.size();
+}
+
+//***************************************************************************
+// VDR of Recording
+//   the VDR to rename/delete a recording: the one which listed it, for a recording of a
+//   common folder any other attached VDR which has access to it if it is not alive;
+//   returns yes if one was found
+//***************************************************************************
+
+int cEpgHttpd::vdrOfRecording(const char* uuid, const char* owner, const char* path,
+                              std::string& ip, int& port, std::string& videoDir)
+{
+   RecordingFolders folders;
+   std::vector<RecordingVdr> vdrs;
 
    port = 0;
    ip = "";
    videoDir = "";
 
-   vdrDb->clear();
-   vdrDb->setValue("UUID", uuid);
+   loadRecordingFolders(folders);
 
-   if (vdrDb->find() && vdrDb->hasValue("STATE", "attached") && vdrDb->getIntValue("SVDRP"))
+   if (!vdrsOfRecording(folders, uuid, owner, path, vdrs))
+      return no;
+
+   const RecordingVdr& vdr = vdrs.front();
+
+   if (isEmpty(uuid) || vdr.uuid != uuid)
    {
-      ip = vdrDb->getStrValue("IP");
-      port = vdrDb->getIntValue("SVDRP");
-      videoDir = vdrDb->getStrValue("VIDEODIR");
-      found = yes;
+      if (!isEmpty(owner))
+         return no;
+
+      tell(eloInfo, "Recording of not alive VDR '%s', using '%s' (common recording folder)", notNull(uuid), vdr.name.c_str());
    }
 
-   vdrDb->reset();
+   ip = vdr.ip;
+   port = vdr.port;
+   videoDir = vdr.videoDir;
 
-   if (found || !common)
-      return found;
-
-   vdrDb->clear();
-
-   for (int f = selectVdrs->find(); f && !found; f = selectVdrs->fetch())
-   {
-      if (strcmp(vdrDb->getStrValue("UUID"), "epgd") != 0 && vdrDb->hasValue("STATE", "attached")
-          && vdrDb->getIntValue("SVDRP") > 0 && vdrDb->getIntValue("USECOMMONRECFOLDER"))
-      {
-         ip = vdrDb->getStrValue("IP");
-         port = vdrDb->getIntValue("SVDRP");
-         videoDir = vdrDb->getStrValue("VIDEODIR");
-         found = !ip.empty();
-
-         if (found)
-            tell(eloInfo, "Recording of not alive VDR '%s', using '%s' (common recording folder)", uuid, vdrDb->getStrValue("NAME"));
-      }
-   }
-
-   selectVdrs->freeResult();
-
-   return found;
+   return yes;
 }
 
 //***************************************************************************
