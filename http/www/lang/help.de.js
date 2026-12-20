@@ -506,7 +506,14 @@ export const sections = [
             in der Sendung, in der Werbung oder außerhalb der Sendung. Maßgeblich sind die Schnittmarken (z. B. von markad),
             ohne Marken die von markad erkannten VPS-Zeiten und sonst die Zeiten des EPG. Nur im letzten Fall ist der
             tatsächliche Beginn nicht bekannt: Stellen, die höchstens so viele Minuten vom geplanten Beginn oder Ende
-            entfernt sind, gelten als <i>unsicher</i>. Ändern sich die Schnittmarken, wird neu eingeordnet.</p>
+            entfernt sind, gelten als <i>unsicher</i>.</p>
+         </div>
+         <div id="h_p_recErrorCheckDays" class="help-param">
+            <h5>Stündliche Prüfung der Schnittmarken</h5>
+            <p>Schnittmarken entstehen oft erst nach der Aufnahme (z. B. durch markad) oder werden später geändert. Jeder VDR
+            prüft deshalb stündlich bei den Aufnahmen der letzten Tage mit Fehlern, ob neu eingeordnet werden muss. Ältere
+            Aufnahmen prüft er nur nach seinem Start und wenn sich seine Liste der Aufnahmen ändert, damit die Platten eines
+            NAS nicht jede Stunde anlaufen.</p>
          </div>
          <div id="h_p_logo" class="help-param">
             <h5>Kanallogos</h5>
