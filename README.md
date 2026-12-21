@@ -1,3 +1,28 @@
+# Über diesen Fork
+
+Dies ist ein Fork von [horchi/vdr-epg-daemon](https://github.com/horchi/vdr-epg-daemon). Das Originalprojekt wird weiterhin von horchi gepflegt. Seine Änderungen übernehme ich, soweit möglich. Hier entwickle ich für meinen eigenen Bedarf weiter: mehrere VDRs mit wenigen Tunern und einem gemeinsamen NAS. Jeder kann sich herauspicken, was er brauchen kann. Jedes Thema liegt in einem eigenen Branch.
+
+Meine Änderungen entstehen mit Unterstützung von KI (Claude). Ich prüfe und teste sie auf meinen eigenen VDRs, bevor sie hier landen.
+
+Einige Themen brauchen passende Änderungen in epg2vdr ([MINIXJR/vdr-plugin-epg2vdr](https://github.com/MINIXJR/vdr-plugin-epg2vdr)). Dann zuerst epgd installieren, danach epg2vdr: Neue Tabellen und Spalten legt nur epgd an.
+
+## Branches
+
+| Branch | Inhalt | baut auf | passt zu epg2vdr |
+|---|---|---|---|
+| `all-fixes` | alles zusammen, so wie ich es installiere | – | `fix/eventid-no-writeback` |
+| `pr/vdr-tables` | neue Tabellen für die Empfangsgeräte der VDRs, ihren Empfang je Kanal und ihre Aufnahmeordner | – | `pr/tuner-capabilities` |
+| `pr/timer-conflict-check` | Timerkonflikte anhand der tatsächlichen Geräte prüfen (Tuner an einem Satkabel, IPTV), statt nur Transponder und Geräte zu zählen | `pr/vdr-tables` | `pr/tuner-capabilities` |
+| `pr/webif-timer-conflicts` | Konflikte im WebIf: als Status der Timer, als Filter der Timerliste und in der Übersicht; Link in der Konflikt-Mail korrigiert | `pr/timer-conflict-check` | `pr/tuner-capabilities` |
+| `pr/recording-errors` | Fehlerstellen der Aufnahmen im WebIf (Aufnahmen und Übersicht), Einstellung für die regelmäßige Prüfung | – | `pr/recording-errors` |
+| `pr/overview-recordings-once` | die Übersicht zeigt jede Aufnahme nur einmal statt einmal je VDR | – | – |
+| `pr/common-recordings` | gemeinsame Aufnahmeordner (NAS): ein Eintrag je Aufnahme, Abspielen, Umbenennen und Löschen über jeden VDR mit Zugriff | `pr/vdr-tables`, `pr/recording-errors`, `pr/overview-recordings-once` | `pr/common-recordings` |
+| `pr/webif-timer-defaults` | Vorgaben für Priorität, Lebensdauer und Weckzeit neuer Timer | – | – |
+
+`pr/webif-timer-defaults` liegt bei horchi als PR #34.
+
+---
+
 # epgd
 
 This daemon is used to download EPG data from the internet and manage it in a MariaDB database.
