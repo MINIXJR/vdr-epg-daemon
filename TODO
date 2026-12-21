@@ -73,6 +73,16 @@ Erste Spalte 'Backend', Zweite Spalte 'Frontend'
    Nebenwirkung: längere Zeiten -> mehr Tunerkonflikte
    Schemaänderung vorher mit horchi abstimmen
 
+++ Wiki im epgd-Fork (MINIXJR/vdr-epg-daemon) als Nutzer-Doku für alle drei Forks (2026-12-21)
+   Ein gemeinsames Wiki statt je Fork: Funktionen betreffen meist epgd, epg2vdr und scraper2vdr zugleich
+   READMEs von epg2vdr und scraper2vdr verlinken dorthin, README-Tabelle bleibt die Übersicht der Branches
+   Seiten nach Funktion, nicht nach Branch: was sie tut, Einstellungen, Installationsreihenfolge, Grenzen, zugehörige Branches
+     z.B. Gemeinsame Aufnahmeordner, Konfliktprüfung, Fehlerzähler, Installation und Reihenfolge
+   Sprache Deutsch
+   Vor dem ersten Eintrag: Settings -> Features -> Wikis -> 'Restrict editing to collaborators only' setzen
+   Hilfetexte im WebIf (help.de.js) bleiben im Code, das Wiki ersetzt sie nicht
+   Achtung: Wiki ist ein eigenes Repository, wandert nicht mit den Branches mit
+
 ++ Doppelte Aufnahmen bei VDRs, die Aufnahmen eines anderen VDR per NFS einbinden (z.B. yavdr 'Recordings_on_<host>(nfs)')
    Ursache: der einbindende VDR meldet die fremden Aufnahmen als eigene (OWNER = eigene uuid, usecommonrecfolder = 0),
    md5path wird aus dem Pfad inkl. Link-Präfix gebildet -> anderer Schlüssel, gleiche Aufnahme zweimal in recordinglist
