@@ -4,6 +4,7 @@
 import { busy, toastError } from './ui.js';
 import { moveTimer } from './data.js';
 import { icon } from './icons.js';
+import { hasRight, rights } from './state.js';
 import tr from '../lang/de.js';
 
 const trt = tr.pages.timerList;
@@ -43,9 +44,9 @@ function moveButton(o) {
       });
 }
 
-// the move button if the option can be used, else why not
+// the move button if the option can be used (nothing without the right to edit timers), else why not
 
-const action = (o) => usable(o) ? moveButton(o) : $('<span class="dim">').text(reasonText(o));
+const action = (o) => usable(o) ? (hasRight(rights.timerEdit) ? moveButton(o) : null) : $('<span class="dim">').text(reasonText(o));
 
 function optionRow(c, o) {
    return $('<li class="cp-opt">').append($('<span class="cp-text">').text(optionText(c, o)), action(o));

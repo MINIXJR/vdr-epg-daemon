@@ -42,17 +42,20 @@ export async function saveTimer(data) {
    changed();
 }
 
-// check a recording timer before saving (data/check-timer), null if there is nothing to warn about:
-//   it fits, or its VDR published no devices (nothing can be decided). A failing check is only
-//   reported, it never blocks saving.
+// check an active recording timer before saving (data/check-timer), null if there is nothing to warn about:
+//   it fits, its VDR published no devices (nothing can be decided) or its VDR can't be woken up
+//   (no conflict, the VDR takes the timer when it runs). An inactive timer never records -> not checked.
+//   A failing check is only reported, it never blocks saving.
 
 async function checkTimer(data) {
-   if (data.type !== 'R')
+   if (data.type !== 'R' || !data.active)
       return null;
+
+   const any = !data.vdruuid || data.vdruuid === 'any';
 
    try {
       const res = await busy(post('data/check-timer', data));
-      return res.fits || res.reason === 'devices' ? null : res;
+      return res.fits || res.reason === 'devices' || (!any && res.reason === 'wakeup') ? null : res;
    }
    catch (e) {
       toastError(e);

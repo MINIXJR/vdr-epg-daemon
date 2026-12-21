@@ -97,6 +97,10 @@ check "proposal names another VDR" \
 check "options have all fields" \
       "$(jq -r '.options | length > 0 and all(.[]; has("id") and has("vdruuid") and has("vdrname") and has("fits")
                 and has("reason") and has("wakeup") and has("solves"))' <<<"$conflict")"
+check "options only name VDRs shared in web, never the row of epgd" \
+      "$(jq -r --arg shared "$(sql "select group_concat(uuid) from vdrs where shareinweb = 1 and uuid != 'epgd'")" \
+         '($shared | split(",")) as $s | all(.options[]; .vdruuid as $u | $s | index($u))' <<<"$conflict")" \
+      "$(jq -c '[.options[].vdruuid] | unique' <<<"$conflict")"
 check "old fields unchanged" \
       "$(jq -r 'has("vdruuid") and has("start") and all(.timers[]; has("id") and has("channelid") and has("file")
                 and has("start") and has("end"))' <<<"$conflict")"
@@ -124,6 +128,7 @@ check "check-timer copy of $TIMER_ID: alternatives" \
 #   (load from the timer rows with DAY, as the conflict check reads them; all VDRs of the test data
 #   except the own one are off, so the load decides)
 
+cp "$WORK/out.json" "$WORK/check-alternatives.json"
 alts=$(jq -r '[.alternatives[].vdruuid] | join(",")' "$WORK/out.json")
 expected=$(sql "select group_concat(v.uuid order by v.state = 'attached' desc, ifnull(n.cnt, 0), v.uuid separator ',')
                 from vdrs v left join
@@ -161,6 +166,67 @@ check "check-timer copy of $TIMER_ID: alternatives in the order of timerVdrOrder
 check "timerVdrOrder restored" \
       "$( [ "$(sql "select count(*) from parameters where owner = 'epgd' and name = 'timerVdrOrder'")" = "$hadOrder" ] \
           && [ "$(sql "select ifnull(value,'') from parameters where owner = 'epgd' and name = 'timerVdrOrder'")" = "$oldOrder" ] && echo true)"
+
+# the parameter timerVdrOrder accepts up to 8 names of 1-20 characters (getParameter() copies it
+#   unbounded), an invalid value is rejected and keeps the stored one, a valid one is restored afterwards
+
+saveOrder() { post save-parameters "{\"parameters\":[{\"owner\":\"epgd\",\"name\":\"timerVdrOrder\",\"value\":\"$1\"}]}"; }
+storedOrder() { sql "select ifnull(value,'') from parameters where owner = 'epgd' and name = 'timerVdrOrder'"; }
+
+name20=abcdefghijklmnopqrst
+eight=$name20,$name20,$name20,$name20,$name20,$name20,$name20,$name20
+
+code=$(saveOrder "$eight,x")
+check "timerVdrOrder with 9 names: rejected (HTTP 409), value kept" \
+      "$( [ "$code" = "409" ] && [ "$(storedOrder)" = "$oldOrder" ] && echo true)" "$code '$(storedOrder)'"
+code=$(saveOrder "vdr1,${name20}u")
+check "timerVdrOrder with a name of 21 characters: rejected (HTTP 409), value kept" \
+      "$( [ "$code" = "409" ] && [ "$(storedOrder)" = "$oldOrder" ] && echo true)" "$code '$(storedOrder)'"
+code=$(saveOrder "$eight")
+check "timerVdrOrder with 8 names of 20 characters: stored" \
+      "$( [ "$code" = "200" ] && [ "$(storedOrder)" = "$eight" ] && echo true)" "$code '$(storedOrder)'"
+
+if [ "$hadOrder" = "1" ]; then
+   sql "update parameters set value = '$oldOrder' where owner = 'epgd' and name = 'timerVdrOrder'"
+else
+   sql "delete from parameters where owner = 'epgd' and name = 'timerVdrOrder'"
+fi
+
+check "timerVdrOrder restored after the format checks" \
+      "$( [ "$(sql "select count(*) from parameters where owner = 'epgd' and name = 'timerVdrOrder'")" = "$hadOrder" ] \
+          && [ "$(storedOrder)" = "$oldOrder" ] && echo true)"
+
+# a target VDR without published devices: listed in the options with reason 'devices' (a running
+#   timer: 'running'), never an alternative of check-timer; its devices are hidden by another
+#   VDRUUID and restored afterwards
+
+hidden=$(jq -r '.alternatives[-1].vdruuid // empty' "$WORK/check-alternatives.json")
+
+if [ -z "$hidden" ]; then
+   check "a VDR to hide the devices of" "" "no alternative of check-timer"
+else
+   devices=$(sql "select count(*) from vdrdevices where vdruuid = '$hidden'")
+   trap 'kill $HTTPD 2>/dev/null; wait $HTTPD 2>/dev/null; sql "update vdrdevices set vdruuid = '"'"'$hidden'"'"' where vdruuid = '"'"'x-$hidden'"'"'"' EXIT
+   sql "update vdrdevices set vdruuid = 'x-$hidden' where vdruuid = '$hidden'"
+
+   curl -s "$URL/timerconflicts" >"$WORK/conflicts-nodevices.json"
+   code=$(post check-timer "{\"vdruuid\":\"$vdr\",\"channelid\":\"$channel\",$times,\"weekdays\":0}")
+
+   sql "update vdrdevices set vdruuid = '$hidden' where vdruuid = 'x-$hidden'"
+   trap 'kill $HTTPD 2>/dev/null; wait $HTTPD 2>/dev/null' EXIT
+
+   noDev=$(jq -c --argjson id "$TIMER_ID" --arg u "$hidden" \
+           '[.conflicts[] | select(any(.timers[]; .id == $id))][0] | [.options[] | select(.vdruuid == $u)]' "$WORK/conflicts-nodevices.json")
+   check "VDR $hidden without devices: one option per conflict timer, none fits, reason devices or running" \
+         "$(jq -r 'length > 0 and all(.[]; .fits == false and (.reason == "devices" or .reason == "running"))
+                   and any(.[]; .reason == "devices")' <<<"$noDev")" "$noDev"
+   check "VDR $hidden without devices: not an alternative of check-timer" \
+         "$(jq -r --arg u "$hidden" '.fits == false and all(.alternatives[]; .vdruuid != $u)' "$WORK/out.json")" \
+         "$code $(jq -c .alternatives "$WORK/out.json")"
+   check "devices of $hidden restored" \
+         "$( [ "$(sql "select count(*) from vdrdevices where vdruuid = '$hidden'")" = "$devices" ] \
+             && [ "$(sql "select count(*) from vdrdevices where vdruuid = 'x-$hidden'")" = "0" ] && echo true)"
+fi
 
 code=$(post check-timer "{\"id\":$TIMER_ID,\"vdruuid\":\"any\",\"channelid\":\"$channel\",$times,\"weekdays\":0}")
 check "check-timer $TIMER_ID on 'any': fits, no alternatives" \

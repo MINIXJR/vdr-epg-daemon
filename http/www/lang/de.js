@@ -326,7 +326,7 @@ export default {
                     logoSuffix: "1 bis 5 Zeichen, z.B. png",
                     timerJobFailedHistory: "eine Zahl von 0 bis 999",
                     timerWakeupHours: "eine Zahl von 0 bis 999",
-                    timerVdrOrder: "VDR-Namen mit Komma getrennt, z.B. vdr1,vdr2",
+                    timerVdrOrder: "bis zu 8 VDR-Namen mit je bis zu 20 Zeichen, mit Komma getrennt, z.B. vdr1,vdr2",
                     messageHistory: "eine Zahl von 0 bis 9999",
                     recCompleteMinPct: "eine Zahl von 0 bis 100",
                     recCompleteMinPctVps: "eine Zahl von 0 bis 100",

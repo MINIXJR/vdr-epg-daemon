@@ -61,6 +61,7 @@ struct cTccVdr
    std::string name;
    bool running {false};         // vdrs.STATE 'attached'
    bool hasMac {false};          // can be woken up
+   bool target {false};          // can be the target of a move (shared in web, not the row of epgd itself)
 };
 
 struct cTccFit
