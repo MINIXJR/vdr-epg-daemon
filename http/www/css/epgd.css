@@ -1092,7 +1092,7 @@ html:has(dialog[open]) { overflow: hidden; }
 .dlg-head { display: flex; align-items: center; gap: 8px; padding: 10px 10px 10px 18px; border-bottom: 1px solid var(--border); }
 .dlg-head h2 { flex: 1; font-size: 17px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dlg-body { padding: 18px; overflow: auto; overscroll-behavior: contain; }
-.dlg-foot { display: flex; justify-content: flex-end; gap: 8px; padding: 12px 18px; border-top: 1px solid var(--border); }
+.dlg-foot { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; padding: 12px 18px; border-top: 1px solid var(--border); }
 
 .form { display: grid; gap: 14px; min-width: min(320px, 80vw); }
 .form label { display: grid; gap: 5px; font-size: 13px; color: var(--text-dim); }
