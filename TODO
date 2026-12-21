@@ -89,15 +89,6 @@ Erste Spalte 'Backend', Zweite Spalte 'Frontend'
    Hilfetexte im WebIf (help.de.js) bleiben im Code, das Wiki ersetzt sie nicht
    Achtung: Wiki ist ein eigenes Repository, wandert nicht mit den Branches mit
 
-+- WebIf Übersicht 'Laufende Aufnahmen' zeigt deaktivierte Timer und Umschalt-Timer
-   Ursache: overview.js 'd.running' nimmt state 'R' ODER Zeitfenster (start <= jetzt < end), das Zeitfenster
-   prüft weder 'active' noch 'type' -> geladen werden alle state P,R mit action 'A', deaktivierte Timer haben 'P'
-   Zeitfenster vermutlich zum Überbrücken bis epg2vdr nach dem Start 'R' setzt (Annahme, nicht kommentiert)
-   Lösung: Zeitfenster nur für aktive Aufnahme-Timer
-     state === 'R' || (active && type !== 'V' && start <= jetzt && end > jetzt)
-   Folge: deaktivierte Timer mit vergangener Startzeit erscheinen weder in 'Laufende Aufnahmen' noch in 'Nächste Timer'
-   Kandidat für die monatliche Bugfix-Liste (Code von horchi)
-
 ++ Doppelte Titel einer Serie teilen sich eine Zeile in 'episodes' (gefunden 2026-12-10)
    Ursache: Primärschlüssel compname + comppartname + lang, Staffel/Folge/Nummer gehören nicht dazu
      -> storeToTable() findet beim zweiten gleichen Titel die Zeile des ersten und überschreibt sie,
@@ -152,6 +143,9 @@ Braucht man dass wirklich?
  Fertig:
 -----------------------------------
 
+== WebIf Übersicht 'Laufende Aufnahmen' zeigte deaktivierte Timer und Umschalt-Timer
+   -> das Zeitfenster zählt nur noch für aktive Aufnahme-Timer, state 'R' wie bisher (pr/overview-running-timers, 2026-12-21)
+      Kandidat für die monatliche Bugfix-Liste (Code von horchi)
 == eplists 'Disney Classic Cartoons' 83x1 (Nr. 676): Titel fehlte in der Datei, epgd speicherte '2003' als Titel
    -> auf eplists korrigiert (2026-12-21, 30x4 / Nr. 449 am 2026-12-10)
 == Doppelte Aufnahmen bei VDRs, die Aufnahmen eines anderen VDR per NFS einbinden (z.B. yavdr 'Recordings_on_<host>(nfs)')
