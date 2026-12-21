@@ -19,6 +19,7 @@
 #include "epgservice.h"
 #include "json.h"
 #include "tunercheck.h"
+#include "tccfit.h"
 
 class Python;
 
@@ -30,27 +31,8 @@ class cSearchTimer
 {
    public:
 
-      struct cTccTimer
-      {
-         long id {0};
-         std::string vdrUuid;
-         std::string vdrName;
-         std::string channelId;
-         std::string file;
-         int begin {0};                // HHMM
-         int end {0};                  // HHMM
-         time_t startTime {0};
-         time_t endTime {0};
-         bool reported {false};
-      };
-
-      struct cTccConflict
-      {
-         std::string vdrUuid;
-         std::string vdrName;
-         time_t startTime {0};         // start of the timer which can't get a device
-         std::vector<cTccTimer> timers;
-      };
+      using cTccTimer = ::cTccTimer;
+      using cTccConflict = ::cTccConflict;
 
       explicit cSearchTimer(cFrame* aParent);
       ~cSearchTimer();
@@ -69,13 +51,22 @@ class cSearchTimer
 
       int getSearchMatches(cDbRow* searchTimer, json_t* obj, int start = 0, int max = na, int hideDone = no);
       int getDoneFor(cDbRow* searchTimer, cDbRow* useevent, json_t* obj);
-      int getTimerConflicts(std::vector<cTccConflict>& conflicts);
+      // 'options' (all moves of a conflict timer to another VDR) and 'proposals' (index in
+      //   'options', -1 for none) are keyed by the index of the conflict in 'conflicts'
+
+      int getTimerConflicts(std::vector<cTccConflict>& conflicts,
+                            std::map<long,std::vector<cTccOption>>* options = nullptr,
+                            std::map<long,int>* proposals = nullptr);
+      int checkTimerFit(const cTccTimer& timer, long ignoreId, std::vector<cTccFit>& fits);
       int checkTimerConflicts(std::string& mailBody);
 
    private:
 
       void loadTuners(const char* vdrUuid, cTunerCheck& tuners);
       void readTccTimers(std::map<std::string,std::vector<cTccTimer>>& timers);
+      void readTccVdrs(std::map<std::string,cTccVdr>& vdrs);
+      void loadAllTuners(const std::map<std::string,cTccVdr>& vdrs, std::map<std::string,cTunerCheck>& tuners);
+      long tccWakeupHours();
       std::string tccMailPart(const std::vector<cTccTimer>& timers);
       void setTccReported(const cTccTimer& timer);
 
@@ -133,6 +124,7 @@ class cSearchTimer
       cDbStatement* selectRPTimerByEvent {};
       cDbStatement* selectTimerByEventId {};
       cDbStatement* selectVdrDevices {};
+      cDbStatement* selectAllVdrs {};
       cDbStatement* selectVdrChannels {};
       cDbStatement* selectFailedTimerByEvent {};
       cDbStatement* selectEvent {};

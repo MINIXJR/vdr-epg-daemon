@@ -34,7 +34,7 @@ ifdef USECURL
 endif
 
 ifdef USEEPGS
-	LIBOBJS += searchtimer.o tunercheck.o
+	LIBOBJS += searchtimer.o tunercheck.o tccfit.o
 endif
 
 ifdef USEPYTHON
@@ -107,8 +107,9 @@ epgservice.o 		:  epgservice.c  		 $(HEADER) epgservice.h
 dbdict.o     		:  dbdict.c      		 $(HEADER) dbdict.h
 json.o       		:  json.c        		 $(HEADER) json.h
 python.o          :  python.c           $(HEADER) python.h
-searchtimer.o     :  searchtimer.c      $(HEADER) searchtimer.h tunercheck.h
+searchtimer.o     :  searchtimer.c      $(HEADER) searchtimer.h tunercheck.h tccfit.h
 tunercheck.o      :  tunercheck.c       tunercheck.h
+tccfit.o          :  tccfit.c           tccfit.h tunercheck.h common.h
 wol.o             :  wol.c              $(HEADER) wol.h
 
 demo.o       		:  demo.c        		 $(HEADER)

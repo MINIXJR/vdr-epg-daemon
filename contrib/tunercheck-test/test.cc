@@ -1,5 +1,5 @@
 /*
- * test.cc - standalone test of cTunerCheck
+ * test.cc - standalone test of cTunerCheck and the fit check (tccfit)
  *
  * See the README file for copyright information
  *
@@ -10,6 +10,7 @@
 #include <functional>
 
 #include "lib/tunercheck.h"
+#include "lib/tccfit.h"
 
 static int passed {0};
 static int failed {0};
@@ -333,6 +334,142 @@ static void randomLive()
 }
 
 //***************************************************************************
+// Fit Check
+//  - evalFit() and solvesConflict() with the models above, times on one day
+//***************************************************************************
+
+static time_t at(int hhmm)
+{
+   return 1766300000 + hhmm / 100 * 3600 + hhmm % 100 * 60;
+}
+
+static cTccTimer tccTimer(long id, const char* channelId, int begin, int end)
+{
+   cTccTimer t;
+
+   t.id = id;
+   t.vdrUuid = "v1";
+   t.channelId = channelId;
+   t.begin = begin;
+   t.end = end;
+   t.startTime = at(begin);
+   t.endTime = at(end);
+
+   return t;
+}
+
+static cTccVdr tccVdr(bool running, bool hasMac)
+{
+   cTccVdr v;
+
+   v.uuid = "v2";
+   v.name = "target";
+   v.running = running;
+   v.hasMac = hasMac;
+
+   return v;
+}
+
+static std::string fitText(const cTccFit& f)
+{
+   std::string s = std::string(f.fits ? "fits" : "no") + " reason '" + f.reason + "'"
+      + (f.wakeup ? " wakeup" : "") + " conflicting {";
+
+   for (size_t i = 0; i < f.conflicting.size(); i++)
+      s += (i ? "," : "") + std::to_string(f.conflicting[i].id);
+
+   return s + "}";
+}
+
+static void report(const char* name, bool ok, const std::string& got)
+{
+   if (ok)
+   {
+      passed++;
+      printf("ok   %s\n", name);
+      return;
+   }
+
+   failed++;
+   printf("FAIL %s: %s\n", name, got.c_str());
+}
+
+static void fitNoDevices()
+{
+   cTunerCheck c;
+   cTccFit f = evalFit(tccVdr(true, true), c, tccTimer(1, "Sa", 2000, 2100), {}, 0);
+
+   report("fitNoDevices", !f.fits && f.reason == "devices", fitText(f));
+}
+
+static void fitUnknownChannel()
+{
+   cTunerCheck c = oneCable(false);
+   cTccFit f = evalFit(tccVdr(true, true), c, tccTimer(1, "Zz", 2000, 2100), {}, 0);
+
+   report("fitUnknownChannel", !f.fits && f.reason == "channel", fitText(f));
+}
+
+static void fitNoWakeup()
+{
+   cTunerCheck c = oneCable(false);
+   cTccTimer never = tccTimer(1, "Sa", 2000, 2100);
+   cTccTimer byDefault = tccTimer(1, "Sa", 2000, 2100);
+
+   never.wakeupHours = 0;
+
+   cTccFit f1 = evalFit(tccVdr(false, true), c, never, {}, 0);
+   cTccFit f2 = evalFit(tccVdr(false, false), c, byDefault, {}, 0);
+   cTccFit f3 = evalFit(tccVdr(false, true), c, byDefault, {}, 0);
+
+   report("fitNoWakeup",
+          !f1.fits && f1.reason == "wakeup" && f1.wakeup &&
+          !f2.fits && f2.reason == "wakeup" && f2.wakeup &&
+          f3.fits && f3.reason == "" && f3.wakeup,
+          fitText(f1) + " / " + fitText(f2) + " / " + fitText(f3));
+}
+
+static void fitConflict()
+{
+   cTunerCheck c = oneCable(false);
+   cTccFit f = evalFit(tccVdr(true, true), c, tccTimer(1, "Sb", 2000, 2100), {tccTimer(2, "Sa", 2030, 2200)}, 0);
+
+   report("fitConflict", !f.fits && f.reason == "conflict" && !f.wakeup &&
+          f.conflicting.size() == 1 && f.conflicting[0].id == 2, fitText(f));
+}
+
+static void fitIgnoresItself()
+{
+   cTunerCheck c = oneCable(false);
+   cTccFit f = evalFit(tccVdr(true, true), c, tccTimer(1, "Sb", 2000, 2100), {tccTimer(2, "Sa", 2030, 2200)}, 2);
+
+   report("fitIgnoresItself", f.fits && f.reason == "" && f.conflicting.empty(), fitText(f));
+}
+
+static void noSingleMove()
+{
+   cTunerCheck c = oneCable(false);
+   cTccConflict conflict;
+
+   conflict.vdrUuid = "v1";
+   conflict.startTime = at(2000);
+   conflict.timers = { tccTimer(1, "Sa", 2000, 2100), tccTimer(2, "Sb", 2000, 2100), tccTimer(3, "Sc", 2000, 2100) };
+
+   std::string got;
+   bool ok {true};
+
+   for (const auto& t : conflict.timers)
+   {
+      bool solves = solvesConflict(c, conflict, conflict.timers, t.id);
+
+      got += "without " + std::to_string(t.id) + (solves ? " solves " : " doesn't solve ");
+      ok = ok && !solves;
+   }
+
+   report("noSingleMove", ok, got);
+}
+
+//***************************************************************************
 // Main
 //***************************************************************************
 
@@ -352,6 +489,13 @@ int main()
    expect("threeNeedTwoMoves", oneCable(true), "Sc", {"Sa", "Sb"}, cTunerCheck::trConflict, {"Sa", "Sb", "Sc"});
 
    randomLive();
+
+   fitNoDevices();
+   fitUnknownChannel();
+   fitNoWakeup();
+   fitConflict();
+   fitIgnoresItself();
+   noSingleMove();
 
    printf("%d passed, %d failed\n", passed, failed);
 
