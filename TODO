@@ -73,6 +73,12 @@ Erste Spalte 'Backend', Zweite Spalte 'Frontend'
    Nebenwirkung: längere Zeiten -> mehr Tunerkonflikte
    Schemaänderung vorher mit horchi abstimmen
 
+++ Timerkonflikte auch im OSD von epg2vdr anzeigen und auflösen (Timer-Verteilung Schritt 3b, nach Schritt 3) (2026-12-21)
+   Heute: Timerdialog von epg2vdr kann per Feld "VDR" verschieben, kennt aber keine Konflikte (OSD zeigt nur epgsearch)
+   Rechnung bleibt nur in epgd: epgd schreibt Konflikte + Vorschläge bei jeder Prüfung (15 min) in die DB, epg2vdr liest und zeigt
+   Prüfung beim Speichern im OSD braucht einen Weg Plugin -> epgd ("passt dieser Timer?"), gibt es noch nicht
+   Eigener Entwurf: Ablage der Ergebnisse (Tabelle/Spalten in epg.dat), Anfrageweg, Darstellung im OSD
+
 ++ Wiki im epgd-Fork (MINIXJR/vdr-epg-daemon) als Nutzer-Doku für alle drei Forks (2026-12-21)
    Ein gemeinsames Wiki statt je Fork: Funktionen betreffen meist epgd, epg2vdr und scraper2vdr zugleich
    READMEs von epg2vdr und scraper2vdr verlinken dorthin, README-Tabelle bleibt die Übersicht der Branches
