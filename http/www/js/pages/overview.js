@@ -104,12 +104,14 @@ async function load(quiet = false) {
 //   the paths differ only at the start -> list it once, preferred with the entry of an attached VDR
 //   (the others may be outdated), at best of the selected one
 
+const recKey = (r) => r.starttime + '/' + (r.path || r.md5path).split('/').slice(-2).join('/');
+
 function uniqueRecs(recs) {
    const byKey = new Map();
    const rank = (r) => (state.vdrs[r.vdruuid]?.state === 'attached' ? 2 : 0) + (r.vdruuid === state.currentVdr?.uuid ? 1 : 0);
 
    for (const r of recs) {
-      const key = r.starttime + '/' + (r.path || r.md5path).split('/').slice(-2).join('/');
+      const key = recKey(r);
       const other = byKey.get(key);
 
       if (!other || rank(r) > rank(other))
@@ -221,8 +223,14 @@ function renderCards(d) {
       $g.append(card('Nächste Timer', 'timer', '#timers?tab=timers',
          d.next.length ? timerList(d.next.slice(0, MAX_TIMERS)) : empty(tr.pages.timerList.empty)));
 
-   if (d.recs)
-      $g.append(card('Letzte Aufnahmen', 'film', '#records', d.recsOnce.length ? recList(d.recsOnce.slice(0, MAX_RECS)) : empty(tr.error.noData)));
+   // only finished recordings, the running ones are listed by 'Laufende Aufnahmen' - running if
+   //   any VDR listing it records it ('R' only at the recording VDR, the others list it as 'F')
+
+   if (d.recs) {
+      const running = new Set(d.recs.filter((r) => r.state === 'R').map(recKey));
+      const finished = d.recsOnce.filter((r) => !running.has(recKey(r)));
+      $g.append(card('Letzte Aufnahmen', 'film', '#records', finished.length ? recList(finished.slice(0, MAX_RECS)) : empty(tr.error.noData)));
+   }
 
    const notes = notesList(d);
 

@@ -2241,6 +2241,11 @@ int cEpgHttpd::doRecordings(MHD_Connection* tcp, json_t* obj)
       addFieldToJson(oData, recordingListDb, "DURATION");
       addFieldToJson(oData, recordingListDb, "VDRUUID");
 
+      // 'R' -> still recorded by a timer (the overview lists only finished ones as latest recordings)
+
+      if (recordingListDb->hasValue("STATE", "R"))
+         addFieldToJson(oData, recordingListDb, "STATE");
+
       // scraper ids - image fallback in the web interface
 
       if (recordingListDb->getIntValue("SCRMOVIEID") > 0)
