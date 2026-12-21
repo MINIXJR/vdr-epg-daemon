@@ -9,6 +9,7 @@
 #define __TCCFIT_H
 
 #include <time.h>
+#include <limits.h>
 
 #include <string>
 #include <vector>
@@ -86,6 +87,7 @@ struct cTccCandidate
 {
    int option {0};               // index in the options of the conflict
    bool fromAny {false};         // timer of a search timer with VDR 'any'
+   int rank {INT_MAX};           // position of the target VDR in 'timerVdrOrder', not listed -> INT_MAX
    bool running {false};         // target VDR is running
    int load {0};                 // timers of the target VDR during the timer
 };
@@ -116,8 +118,15 @@ bool solvesConflict(cTunerCheck& tuners, const cTccConflict& conflict,
 
 int countOverlapping(const cTccTimer& timer, const std::vector<cTccTimer>& vdrTimers);
 
+// position of the VDR 'vdrName' in 'order' (parameter 'timerVdrOrder', VDR names
+//   separated by comma), names are trimmed and compared case-insensitive,
+//   a VDR not listed (or an empty order) -> INT_MAX, after all listed ones
+
+int vdrRank(const char* order, const char* vdrName);
+
 // order of the proposal candidates: timers of search timers with VDR 'any' first,
-//   then running target VDRs before off ones, then the target with the fewest timers
+//   then the target VDRs in the configured order (rank), then running target VDRs
+//   before off ones, then the target with the fewest timers
 
 bool proposalBefore(const cTccCandidate& a, const cTccCandidate& b);
 

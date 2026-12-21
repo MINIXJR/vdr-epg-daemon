@@ -724,10 +724,12 @@ int cEpgHttpd::doCheckTimer(json_t* jInData, json_t* response)
 
    if (!any && checked && !own->fits)
    {
-      // the other VDRs where it fits, ordered like the proposals (running VDRs before
-      //   switched off ones, then the fewest timers during the timer)
+      // the other VDRs where it fits, ordered like the proposals (the configured order
+      //   of the VDRs, then running VDRs before switched off ones, then the fewest
+      //   timers during the timer)
 
       std::vector<cTccCandidate> candidates;
+      std::string vdrOrder = search->tccVdrOrder();
 
       for (size_t i = 0; i < fits.size(); i++)
       {
@@ -737,6 +739,7 @@ int cEpgHttpd::doCheckTimer(json_t* jInData, json_t* response)
          cTccCandidate candidate;
 
          candidate.option = i;
+         candidate.rank = vdrRank(vdrOrder.c_str(), fits[i].vdrName.c_str());
          candidate.running = !fits[i].wakeup;
          candidate.load = fits[i].load;
          candidates.push_back(candidate);

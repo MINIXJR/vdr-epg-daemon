@@ -8,6 +8,7 @@
 #include <cstdio>
 #include <algorithm>
 #include <cstdlib>
+#include <climits>
 #include <functional>
 
 #include "lib/tunercheck.h"
@@ -583,6 +584,90 @@ static void proposalOrder()
           + ", order " + order + " (expected 32410)");
 }
 
+// the fixed order of the target VDRs (parameter 'timerVdrOrder') beats running and load
+
+static void proposalRank()
+{
+   auto candidate = [](int option, int rank, bool running, int load)
+   {
+      cTccCandidate c;
+
+      c.option = option;
+      c.rank = rank;
+      c.running = running;
+      c.load = load;
+
+      return c;
+   };
+
+   bool rankFirst = proposalBefore(candidate(0, 0, false, 5), candidate(1, 1, true, 0))
+      && !proposalBefore(candidate(1, 1, true, 0), candidate(0, 0, false, 5));
+   bool unlistedLast = proposalBefore(candidate(0, 2, false, 5), candidate(1, INT_MAX, true, 0));
+   bool equalRunning = proposalBefore(candidate(0, 1, true, 5), candidate(1, 1, false, 0));
+   bool equalLoad = proposalBefore(candidate(0, 1, true, 1), candidate(1, 1, true, 2))
+      && !proposalBefore(candidate(1, 1, true, 2), candidate(0, 1, true, 1));
+
+   // any first stays: it decides which timer is moved
+
+   cTccCandidate any = candidate(0, INT_MAX, false, 9);
+   any.fromAny = true;
+   bool anyFirst = proposalBefore(any, candidate(1, 0, true, 0));
+
+   // empty order -> all ranks equal -> the order without ranks (see proposalOrder)
+
+   std::vector<cTccCandidate> list { candidate(0, vdrRank("", "a"), false, 0), candidate(1, vdrRank("", "b"), true, 3),
+                                     candidate(2, vdrRank("", "c"), true, 1) };
+
+   std::stable_sort(list.begin(), list.end(), proposalBefore);
+
+   std::string order;
+
+   for (const auto& c : list)
+      order += std::to_string(c.option);
+
+   report("proposalRank", rankFirst && unlistedLast && equalRunning && equalLoad && anyFirst && order == "210",
+          std::string("rank ") + (rankFirst ? "ok" : "wrong") + ", unlisted " + (unlistedLast ? "ok" : "wrong")
+          + ", running " + (equalRunning ? "ok" : "wrong") + ", load " + (equalLoad ? "ok" : "wrong")
+          + ", any " + (anyFirst ? "ok" : "wrong") + ", order " + order + " (expected 210)");
+}
+
+// position of a VDR in the order: trimmed, case-insensitive, unknown and empty -> INT_MAX
+
+static void rankOfVdr()
+{
+   struct { const char* order; const char* name; int expected; } cases[] =
+   {
+      { "vdr1,vdr2,vdr3",       "vdr1",  0 },
+      { "vdr1,vdr2,vdr3",       "vdr3",  2 },
+      { " vdr1 , VDR2 ,vdr3 ",  "vdr2",  1 },
+      { "vdr1,vdr2",            " Vdr1 ", 0 },
+      { "vdr1,vdr2",            "vdr",   INT_MAX },
+      { "vdr1,vdr2",            "vdr22", INT_MAX },
+      { "vdr1,,vdr2",           "vdr2",  2 },
+      { "vdr1,vdr2",            "",      INT_MAX },
+      { "",                     "vdr1",  INT_MAX },
+      { nullptr,                "vdr1",  INT_MAX },
+      { "vdr1",                 nullptr, INT_MAX }
+   };
+
+   std::string got;
+   bool ok {true};
+
+   for (const auto& c : cases)
+   {
+      int rank = vdrRank(c.order, c.name);
+
+      if (rank != c.expected)
+      {
+         ok = false;
+         got += std::string("'") + (c.order ? c.order : "(null)") + "' / '" + (c.name ? c.name : "(null)")
+            + "' -> " + std::to_string(rank) + " expected " + std::to_string(c.expected) + "; ";
+      }
+   }
+
+   report("rankOfVdr", ok, got);
+}
+
 // a running timer (recording or start passed) is never a move option
 
 static void moveRunning()
@@ -653,6 +738,8 @@ int main()
    fitRunningBefore();
    countOverlap();
    proposalOrder();
+   proposalRank();
+   rankOfVdr();
    moveRunning();
    fitLoad();
 

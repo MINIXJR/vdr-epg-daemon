@@ -137,6 +137,31 @@ expected=$(sql "select group_concat(v.uuid order by v.state = 'attached' desc, i
 check "check-timer copy of $TIMER_ID: alternatives ordered by running VDR and load" \
       "$( [ -n "$alts" ] && [ "$alts" = "$expected" ] && echo true)" "got $alts, expected $expected"
 
+# fixed order of the target VDRs (parameter timerVdrOrder): the reversed names of the alternatives
+#   above beat running and load, the parameter is restored afterwards
+
+names=$(jq -r '[.alternatives[].vdrname] | join(",")' "$WORK/out.json")
+reversed=$(jq -r '[.alternatives[].vdrname] | reverse | join(",")' "$WORK/out.json")
+oldOrder=$(sql "select ifnull(value,'') from parameters where owner = 'epgd' and name = 'timerVdrOrder'")
+hadOrder=$(sql "select count(*) from parameters where owner = 'epgd' and name = 'timerVdrOrder'")
+
+sql "replace into parameters (owner, name, value, inssp, updsp) values ('epgd', 'timerVdrOrder', ' ${reversed^^} ', unix_timestamp(), unix_timestamp())"
+code=$(post check-timer "{\"vdruuid\":\"$vdr\",\"channelid\":\"$channel\",$times,\"weekdays\":0}")
+got=$(jq -r '[.alternatives[].vdrname] | join(",")' "$WORK/out.json")
+
+if [ "$hadOrder" = "1" ]; then
+   sql "update parameters set value = '$oldOrder' where owner = 'epgd' and name = 'timerVdrOrder'"
+else
+   sql "delete from parameters where owner = 'epgd' and name = 'timerVdrOrder'"
+fi
+
+check "check-timer copy of $TIMER_ID: alternatives in the order of timerVdrOrder '${reversed^^}'" \
+      "$( [ "$(jq -r '.alternatives | length' "$WORK/out.json")" -ge 2 ] && [ "$got" = "$reversed" ] && echo true)" \
+      "$code got $got, expected $reversed (without order $names)"
+check "timerVdrOrder restored" \
+      "$( [ "$(sql "select count(*) from parameters where owner = 'epgd' and name = 'timerVdrOrder'")" = "$hadOrder" ] \
+          && [ "$(sql "select ifnull(value,'') from parameters where owner = 'epgd' and name = 'timerVdrOrder'")" = "$oldOrder" ] && echo true)"
+
 code=$(post check-timer "{\"id\":$TIMER_ID,\"vdruuid\":\"any\",\"channelid\":\"$channel\",$times,\"weekdays\":0}")
 check "check-timer $TIMER_ID on 'any': fits, no alternatives" \
       "$(jq -r '.fits == true and (.alternatives | length == 0)' "$WORK/out.json")" "$code $(jq -c . "$WORK/out.json")"

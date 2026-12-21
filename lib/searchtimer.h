@@ -58,6 +58,7 @@ class cSearchTimer
                             std::map<long,std::vector<cTccOption>>* options = nullptr,
                             std::map<long,int>* proposals = nullptr);
       int checkTimerFit(const cTccTimer& timer, long ignoreId, std::vector<cTccFit>& fits);
+      std::string tccVdrOrder();
       int checkTimerConflicts(std::string& mailBody);
 
    private:

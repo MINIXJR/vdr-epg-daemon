@@ -56,6 +56,13 @@ beim Anlegen automatisch. Er nutzt dieselbe Rechnung, deshalb kommt sie hier zue
   der VDR mit den wenigsten Timern im betroffenen Zeitraum (Vorschlag, nicht vom User
   entschieden). Als Ziel kommen nur
   VDRs in Frage, die ihre Geräte veröffentlicht haben (`vdrdevices`).
+  Entscheidung des Users 21.12.: feste Reihenfolge per Einstellung `timerVdrOrder`, vor
+  Läuft/Aus und Auslastung. Der Parameter (epgd, WebIf-Tab System) enthält VDR-Namen mit
+  Komma getrennt (Vergleich mit `vdrs.name`, ohne Groß-/Kleinschreibung, Leerzeichen um die
+  Namen egal); nicht genannte VDRs kommen nach allen genannten, leer = keine feste
+  Reihenfolge (wie bisher). Die Reihenfolge gilt nach „Suchtimer mit VDR any zuerst“ (das
+  betrifft, welcher Timer verschoben wird) und auch für die Alternativen beim Speichern
+  eines Timers (`data/check-timer`).
 - **Welcher Timer verschoben wird** (Vorschlag): einer, dessen Verschiebung allein den
   Konflikt löst; bevorzugt ein Timer, der von einem Suchtimer mit VDR „any“ stammt, vor
   einem fest zugeordneten oder von Hand angelegten (Vorschlag, nicht vom User

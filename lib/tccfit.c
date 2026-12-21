@@ -5,6 +5,8 @@
  *
  */
 
+#include <strings.h>
+
 #include <set>
 
 #include "tccfit.h"
@@ -168,6 +170,51 @@ int countOverlapping(const cTccTimer& timer, const std::vector<cTccTimer>& vdrTi
 }
 
 //***************************************************************************
+// VDR Rank
+//***************************************************************************
+
+static std::string trimmed(const std::string& s)
+{
+   const char* blanks = " \t";
+   size_t first = s.find_first_not_of(blanks);
+
+   if (first == std::string::npos)
+      return "";
+
+   return s.substr(first, s.find_last_not_of(blanks) - first + 1);
+}
+
+int vdrRank(const char* order, const char* vdrName)
+{
+   if (!order || !vdrName)
+      return INT_MAX;
+
+   std::string name = trimmed(vdrName);
+
+   if (name.empty())
+      return INT_MAX;
+
+   std::string list = order;
+   size_t start {0};
+
+   for (int rank = 0; ; rank++)
+   {
+      size_t end = list.find(',', start);
+
+      if (strcasecmp(trimmed(list.substr(start, end == std::string::npos ? std::string::npos : end - start)).c_str(),
+                     name.c_str()) == 0)
+         return rank;
+
+      if (end == std::string::npos)
+         break;
+
+      start = end + 1;
+   }
+
+   return INT_MAX;
+}
+
+//***************************************************************************
 // Proposal Before
 //***************************************************************************
 
@@ -175,6 +222,9 @@ bool proposalBefore(const cTccCandidate& a, const cTccCandidate& b)
 {
    if (a.fromAny != b.fromAny)
       return a.fromAny;
+
+   if (a.rank != b.rank)
+      return a.rank < b.rank;
 
    if (a.running != b.running)
       return a.running;

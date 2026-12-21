@@ -1982,6 +1982,7 @@ int cSearchTimer::getTimerConflicts(std::vector<cTccConflict>& conflicts,
    // options and proposal of each conflict
 
    long defaultHours = tccWakeupHours();
+   std::string vdrOrder = tccVdrOrder();
    time_t now = time(0);
    std::map<long,std::vector<cTccOption>> ownOptions;
    std::map<long,std::vector<cTccOption>>& allOptions = options ? *options : ownOptions;
@@ -2016,6 +2017,7 @@ int cSearchTimer::getTimerConflicts(std::vector<cTccConflict>& conflicts,
 
             candidate.option = conflictOptions.size() - 1;
             candidate.fromAny = timer.fromAny;
+            candidate.rank = vdrRank(vdrOrder.c_str(), vdr.second.name.c_str());
             candidate.running = vdr.second.running;
             candidate.load = countOverlapping(timer, targetTimers);
             candidates.push_back(candidate);
@@ -2265,6 +2267,21 @@ long cSearchTimer::tccWakeupHours()
    parent->getParameter("epgd", "timerWakeupHours", hours);
 
    return hours;
+}
+
+//***************************************************************************
+// TCC VDR Order
+//  - parameter 'timerVdrOrder', the VDRs preferred as target of a move
+//    (names separated by comma, empty -> no fixed order)
+//***************************************************************************
+
+std::string cSearchTimer::tccVdrOrder()
+{
+   char order[500+TB] {};
+
+   parent->getParameter("epgd", "timerVdrOrder", order);
+
+   return order;
 }
 
 //***************************************************************************

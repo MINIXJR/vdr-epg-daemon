@@ -24,6 +24,7 @@ cParameters::Parameter cParameters::parameters[] =
    { "epgd",     "manualTimer2Done",               ptBool,    "1",                        "^[01]$",               no,    yes },
    { "epgd",     "timerJobFailedHistory",          ptNum,     "10",                       "^[0-9]{1,3}$",         no,    yes },
    { "epgd",     "timerWakeupHours",               ptNum,     "48",                       "^[0-9]{1,3}$",         no,    yes },
+   { "epgd",     "timerVdrOrder",                  ptAscii,   "",                         "^([^,]{1,50}(,[^,]{1,50})*)?$", no, yes },   // VDR names, empty -> by load
    { "epgd",     "messageHistory",                 ptNum,     "30",                       "^[0-9]{1,4}$",         no,    yes },
    { "epgd",     "recCompleteMinPct",              ptNum,     "98",                       "^([0-9]|[1-9][0-9]|100)$", no, yes },
    { "epgd",     "recCompleteMinPctVps",           ptNum,     "90",                       "^([0-9]|[1-9][0-9]|100)$", no, yes },
