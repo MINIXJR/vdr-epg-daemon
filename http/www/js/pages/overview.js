@@ -101,7 +101,11 @@ async function load(quiet = false) {
       conflictsFailed: !conflicts
    };
 
-   d.running = d.timers?.filter((t) => t.state === 'R' || (t.start <= nowUnix() && t.end > nowUnix())) || [];
+   // state 'R' is set by the VDR, until then the time counts - but only for timers which will
+   //   record: not for deactivated ones and not for switch timers ('V')
+
+   d.running = d.timers?.filter((t) => t.state === 'R'
+      || (t.active && t.type !== 'V' && t.start <= nowUnix() && t.end > nowUnix())) || [];
    d.next = d.timers?.filter((t) => !d.running.includes(t) && t.start > nowUnix()) || [];
 
    d.recsOnce = d.recs && uniqueRecs(d.recs);
