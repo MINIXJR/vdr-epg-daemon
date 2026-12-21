@@ -152,6 +152,21 @@ export default {
             conflictHead: 'Konflikt $1 auf VDR $2 am $3',
             conflict: 'Konflikt',
             conflicts: 'Timerkonflikte',
+            proposal: 'Vorschlag',
+            moreOptions: 'Andere Möglichkeiten',
+            move: 'Verschieben',
+            woken: 'wird geweckt',
+            noProposal: 'Kein einzelner Timer löst den Konflikt',
+            liveTuner: 'Kein Tuner für Live-TV frei',
+            reasons: {
+                devices: 'VDR meldet keine Geräte',
+                channel: 'Sender nicht empfangbar',
+                conflict: 'Konflikt mit $timers$',
+                livetuner: 'Kein Tuner für Live-TV frei',
+                wakeup: 'Kann nicht geweckt werden',
+                running: 'Aufnahme läuft bereits',
+                notSolving: 'Löst den Konflikt nicht'
+            },
             messageStates: {
                 'N': 'Neu',
                 'R': 'gelesen'

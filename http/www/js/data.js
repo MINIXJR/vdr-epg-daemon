@@ -193,7 +193,8 @@ export const isRunningOrFuture = (e) => nowUnix() < e.starttime + e.duration;
 
 // ---------------------------------------------------------------------------
 // timer conflicts - timers which can't be recorded at the same time at their VDR
-//   returns [{ vdruuid, start, timers: [{ id, channelid, file, start, end }] }]
+//   returns [{ vdruuid, start, kind ('devices', 'livetuner'), timers: [{ id, channelid, file, start, end }],
+//      proposal (index in options or -1), options: [{ id, vdruuid, vdrname, fits, reason, wakeup, solves, conflicting }] }]
 
 export async function loadConflicts() {
    return (await get('data/timerconflicts')).conflicts || [];
@@ -209,4 +210,22 @@ export function conflictsOf(conflicts, id) {
          c.timers.forEach((t) => t.id !== id && others.set(t.id, t));
 
    return [...others.values()];
+}
+
+// the conflicts the timer 'id' belongs to (whole, with their proposals)
+
+export function conflictsFor(conflicts, id) {
+   return conflicts.filter((c) => c.timers.some((t) => t.id === id));
+}
+
+// move the timer 'id' to the VDR 'vdruuid' (proposal of a conflict)
+
+export async function moveTimer(id, vdruuid) {
+   const data = await post('data/move-timer', { id, vdruuid });
+
+   if (data.result?.state != 200)
+      throw new Error(data.result?.message || tr.error.common);
+
+   toast(tr.dataSaved);
+   $(window).trigger('timers:changed');
 }
