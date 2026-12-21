@@ -510,6 +510,15 @@ export const sections = [
             <p>Der Wert gilt für alle Benutzer und für alle Timer und Suchtimer, die keinen eigenen Wert haben
             (siehe <a href="#help?t=sTWakeup">Wecken</a>).</p>
          </div>
+         <div id="h_p_timerVdrOrder" class="help-param">
+            <h5>Reihenfolge der VDR beim Verschieben von Timern</h5>
+            <p>Bei einem Timerkonflikt schlägt epgd vor, einen Timer auf einen anderen VDR zu verschieben. Die hier mit Komma
+            getrennt eingetragenen VDR-Namen (z.B. <i>vdr1,vdr2</i>) werden in dieser Reihenfolge bevorzugt, vor laufenden
+            VDR und vor der Auslastung. Nicht genannte VDR kommen danach. Groß-/Kleinschreibung und Leerzeichen um die Namen
+            spielen keine Rolle.</p>
+            <p>Leer: laufende VDR vor ausgeschalteten, dann der VDR mit den wenigsten Timern. Die Reihenfolge gilt auch für
+            die anderen VDR, die beim Speichern eines Timers mit Konflikt angeboten werden.</p>
+         </div>
          <div id="h_p_messageHistory" class="help-param">
             <h5>Meldungen aufbewahren</h5>
             <p>Nach wie vielen Tagen epgd die Meldungen (Timer › Meldungen) löscht; 0 behält sie unbegrenzt.</p>

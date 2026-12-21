@@ -61,7 +61,12 @@ export default {
             timersDone: "kürzliche Aufträge",
             timerListDone: "Auftragshistorie",
             timerJobList: "asynchrone Aufträge",
-            messageList: "Meldungen"
+            messageList: "Meldungen",
+            conflictTitle: 'Timerkonflikt',
+            conflictText: 'Der Timer kann auf $vdr$ nicht aufgenommen werden:',
+            saveOn: 'Auf $vdr$ speichern',
+            saveAnyway: 'Trotzdem speichern',
+            fitsNowhere: 'Der Timer passt auf keinen VDR.'
         },
         timerList: {
             empty: "Keine Timer vorhanden!",
@@ -152,6 +157,21 @@ export default {
             conflictHead: 'Konflikt $1 auf VDR $2 am $3',
             conflict: 'Konflikt',
             conflicts: 'Timerkonflikte',
+            proposal: 'Vorschlag',
+            moreOptions: 'Andere Möglichkeiten',
+            move: 'Verschieben',
+            woken: 'wird geweckt',
+            noProposal: 'Kein einzelner Timer löst den Konflikt',
+            liveTuner: 'Kein Tuner für Live-TV frei',
+            reasons: {
+                devices: 'VDR meldet keine Geräte',
+                channel: 'Sender nicht empfangbar',
+                conflict: 'Konflikt mit $timers$',
+                livetuner: 'Kein Tuner für Live-TV frei',
+                wakeup: 'Kann nicht geweckt werden',
+                running: 'Aufnahme läuft bereits',
+                notSolving: 'Löst den Konflikt nicht'
+            },
             messageStates: {
                 'N': 'Neu',
                 'R': 'gelesen'
@@ -291,6 +311,7 @@ export default {
                     manualTimer2Done: "Manuelle Timer in die Auftragshistorie übernehmen",
                     timerJobFailedHistory: "Fehlgeschlagene Timeraufträge aufbewahren (Tage)",
                     timerWakeupHours: "VDR zur Übernahme von Timern wecken (Std. vorher, 0 = aus)",
+                    timerVdrOrder: "Reihenfolge der VDR beim Verschieben von Timern (Namen mit Komma, leer = nach Auslastung)",
                     messageHistory: "Meldungen aufbewahren (Tage, 0 = unbegrenzt)",
                     recCompleteMinPct: "Aufnahme gilt als vollständig ab (%)",
                     recCompleteMinPctVps: "Aufnahme mit VPS gilt als vollständig ab (%)",
@@ -317,6 +338,7 @@ export default {
                     logoSuffix: "1 bis 5 Zeichen, z.B. png",
                     timerJobFailedHistory: "eine Zahl von 0 bis 999",
                     timerWakeupHours: "eine Zahl von 0 bis 999",
+                    timerVdrOrder: "VDR-Namen mit Komma getrennt, z.B. vdr1,vdr2",
                     messageHistory: "eine Zahl von 0 bis 9999",
                     recCompleteMinPct: "eine Zahl von 0 bis 100",
                     recCompleteMinPctVps: "eine Zahl von 0 bis 100",

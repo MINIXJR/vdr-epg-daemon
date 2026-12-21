@@ -1,0 +1,134 @@
+/*
+ * tccfit.h
+ *
+ * See the README file for copyright information
+ *
+ */
+
+#ifndef __TCCFIT_H
+#define __TCCFIT_H
+
+#include <time.h>
+#include <limits.h>
+
+#include <string>
+#include <vector>
+
+#include "common.h"
+#include "tunercheck.h"
+
+//***************************************************************************
+// Timer Conflict Check - Fit
+//  - checks if a timer fits on a VDR and if moving one timer solves a
+//    conflict, without database access (the caller loads the data)
+//***************************************************************************
+
+struct cTccTimer
+{
+   long id {0};
+   std::string vdrUuid;
+   std::string vdrName;
+   std::string channelId;
+   std::string file;
+   int begin {0};                // HHMM
+   int end {0};                  // HHMM
+   time_t startTime {0};
+   time_t endTime {0};
+   bool reported {false};
+   int wakeupHours {na};         // hours to wake up the VDR before the start, na -> parameter, 0 -> never
+   bool fromAny {false};         // created by a search timer with VDR 'any'
+   bool recording {false};       // STATE 'R'
+};
+
+struct cTccConflict
+{
+   enum Kind
+   {
+      ckDevices,                 // not enough devices
+      ckLiveTuner                // no tuner left for live TV
+   };
+
+   std::string vdrUuid;
+   std::string vdrName;
+   time_t startTime {0};         // start of the timer which can't get a device
+   int kind {ckDevices};
+   std::vector<cTccTimer> timers;
+};
+
+struct cTccVdr
+{
+   std::string uuid;
+   std::string name;
+   bool running {false};         // vdrs.STATE 'attached'
+   bool hasMac {false};          // can be woken up
+};
+
+struct cTccFit
+{
+   std::string vdrUuid;
+   std::string vdrName;
+   bool fits {false};
+   std::string reason;           // "", "devices", "channel", "conflict", "livetuner", "wakeup" or "running"
+   bool wakeup {false};          // VDR is off, epgd wakes it up for the timer
+   int load {0};                 // timers of the VDR during the timer (without 'ignoreId')
+   std::vector<cTccTimer> conflicting;
+};
+
+struct cTccOption
+{
+   long timerId {0};
+   cTccFit fit;
+   bool solves {false};          // moving the timer solves the conflict
+};
+
+// candidate of a proposal: an option which fits and solves the conflict
+
+struct cTccCandidate
+{
+   int option {0};               // index in the options of the conflict
+   bool fromAny {false};         // timer of a search timer with VDR 'any'
+   int rank {INT_MAX};           // position of the target VDR in 'timerVdrOrder', not listed -> INT_MAX
+   bool running {false};         // target VDR is running
+   int load {0};                 // timers of the target VDR during the timer
+};
+
+// does 'timer' fit on 'vdr' (devices 'tuners') beside its timers 'vdrTimers' (without 'ignoreId'),
+//   the caller resolves 'timer.wakeupHours' na to the parameter 'timerWakeupHours'
+
+cTccFit evalFit(const cTccVdr& vdr, cTunerCheck& tuners, const cTccTimer& timer,
+                const std::vector<cTccTimer>& vdrTimers, long ignoreId);
+
+// is the timer recording (STATE 'R') or did its start pass already
+
+bool isRunning(const cTccTimer& timer, time_t now);
+
+// fit of moving the conflict timer 'timer' to 'vdr' like evalFit(), a running
+//   timer can't be moved (reason 'running', the recording would be stopped)
+
+cTccFit evalMove(const cTccVdr& vdr, cTunerCheck& tuners, const cTccTimer& timer,
+                 const std::vector<cTccTimer>& vdrTimers, time_t now);
+
+// can the conflict's VDR (devices 'tuners') receive all timers running at the
+//   start of the conflict when the timer 'withoutId' is removed
+
+bool solvesConflict(cTunerCheck& tuners, const cTccConflict& conflict,
+                    const std::vector<cTccTimer>& vdrTimers, long withoutId);
+
+// timers of 'vdrTimers' (without 'timer' itself) which overlap [start, end) of 'timer'
+
+int countOverlapping(const cTccTimer& timer, const std::vector<cTccTimer>& vdrTimers);
+
+// position of the VDR 'vdrName' in 'order' (parameter 'timerVdrOrder', VDR names
+//   separated by comma), names are trimmed and compared case-insensitive,
+//   a VDR not listed (or an empty order) -> INT_MAX, after all listed ones
+
+int vdrRank(const char* order, const char* vdrName);
+
+// order of the proposal candidates: timers of search timers with VDR 'any' first,
+//   then the target VDRs in the configured order (rank), then running target VDRs
+//   before off ones, then the target with the fewest timers
+
+bool proposalBefore(const cTccCandidate& a, const cTccCandidate& b);
+
+//***************************************************************************
+#endif // __TCCFIT_H

@@ -1301,6 +1301,16 @@ a.ov-tile:hover { background: var(--bg-hover); text-decoration: none; }
 .ov-main .small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ov-row .rec-thumb { width: 72px; height: 41px; }
 
+/* proposals of a timer conflict (conflictProposal.js) - overview card and timer list */
+.ov-proposal { padding: 2px 6px 4px; }
+.cp { display: grid; gap: 3px; margin-top: 3px; min-width: 0; }
+.cp-line, .cp-opt { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; min-width: 0; }
+.cp-text { overflow-wrap: anywhere; }
+.cp .btn-sm { height: 24px; }
+.cp .btn-sm .icon { width: 14px; height: 14px; }
+.cp-more > summary { cursor: pointer; color: var(--accent); width: max-content; }
+.cp-opts { list-style: none; margin: 3px 0 0; padding: 0 0 0 12px; display: grid; gap: 3px; }
+
 .ov-note { display: flex; align-items: flex-start; gap: 10px; padding: 5px 6px; min-width: 0; }
 .ov-note > .ov-main > a, .ov-note > .ov-main > b { overflow-wrap: anywhere; }
 .ov-note > .icon { margin-top: 2px; }

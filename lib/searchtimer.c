@@ -75,6 +75,7 @@ cSearchTimer::cSearchTimer(cFrame* aParent)
    selectRPTimerByEvent = 0;
    selectTimerByEventId = 0;
    selectVdrDevices = 0;
+   selectAllVdrs = 0;
    selectVdrChannels = 0;
    selectFailedTimerByEvent = 0;
    selectSearchTimerByName = 0;
@@ -288,6 +289,17 @@ int cSearchTimer::initDb()
 
    status += selectVdrDevices->prepare();
 
+   // select *
+   //   from vdrs
+
+   selectAllVdrs = new cDbStatement(vdrDb);
+
+   selectAllVdrs->build("select ");
+   selectAllVdrs->bindAllOut();
+   selectAllVdrs->build(" from %s", vdrDb->TableName());
+
+   status += selectAllVdrs->prepare();
+
    // select channelid, device, transponder, bondkey
    //   from vdrchannels
    //     where vdruuid = ?
@@ -372,6 +384,7 @@ int cSearchTimer::exitDb()
       delete selectChannelFromMap;      selectChannelFromMap = 0;
       delete selectAllTimer;            selectAllTimer = 0;
       delete selectVdrDevices;          selectVdrDevices = 0;
+      delete selectAllVdrs;             selectAllVdrs = 0;
       delete selectVdrChannels;         selectVdrChannels = 0;
       delete selectRPTimerByEvent;      selectRPTimerByEvent = 0;
       delete selectTimerByEventId;      selectTimerByEventId = 0;
@@ -1836,34 +1849,71 @@ int cSearchTimer::modifyCreateTimer(cDbRow* timerRow, int& newid, int createRetr
 }
 
 //***************************************************************************
+// TCC Fit
+//  - evalFit() with the wakeup hours of the timer, not set -> 'defaultHours'
+//  - tccWithWakeup() resolves them for evalMove()
+//***************************************************************************
+
+static cTccTimer tccWithWakeup(const cTccTimer& timer, long defaultHours)
+{
+   cTccTimer t {timer};
+
+   if (t.wakeupHours == na)
+      t.wakeupHours = defaultHours;
+
+   return t;
+}
+
+static cTccFit tccFit(const cTccVdr& vdr, cTunerCheck& tuners, const cTccTimer& timer,
+                      const std::vector<cTccTimer>& vdrTimers, long ignoreId, long defaultHours)
+{
+   return evalFit(vdr, tuners, tccWithWakeup(timer, defaultHours), vdrTimers, ignoreId);
+}
+
+//***************************************************************************
 // Get Timer Conflicts
 //  - a conflict can only arise when a timer starts, therefore each start is
 //    checked together with the timers running at this time
 //  - the priority isn't considered, also a timer which gets its device due to
 //    a higher priority stops another recording
+//  - with 'options' / 'proposals' each timer of a conflict is checked on
+//    every other VDR with devices (a running timer never fits, reason 'running'),
+//    the proposal is the first option which fits and solves the conflict: timers of search timers with VDR 'any'
+//    first, then running VDRs before off ones, then the VDR with the fewest
+//    timers during the timer
 //***************************************************************************
 
-int cSearchTimer::getTimerConflicts(std::vector<cTccConflict>& conflicts)
+int cSearchTimer::getTimerConflicts(std::vector<cTccConflict>& conflicts,
+                                    std::map<long,std::vector<cTccOption>>* options,
+                                    std::map<long,int>* proposals)
 {
    std::map<std::string,std::vector<cTccTimer>> vdrTimers;
+   std::map<std::string,cTccVdr> vdrs;
+   std::map<std::string,cTunerCheck> tuners;
 
    conflicts.clear();
+
+   if (options)
+      options->clear();
+
+   if (proposals)
+      proposals->clear();
 
    if (checkConnection() != success)
       return fail;
 
    readTccTimers(vdrTimers);
+   readTccVdrs(vdrs);
+   loadAllTuners(vdrs, tuners);
 
    for (const auto& vdr : vdrTimers)
    {
       const std::vector<cTccTimer>& timers = vdr.second;
       const char* vdrName = timers.front().vdrName.c_str();
-      cTunerCheck tuners;
+      cTunerCheck& vdrTuners = tuners[vdr.first];
       std::set<std::set<long>> found;
 
-      loadTuners(vdr.first.c_str(), tuners);
-
-      if (!tuners.hasDevices())
+      if (!vdrTuners.hasDevices())
       {
          tell(eloSearch, "TCC: VDR '%s' didn't publish its devices, can't check its timers", vdrName);
          continue;
@@ -1874,7 +1924,7 @@ int cSearchTimer::getTimerConflicts(std::vector<cTccConflict>& conflicts)
          tell(eloDetail, "TCC: Check conflicts for timer (%ld) '%s' on '%s'; channel '%s'",
               timer.id, timer.file.c_str(), vdrName, timer.channelId.c_str());
 
-         if (!tuners.isKnown(timer.channelId))
+         if (!vdrTuners.isKnown(timer.channelId))
          {
             tell(eloSearch, "TCC: Channel '%s' of timer (%ld) isn't received by '%s', ignoring",
                  timer.channelId.c_str(), timer.id, vdrName);
@@ -1895,9 +1945,10 @@ int cSearchTimer::getTimerConflicts(std::vector<cTccConflict>& conflicts)
             }
          }
 
-         std::set<std::string> competing = tuners.getConflict(timer.channelId, channelIds);
+         std::set<std::string> involved;
+         cTunerCheck::Result result = vdrTuners.check(timer.channelId, channelIds, involved);
 
-         if (competing.empty())
+         if (result == cTunerCheck::trOk || result == cTunerCheck::trUnknownChannel)
             continue;
 
          // the affected timers, only once if some of them start at the same time
@@ -1907,7 +1958,7 @@ int cSearchTimer::getTimerConflicts(std::vector<cTccConflict>& conflicts)
 
          for (const auto* t : parallel)
          {
-            if (competing.count(t->channelId))
+            if (involved.count(t->channelId))
             {
                conflict.timers.push_back(*t);
                ids.insert(t->id);
@@ -1920,8 +1971,104 @@ int cSearchTimer::getTimerConflicts(std::vector<cTccConflict>& conflicts)
          conflict.vdrUuid = vdr.first;
          conflict.vdrName = vdrName;
          conflict.startTime = timer.startTime;
+         conflict.kind = result == cTunerCheck::trNoLiveTuner ? cTccConflict::ckLiveTuner : cTccConflict::ckDevices;
          conflicts.push_back(conflict);
       }
+   }
+
+   if (!options && !proposals)
+      return success;
+
+   // options and proposal of each conflict
+
+   long defaultHours = tccWakeupHours();
+   std::string vdrOrder = tccVdrOrder();
+   time_t now = time(0);
+   std::map<long,std::vector<cTccOption>> ownOptions;
+   std::map<long,std::vector<cTccOption>>& allOptions = options ? *options : ownOptions;
+
+   for (size_t i = 0; i < conflicts.size(); i++)
+   {
+      const cTccConflict& conflict = conflicts[i];
+      std::vector<cTccOption>& conflictOptions = allOptions[i];
+      std::vector<cTccCandidate> candidates;
+
+      for (const auto& timer : conflict.timers)
+      {
+         bool solves = solvesConflict(tuners[conflict.vdrUuid], conflict, vdrTimers[conflict.vdrUuid], timer.id);
+
+         for (const auto& vdr : vdrs)
+         {
+            if (vdr.first == conflict.vdrUuid || !tuners[vdr.first].hasDevices())
+               continue;
+
+            const std::vector<cTccTimer>& targetTimers = vdrTimers[vdr.first];
+            cTccOption option;
+
+            option.timerId = timer.id;
+            option.fit = evalMove(vdr.second, tuners[vdr.first], tccWithWakeup(timer, defaultHours), targetTimers, now);
+            option.solves = solves;
+            conflictOptions.push_back(option);
+
+            if (!option.fit.fits || !option.solves)
+               continue;
+
+            cTccCandidate candidate;
+
+            candidate.option = conflictOptions.size() - 1;
+            candidate.fromAny = timer.fromAny;
+            candidate.rank = vdrRank(vdrOrder.c_str(), vdr.second.name.c_str());
+            candidate.running = vdr.second.running;
+            candidate.load = countOverlapping(timer, targetTimers);
+            candidates.push_back(candidate);
+         }
+      }
+
+      std::stable_sort(candidates.begin(), candidates.end(), proposalBefore);
+
+      if (proposals)
+         (*proposals)[i] = candidates.empty() ? -1 : candidates.front().option;
+
+      tell(eloDetail, "TCC: Conflict at '%s' on '%s' has (%zu) options, %s",
+           l2pTime(conflict.startTime).c_str(), conflict.vdrName.c_str(), conflictOptions.size(),
+           candidates.empty() ? "no proposal" : "with proposal");
+   }
+
+   return success;
+}
+
+//***************************************************************************
+// Check Timer Fit
+//  - does 'timer' fit on its own VDR and on each other VDR with devices,
+//    'ignoreId' is the timer itself if it already exists
+//  - the own VDR comes first, also without devices (reason 'devices')
+//***************************************************************************
+
+int cSearchTimer::checkTimerFit(const cTccTimer& timer, long ignoreId, std::vector<cTccFit>& fits)
+{
+   std::map<std::string,std::vector<cTccTimer>> vdrTimers;
+   std::map<std::string,cTccVdr> vdrs;
+   std::map<std::string,cTunerCheck> tuners;
+
+   fits.clear();
+
+   if (checkConnection() != success)
+      return fail;
+
+   readTccTimers(vdrTimers);
+   readTccVdrs(vdrs);
+   loadAllTuners(vdrs, tuners);
+
+   long defaultHours = tccWakeupHours();
+   auto own = vdrs.find(timer.vdrUuid);
+
+   if (own != vdrs.end())
+      fits.push_back(tccFit(own->second, tuners[own->first], timer, vdrTimers[own->first], ignoreId, defaultHours));
+
+   for (const auto& vdr : vdrs)
+   {
+      if (vdr.first != timer.vdrUuid && tuners[vdr.first].hasDevices())
+         fits.push_back(tccFit(vdr.second, tuners[vdr.first], timer, vdrTimers[vdr.first], ignoreId, defaultHours));
    }
 
    return success;
@@ -1959,7 +2106,8 @@ int cSearchTimer::checkTimerConflicts(std::string& mailBody)
          "<tr>"
          "<th style=\"text-align:left;vertical-align:top;white-space:nowrap;padding:15px 0 5px 0;border-bottom: 1px solid #ccc;\" colspan=\"6\">  conflict #"
          + num2Str(count) + " on VDR '" + conflict.vdrName
-         + "' at " + l2pDate(conflict.startTime) + "</th>"
+         + "' at " + l2pDate(conflict.startTime)
+         + (conflict.kind == cTccConflict::ckLiveTuner ? " (no tuner free for live TV)" : "") + "</th>"
          "</tr>\n";
 
       mailBody += tccMailPart(conflict.timers);
@@ -1985,6 +2133,8 @@ int cSearchTimer::checkTimerConflicts(std::string& mailBody)
 
 void cSearchTimer::readTccTimers(std::map<std::string,std::vector<cTccTimer>>& timers)
 {
+   std::map<long,bool> fromAny;    // search timer id -> VDR 'any'
+
    timerDb->clear();
    vdrDb->clear();
 
@@ -2036,6 +2186,28 @@ void cSearchTimer::readTccTimers(std::map<std::string,std::vector<cTccTimer>>& t
       timer.channelId = timerDb->getStrValue("CHANNELID");
       timer.file = timerDb->getStrValue("FILE");
       timer.reported = timerDb->getIntValue("TCCMAILCNT") > 0;
+      timer.recording = timerDb->hasCharValue("STATE", tsRunning);
+      timer.wakeupHours = timerDb->isNull("WAKEUPHOURS") ? (int)na : (int)timerDb->getIntValue("WAKEUPHOURS");
+
+      // created by a search timer with VDR 'any' (looked up once per search timer)
+
+      if (long autotimerId = timerDb->getIntValue("AUTOTIMERID"))
+      {
+         auto it = fromAny.find(autotimerId);
+
+         if (it == fromAny.end())
+         {
+            searchtimerDb->clear();
+            searchtimerDb->setValue("ID", autotimerId);
+
+            bool any = selectSearchTimerById->find() && searchtimerDb->hasValue("VDRUUID", "any");
+
+            selectSearchTimerById->freeResult();
+            it = fromAny.insert({autotimerId, any}).first;
+         }
+
+         timer.fromAny = it->second;
+      }
 
       timers[timer.vdrUuid].push_back(timer);
    }
@@ -2048,12 +2220,86 @@ void cSearchTimer::readTccTimers(std::map<std::string,std::vector<cTccTimer>>& t
 }
 
 //***************************************************************************
+// Read TCC VDRs
+//  - all VDRs, 'attached' counts as running, anything else as off
+//***************************************************************************
+
+void cSearchTimer::readTccVdrs(std::map<std::string,cTccVdr>& vdrs)
+{
+   vdrDb->clear();
+
+   for (int f = selectAllVdrs->find(); f; f = selectAllVdrs->fetch())
+   {
+      cTccVdr vdr;
+
+      vdr.uuid = vdrDb->getStrValue("UUID");
+      vdr.name = vdrDb->getStrValue("NAME");
+      vdr.running = vdrDb->hasValue("STATE", "attached");
+      vdr.hasMac = !isEmpty(vdrDb->getStrValue("MAC"));
+
+      vdrs[vdr.uuid] = vdr;
+   }
+
+   selectAllVdrs->freeResult();
+}
+
+//***************************************************************************
+// Load All Tuners
+//  - of each VDR, without devices (as the row of epgd itself) it can't be
+//    checked and is never a target
+//***************************************************************************
+
+void cSearchTimer::loadAllTuners(const std::map<std::string,cTccVdr>& vdrs, std::map<std::string,cTunerCheck>& tuners)
+{
+   for (const auto& vdr : vdrs)
+      loadTuners(vdr.first.c_str(), tuners[vdr.first]);
+}
+
+//***************************************************************************
+// TCC Wakeup Hours
+//  - parameter 'timerWakeupHours', used for timers without own wakeup hours
+//***************************************************************************
+
+long cSearchTimer::tccWakeupHours()
+{
+   long int hours {0};
+
+   parent->getParameter("epgd", "timerWakeupHours", hours);
+
+   return hours;
+}
+
+//***************************************************************************
+// TCC VDR Order
+//  - parameter 'timerVdrOrder', the VDRs preferred as target of a move
+//    (names separated by comma, empty -> no fixed order)
+//***************************************************************************
+
+std::string cSearchTimer::tccVdrOrder()
+{
+   char order[500+TB] {};
+
+   parent->getParameter("epgd", "timerVdrOrder", order);
+
+   return order;
+}
+
+//***************************************************************************
 // Load Tuners
 //  - the devices and the channels they can receive, as published by the VDR
+//  - and its setting to keep a tuner free for live TV (not set by older
+//    epg2vdr versions -> off)
 //***************************************************************************
 
 void cSearchTimer::loadTuners(const char* vdrUuid, cTunerCheck& tuners)
 {
+   vdrDb->clear();
+   vdrDb->setValue("UUID", vdrUuid);
+
+   tuners.setKeepLiveTuner(vdrDb->find() && vdrDb->getIntValue("KEEPLIVETUNER") > 0);
+
+   vdrDb->reset();
+
    vdrDevicesDb->clear();
    vdrDevicesDb->setValue("VDRUUID", vdrUuid);
 

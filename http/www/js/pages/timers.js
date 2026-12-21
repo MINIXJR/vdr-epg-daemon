@@ -4,7 +4,8 @@ import { state, hasRight, rights } from '../state.js';
 import { get, post } from '../api.js';
 import { busy, toast, toastError, dialog, confirmBox } from '../ui.js';
 import { formatDate, formatDateTime, formatTime } from '../utils.js';
-import { channelBadge, channelName, channelLogo, loadConflicts, conflictsOf } from '../data.js';
+import { channelBadge, channelName, channelLogo, loadConflicts, conflictsOf, conflictsFor } from '../data.js';
+import { conflictProposal, liveTunerNote } from '../conflictProposal.js';
 import { icon } from '../icons.js';
 import { dataList, rowButton } from '../lib/datalist.js';
 import { hhmmToStr } from '../forms.js';
@@ -25,6 +26,7 @@ const tabs = {
 };
 
 let current = null;          // { id, reload() }
+let conflicts = [];          // data/timerconflicts of the last load, see loadWithConflicts()
 
 // selected tab, kept while visiting other pages and in the browser (localStorage,
 //   a convenience only - works without it too)
@@ -118,7 +120,8 @@ function timerState(t) {
    return stateBadge(timerStateIcons[code] || 'help', timerStateText(key), 'state-' + code);
 }
 
-// state, message of the VDR and the other timers which can't be recorded together with this one
+// state, message of the VDR, the other timers which can't be recorded together with this one
+//   and the proposals to solve each of its conflicts
 
 function timerStateCell(t) {
    const $c = $('<div>').append(timerState(t), t.info ? $('<div class="dim small">').text(t.info) : null);
@@ -126,7 +129,8 @@ function timerStateCell(t) {
    if (t.conflicts?.length)
       $c.append($('<div>').append(stateBadge('alert', trt.conflict, 'state-E')),
          t.conflicts.map((c) => $('<div class="dim small">').text(
-            formatTime(c.start) + ' – ' + formatTime(c.end) + ' ' + channelName(c.channelid) + ': ' + c.file.replace(/~/g, ' / '))));
+            formatTime(c.start) + ' – ' + formatTime(c.end) + ' ' + channelName(c.channelid) + ': ' + c.file.replace(/~/g, ' / '))),
+         conflictsFor(conflicts, t.id).flatMap((c) => [liveTunerNote(c), conflictProposal(c)]).filter(Boolean));
 
    return $c;
 }
@@ -177,12 +181,14 @@ function timerColumns() {
    ];
 }
 
-// timers with the other timers they are in conflict with
+// timers with the other timers they are in conflict with, the conflicts themselves (with their
+//   proposals) are kept for timerStateCell()
 
 async function loadWithConflicts(url) {
-   const [timers, conflicts] = await Promise.all([load(url, 'timers'),
+   const [timers, loaded] = await Promise.all([load(url, 'timers'),
       loadConflicts().catch((e) => { toastError(e); return []; })]);
 
+   conflicts = loaded;
    timers.forEach((t) => { t.conflicts = conflictsOf(conflicts, t.id); });
    return timers;
 }

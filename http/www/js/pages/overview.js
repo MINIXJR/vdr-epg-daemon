@@ -6,6 +6,7 @@ import { get, mediaUrl, fallbackImg } from '../api.js';
 import { busy } from '../ui.js';
 import { formatDate, formatTime, formatDateTime, progressOf, nowUnix, agoText, sizeText } from '../utils.js';
 import { channelLogo, channelName, loadConflicts, conflictsOf } from '../data.js';
+import { conflictProposal, liveTunerNote } from '../conflictProposal.js';
 import { icon } from '../icons.js';
 import { hhmmToStr } from '../forms.js';
 import { autoRefresh } from '../gridtools.js';
@@ -295,6 +296,7 @@ function runningList(timers) {
 
 // timers which can't be recorded together, a click opens the timer dialog (e.g. to move it to another VDR)
 //   - a conflict which is part of a larger one isn't listed on its own
+//   - below the timers the proposal to move one of them, the other options collapsed
 
 function conflictList(d) {
    const $ul = $('<ul class="ov-list">');
@@ -305,6 +307,9 @@ function conflictList(d) {
 
    for (const c of list) {
       $ul.append($('<li class="ov-day">').text([formatDate(c.timers[0].start, 'full'), vdrName(c.vdruuid)].filter(Boolean).join(' · ')));
+
+      if (c.kind === 'livetuner')
+         $ul.append($('<li class="ov-proposal">').append(liveTunerNote(c)));
 
       for (const ct of c.timers) {
          const t = known.get(ct.id);
@@ -319,6 +324,8 @@ function conflictList(d) {
             .on('click', () => t && (hasRight(rights.timerEdit) ? openTimerDialog(t) : openTimer(t)))
             .appendTo($ul);
       }
+
+      $ul.append($('<li class="ov-proposal">').append(conflictProposal(c)));
    }
 
    return $ul;

@@ -13,6 +13,7 @@ import { field, checkbox, select, segmented, weekdayPicker, chipPicker, hhmmToSt
 import { icon } from './icons.js';
 import { channelName, channelLogo } from './data.js';
 import { helpButton } from './pages/help.js';
+import { timerName } from './conflictProposal.js';
 import tr from '../lang/de.js';
 
 const trt = tr.pages.timerList;
@@ -39,6 +40,75 @@ function changed(msg = tr.dataSaved) {
 export async function saveTimer(data) {
    await postResult('data/save-timer', data);
    changed();
+}
+
+// check a recording timer before saving (data/check-timer), null if there is nothing to warn about:
+//   it fits, or its VDR published no devices (nothing can be decided). A failing check is only
+//   reported, it never blocks saving.
+
+async function checkTimer(data) {
+   if (data.type !== 'R')
+      return null;
+
+   try {
+      const res = await busy(post('data/check-timer', data));
+      return res.fits || res.reason === 'devices' ? null : res;
+   }
+   catch (e) {
+      toastError(e);
+      return null;
+   }
+}
+
+// the timers in conflict with the checked one, like the conflict list of the overview
+
+function conflictTimerList(timers) {
+   return $('<ul class="ov-list">').append(timers.map((ct) => $('<li class="ov-row">').append(
+      $('<span class="ov-logo">').append(channelLogo(ct.channelid)),
+      $('<div class="ov-main">').append(
+         $('<div class="ov-title">').text(timerName(ct)),
+         $('<div class="dim small">').text([formatDate(ct.start), formatTime(ct.start) + ' – ' + formatTime(ct.end),
+                                            channelName(ct.channelid)].join(' · '))))));
+}
+
+// warning for a timer which doesn't fit (answer 'check' of data/check-timer): save it on one of the
+//   VDRs where it fits (the first is the proposal), save it anyway or go back to the timer dialog.
+//   'saved' is called after a successful save.
+
+function conflictWarning(data, check, saved) {
+   const trm = tr.pages.timer;
+   const any = !data.vdruuid || data.vdruuid === 'any';
+   const vdr = any ? '' : state.vdrs[data.vdruuid]?.name || data.vdruuid;
+   const conflicts = check.conflicts || [];
+   const reason = check.reason && check.reason !== 'conflict' ? trt.reasons[check.reason] || check.reason : '';   // a conflict: its timers
+
+   // all buttons disabled while saving (a second click would post the timer twice), again usable on an error
+
+   const save = (d) => ($w) => {
+      const $buttons = $w.find('.dlg-foot .btn').prop('disabled', true);
+
+      saveTimer(d).then(() => { $w[0].close(); saved(); },
+                        (e) => { toastError(e); $buttons.prop('disabled', false); });
+      return false;
+   };
+
+   const buttons = (check.alternatives || []).map((a, i) => ({
+      text: trm.saveOn.replace('$vdr$', (a.vdrname || a.vdruuid) + (a.wakeup ? ' (' + trt.woken + ')' : '')),
+      primary: i === 0,
+      click: save({ ...data, vdruuid: a.vdruuid })
+   }));
+
+   buttons.push({ text: trm.saveAnyway, click: save(data) });
+   buttons.push({ text: tr.cancel });
+
+   dialog({
+      title: trm.conflictTitle,
+      content: $('<div>').append(
+         $('<p>').text(any ? trm.fitsNowhere : trm.conflictText.replace('$vdr$', vdr)),
+         reason ? $('<p class="state-E">').text(reason) : null,
+         conflicts.length ? conflictTimerList(conflicts) : null),
+      buttons
+   });
 }
 
 function confirmText(count) {
@@ -435,7 +505,22 @@ export async function openTimerDialog(t = {}) {
    buttons.push({ text: tr.cancel });
    buttons.push({ text: tr.save, primary: true, click: ($d) => {
       const data = getData();
-      data && saveTimer(data).then(() => $d[0].close(), toastError);
+
+      if (!data)
+         return false;
+
+      // disabled while checking and saving (busy() only shows the progress bar), again usable when
+      //   the warning is open (its cancel returns here) or on an error
+
+      const $save = $d.find('.dlg-foot .btn-primary').prop('disabled', true);
+
+      checkTimer(data).then((check) => {
+         if (check)
+            conflictWarning(data, check, () => $d[0].close());
+         else
+            return saveTimer(data).then(() => $d[0].close());
+      }).catch(toastError).finally(() => $save.prop('disabled', false));
+
       return false;
    } });
 

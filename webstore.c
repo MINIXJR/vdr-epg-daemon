@@ -5,6 +5,8 @@
  *
  */
 
+#include <algorithm>
+
 #include "lib/python.h"
 
 #include "httpd.h"
@@ -629,6 +631,252 @@ int cEpgHttpd::modifyCreateTimer(cDbRow* timerRow)
    // triggerVdrs("TIMERJOB", timerDb->getStrValue("VDRUUID"));
 
    return status;
+}
+
+//***************************************************************************
+// Check Timer
+//  - does the timer of the dialog (data of 'save-timer') fit on its VDR,
+//    if not: the conflicting timers and the other VDRs where it fits
+//  - VDR 'any': fits if it fits on at least one VDR
+//  - weekly timer without day: not checked (only the next run is known)
+//  - existing timer which is running: not checked, fits (can't be moved anyway)
+//***************************************************************************
+
+int cEpgHttpd::doCheckTimer(json_t* jInData, json_t* response)
+{
+   cTccTimer timer;
+   std::vector<cTccFit> fits;
+   json_t* oWakeup = json_object_get(jInData, "wakeuphours");
+   long id = getLongFromJson(jInData, "id", na);
+   long eventid = getLongFromJson(jInData, "eventid", na);
+   time_t day = getLongFromJson(jInData, "day", na);
+   const char* vdrUuid = getStringFromJson(jInData, "vdruuid", "");
+   int any = isEmpty(vdrUuid) || strcmp(vdrUuid, "any") == 0;
+   int checked = yes;
+
+   timer.id = id != na ? id : 0;
+   timer.vdrUuid = any ? "any" : vdrUuid;
+   timer.channelId = getStringFromJson(jInData, "channelid", "");
+   timer.wakeupHours = oWakeup && json_is_integer(oWakeup) ? json_integer_value(oWakeup) : (int)na;
+
+   if (eventid != na)
+   {
+      // event based timer -> the times of the event (the margins are only known by the VDR)
+
+      useeventsDb->clear();
+      useeventsDb->setValue("USEID", eventid);
+
+      if (!selectEvent->find())
+      {
+         selectEvent->freeResult();
+         return buildResponse(response, MHD_HTTP_NOT_FOUND, "Event '%ld' not found", eventid);
+      }
+
+      timer.channelId = useeventsDb->getStrValue("CHANNELID");
+      timer.startTime = useeventsDb->getIntValue("STARTTIME");
+      timer.endTime = timer.startTime + useeventsDb->getIntValue("DURATION");
+      timer.begin = l2hhmm(timer.startTime);
+      timer.end = l2hhmm(timer.endTime);
+
+      selectEvent->freeResult();
+   }
+   else if (day != na)
+   {
+      time_t eDay = day = midnightOf(day);
+
+      timer.begin = getIntFromJson(jInData, "starttime", 0);
+      timer.end = getIntFromJson(jInData, "endtime", 0);
+
+      if (timer.end < timer.begin)
+         eDay += tmeSecondsPerDay;
+
+      timer.startTime = day + timer.begin / 100 * tmeSecondsPerHour + timer.begin % 100 * tmeSecondsPerMinute;
+      timer.endTime = eDay + timer.end / 100 * tmeSecondsPerHour + timer.end % 100 * tmeSecondsPerMinute;
+   }
+   else if (getIntFromJson(jInData, "weekdays", 0))
+   {
+      checked = no;
+   }
+   else
+   {
+      return buildResponse(response, MHD_HTTP_BAD_REQUEST, "Missing 'eventid' or 'day' of the timer");
+   }
+
+   if (isEmpty(timer.channelId.c_str()))
+      return buildResponse(response, MHD_HTTP_BAD_REQUEST, "Missing 'channelid' of the timer");
+
+   // an existing timer which is running (recording or start passed) can't be moved
+   //   anymore -> nothing to warn about
+
+   if (checked && id != na)
+   {
+      timerDb->clear();
+      timerDb->setValue("ID", id);
+
+      if (selectTimerById->find())
+      {
+         timer.recording = timerDb->hasCharValue("STATE", tsRunning);
+
+         if (timerDb->getIntValue("ACTIVE") && isRunning(timer, time(0)))
+            checked = no;
+      }
+
+      selectTimerById->freeResult();
+   }
+
+   if (checked && search->checkTimerFit(timer, timer.id, fits) != success)
+      return buildResponse(response, MHD_HTTP_INTERNAL_SERVER_ERROR, "Checking the timer failed");
+
+   // the entry of the timer's own VDR (VDR 'any' has none)
+
+   const cTccFit* own {};
+
+   for (const auto& fit : fits)
+   {
+      if (fit.vdrUuid == timer.vdrUuid)
+         own = &fit;
+   }
+
+   if (checked && !any && !own)
+      return buildResponse(response, MHD_HTTP_BAD_REQUEST, "Unknown VDR '%s'", timer.vdrUuid.c_str());
+
+   int fitsAny = !checked || fits.empty();             // nothing to check -> fits
+   std::string reason;
+
+   for (const auto& fit : fits)
+   {
+      if (fit.fits)
+         fitsAny = yes;
+      else if (reason.empty())
+         reason = fit.reason;
+   }
+
+   json_t* oConflicts {};
+   json_t* oAlternatives = json_array();
+   int fitsOwn = any ? fitsAny : !checked || own->fits;
+
+   if (!any && checked && !own->fits)
+   {
+      // the other VDRs where it fits, ordered like the proposals (the configured order
+      //   of the VDRs, then running VDRs before switched off ones, then the fewest
+      //   timers during the timer)
+
+      std::vector<cTccCandidate> candidates;
+      std::string vdrOrder = search->tccVdrOrder();
+
+      for (size_t i = 0; i < fits.size(); i++)
+      {
+         if (&fits[i] == own || !fits[i].fits)
+            continue;
+
+         cTccCandidate candidate;
+
+         candidate.option = i;
+         candidate.rank = vdrRank(vdrOrder.c_str(), fits[i].vdrName.c_str());
+         candidate.running = !fits[i].wakeup;
+         candidate.load = fits[i].load;
+         candidates.push_back(candidate);
+      }
+
+      std::stable_sort(candidates.begin(), candidates.end(), proposalBefore);
+
+      for (const auto& candidate : candidates)
+      {
+         const cTccFit& fit = fits[candidate.option];
+         json_t* oAlternative = json_object();
+
+         json_object_set_new(oAlternative, "vdruuid", json_string(fit.vdrUuid.c_str()));
+         json_object_set_new(oAlternative, "vdrname", json_string(fit.vdrName.c_str()));
+         json_object_set_new(oAlternative, "wakeup", json_boolean(fit.wakeup));
+         json_array_append_new(oAlternatives, oAlternative);
+      }
+
+      oConflicts = tccTimers2Json(own->conflicting);
+   }
+
+   tell(eloDetail, "TCC: Timer (%ld) on '%s', channel '%s' at '%s' %s",
+        timer.id, timer.vdrUuid.c_str(), timer.channelId.c_str(),
+        checked ? l2pTime(timer.startTime).c_str() : "-", fitsOwn ? "fits" : "doesn't fit");
+
+   json_object_set_new(response, "fits", json_boolean(fitsOwn));
+   json_object_set_new(response, "reason", json_string(fitsOwn ? "" : any ? reason.c_str() : own->reason.c_str()));
+   json_object_set_new(response, "conflicts", oConflicts ? oConflicts : json_array());
+   json_object_set_new(response, "alternatives", oAlternatives);
+
+   return MHD_HTTP_OK;
+}
+
+//***************************************************************************
+// Store Move Timer
+//  - move the timer 'id' to the VDR 'vdruuid' by a 'move' request
+//    (old timer -> 'D'elete, new timer on the target -> 'C'reate)
+//***************************************************************************
+
+int cEpgHttpd::storeMoveTimer(json_t* jInData, json_t* response)
+{
+   long id = getLongFromJson(jInData, "id", na);
+   const char* vdrUuid = getStringFromJson(jInData, "vdruuid", "");
+   cDbRow timerRow("timers");
+
+   if (id == na)
+      return buildResponse(response, MHD_HTTP_BAD_REQUEST, "Missing 'id' of the timer");
+
+   // the timer, not if it was deleted or moved meanwhile
+
+   timerDb->clear();
+   timerDb->setValue("ID", id);
+
+   int found = selectTimerById->find();
+
+   selectTimerById->freeResult();
+
+   if (!found ||
+       timerDb->hasCharValue("ACTION", taDelete) || timerDb->hasCharValue("ACTION", taReject) ||
+       timerDb->hasCharValue("STATE", tsDeleted) || timerDb->hasCharValue("STATE", tsFinished) ||
+       timerDb->hasCharValue("STATE", tsError) || timerDb->hasCharValue("STATE", tsIgnore))
+   {
+      return buildResponse(response, MHD_HTTP_NOT_FOUND, "Timer (%ld) not found", id);
+   }
+
+   // moving a running recording would stop it
+
+   if (timerDb->hasCharValue("STATE", tsRunning))
+      return buildResponse(response, MHD_HTTP_BAD_REQUEST, "Timer (%ld) is recording, can't be moved", id);
+
+   if (timerDb->hasValue("VDRUUID", vdrUuid))
+      return buildResponse(response, MHD_HTTP_BAD_REQUEST, "Timer (%ld) is already on VDR '%s'", id, vdrUuid);
+
+   // the target, a known VDR (not the row of epgd itself)
+
+   vdrDb->clear();
+   vdrDb->setValue("UUID", vdrUuid);
+
+   if (isEmpty(vdrUuid) || strcmp(vdrUuid, "epgd") == 0 || !vdrDb->find())
+   {
+      vdrDb->reset();
+      return buildResponse(response, MHD_HTTP_BAD_REQUEST, "Unknown VDR '%s'", vdrUuid);
+   }
+
+   vdrDb->reset();
+
+   // only the VDR changes, all other values are taken from the timer by modifyCreateTimer() -
+   //   except NULL in the row which resets these to 'use default', so keep the timer's ones
+
+   timerRow.clear();
+   timerRow.setValue("ID", id);
+   timerRow.setValue("VDRUUID", vdrUuid);
+   timerRow.setValue("SOURCE", "webif");
+
+   for (const char* name : {"PRIORITY", "LIFETIME", "WAKEUPHOURS"})
+      if (!timerDb->isNull(name))
+         timerRow.setValue(name, timerDb->getIntValue(name));
+
+   if (modifyCreateTimer(&timerRow) != success)
+      return buildResponse(response, MHD_HTTP_INTERNAL_SERVER_ERROR, "Moving timer (%ld) failed", id);
+
+   triggerVdrs("TIMERJOB", "epg2vdr");
+
+   return buildResponse(response, MHD_HTTP_OK, "Timer (%ld) moved to '%s'", id, vdrUuid);
 }
 
 //***************************************************************************
