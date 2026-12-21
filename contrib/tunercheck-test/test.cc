@@ -6,6 +6,7 @@
  */
 
 #include <cstdio>
+#include <algorithm>
 #include <cstdlib>
 #include <functional>
 
@@ -469,6 +470,119 @@ static void noSingleMove()
    report("noSingleMove", ok, got);
 }
 
+static void solvesTwo()
+{
+   cTunerCheck c = oneCable(false);
+   cTccConflict conflict;
+
+   conflict.vdrUuid = "v1";
+   conflict.startTime = at(2000);
+   conflict.timers = { tccTimer(1, "Sa", 2000, 2100), tccTimer(2, "Sb", 2000, 2100) };
+
+   bool all = solvesConflict(c, conflict, conflict.timers, 0);
+   bool withoutSa = solvesConflict(c, conflict, conflict.timers, 1);
+   bool withoutSb = solvesConflict(c, conflict, conflict.timers, 2);
+
+   report("solvesTwo", !all && withoutSa && withoutSb,
+          std::string("nothing removed ") + (all ? "solves" : "doesn't solve")
+          + ", without Sa " + (withoutSa ? "solves" : "doesn't solve")
+          + ", without Sb " + (withoutSb ? "solves" : "doesn't solve"));
+}
+
+static void solvesLive()
+{
+   cTunerCheck c = oneCable(true);
+   cTccConflict conflict;
+
+   conflict.vdrUuid = "v1";
+   conflict.startTime = at(2000);
+   conflict.kind = cTccConflict::ckLiveTuner;
+   conflict.timers = { tccTimer(1, "Sa", 2000, 2100) };
+
+   bool all = solvesConflict(c, conflict, conflict.timers, 0);
+   bool withoutSa = solvesConflict(c, conflict, conflict.timers, 1);
+
+   report("solvesLive", !all && withoutSa,
+          std::string("nothing removed ") + (all ? "solves" : "doesn't solve")
+          + ", without Sa " + (withoutSa ? "solves" : "doesn't solve"));
+}
+
+static void fitLiveTuner()
+{
+   cTunerCheck c = oneCable(true);
+   cTccFit f = evalFit(tccVdr(true, true), c, tccTimer(1, "Sa", 2000, 2100), {}, 0);
+
+   report("fitLiveTuner", !f.fits && f.reason == "livetuner" && f.conflicting.empty(), fitText(f));
+}
+
+// the existing timer started before and still runs at the start of the new one
+
+static void fitRunningBefore()
+{
+   cTunerCheck c = oneCable(false);
+   cTccFit f = evalFit(tccVdr(true, true), c, tccTimer(1, "Sb", 2000, 2100), {tccTimer(2, "Sa", 1900, 2030)}, 0);
+
+   report("fitRunningBefore", !f.fits && f.reason == "conflict" &&
+          f.conflicting.size() == 1 && f.conflicting[0].id == 2, fitText(f));
+}
+
+// [start, end) - a timer ending at the start or starting at the end doesn't count
+
+static void countOverlap()
+{
+   cTccTimer timer = tccTimer(1, "Sa", 2000, 2100);
+   int n = countOverlapping(timer, { tccTimer(1, "Sa", 2000, 2100),     // itself
+                                     tccTimer(2, "Sb", 1900, 2000),     // ends at the start
+                                     tccTimer(3, "Sb", 2100, 2200),     // starts at the end
+                                     tccTimer(4, "Sb", 1930, 2001),
+                                     tccTimer(5, "Sb", 2059, 2300) });
+
+   report("countOverlap", n == 2, "got " + std::to_string(n) + ", expected 2");
+}
+
+static void proposalOrder()
+{
+   auto candidate = [](int option, bool fromAny, bool running, int load)
+   {
+      cTccCandidate c;
+
+      c.option = option;
+      c.fromAny = fromAny;
+      c.running = running;
+      c.load = load;
+
+      return c;
+   };
+
+   // each level decides before the next one
+
+   bool anyFirst = proposalBefore(candidate(0, true, false, 5), candidate(1, false, true, 0))
+      && !proposalBefore(candidate(1, false, true, 0), candidate(0, true, false, 5));
+   bool runningFirst = proposalBefore(candidate(0, false, true, 5), candidate(1, false, false, 0))
+      && !proposalBefore(candidate(1, false, false, 0), candidate(0, false, true, 5));
+   bool loadFirst = proposalBefore(candidate(0, false, true, 1), candidate(1, false, true, 2))
+      && !proposalBefore(candidate(1, false, true, 2), candidate(0, false, true, 1));
+   bool equal = !proposalBefore(candidate(0, true, true, 1), candidate(1, true, true, 1));
+
+   // sorted as in getTimerConflicts(), equal candidates keep their order
+
+   std::vector<cTccCandidate> list { candidate(0, false, false, 0), candidate(1, false, true, 3),
+                                     candidate(2, false, true, 1), candidate(3, true, false, 9),
+                                     candidate(4, false, true, 1) };
+
+   std::stable_sort(list.begin(), list.end(), proposalBefore);
+
+   std::string order;
+
+   for (const auto& c : list)
+      order += std::to_string(c.option);
+
+   report("proposalOrder", anyFirst && runningFirst && loadFirst && equal && order == "32410",
+          std::string("any ") + (anyFirst ? "ok" : "wrong") + ", running " + (runningFirst ? "ok" : "wrong")
+          + ", load " + (loadFirst ? "ok" : "wrong") + ", equal " + (equal ? "ok" : "wrong")
+          + ", order " + order + " (expected 32410)");
+}
+
 //***************************************************************************
 // Main
 //***************************************************************************
@@ -496,6 +610,12 @@ int main()
    fitConflict();
    fitIgnoresItself();
    noSingleMove();
+   solvesTwo();
+   solvesLive();
+   fitLiveTuner();
+   fitRunningBefore();
+   countOverlap();
+   proposalOrder();
 
    printf("%d passed, %d failed\n", passed, failed);
 

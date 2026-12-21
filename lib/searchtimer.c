@@ -1981,17 +1981,9 @@ int cSearchTimer::getTimerConflicts(std::vector<cTccConflict>& conflicts,
 
    for (size_t i = 0; i < conflicts.size(); i++)
    {
-      struct Candidate
-      {
-         int option;
-         bool fromAny;
-         bool running;
-         int load;                // timers of the target VDR during the timer
-      };
-
       const cTccConflict& conflict = conflicts[i];
       std::vector<cTccOption>& conflictOptions = allOptions[i];
-      std::vector<Candidate> candidates;
+      std::vector<cTccCandidate> candidates;
 
       for (const auto& timer : conflict.timers)
       {
@@ -2013,23 +2005,17 @@ int cSearchTimer::getTimerConflicts(std::vector<cTccConflict>& conflicts,
             if (!option.fit.fits || !option.solves)
                continue;
 
-            int load = std::count_if(targetTimers.begin(), targetTimers.end(), [&timer](const cTccTimer& t)
-                                     { return t.id != timer.id && t.startTime < timer.endTime && timer.startTime < t.endTime; });
+            cTccCandidate candidate;
 
-            candidates.push_back({ (int)conflictOptions.size() - 1, timer.fromAny, vdr.second.running, load });
+            candidate.option = conflictOptions.size() - 1;
+            candidate.fromAny = timer.fromAny;
+            candidate.running = vdr.second.running;
+            candidate.load = countOverlapping(timer, targetTimers);
+            candidates.push_back(candidate);
          }
       }
 
-      std::stable_sort(candidates.begin(), candidates.end(), [](const Candidate& a, const Candidate& b)
-      {
-         if (a.fromAny != b.fromAny)
-            return a.fromAny;
-
-         if (a.running != b.running)
-            return a.running;
-
-         return a.load < b.load;
-      });
+      std::stable_sort(candidates.begin(), candidates.end(), proposalBefore);
 
       if (proposals)
          (*proposals)[i] = candidates.empty() ? -1 : candidates.front().option;

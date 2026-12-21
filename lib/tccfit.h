@@ -78,6 +78,16 @@ struct cTccOption
    bool solves {false};          // moving the timer solves the conflict
 };
 
+// candidate of a proposal: an option which fits and solves the conflict
+
+struct cTccCandidate
+{
+   int option {0};               // index in the options of the conflict
+   bool fromAny {false};         // timer of a search timer with VDR 'any'
+   bool running {false};         // target VDR is running
+   int load {0};                 // timers of the target VDR during the timer
+};
+
 // does 'timer' fit on 'vdr' (devices 'tuners') beside its timers 'vdrTimers' (without 'ignoreId'),
 //   the caller resolves 'timer.wakeupHours' na to the parameter 'timerWakeupHours'
 
@@ -89,6 +99,15 @@ cTccFit evalFit(const cTccVdr& vdr, cTunerCheck& tuners, const cTccTimer& timer,
 
 bool solvesConflict(cTunerCheck& tuners, const cTccConflict& conflict,
                     const std::vector<cTccTimer>& vdrTimers, long withoutId);
+
+// timers of 'vdrTimers' (without 'timer' itself) which overlap [start, end) of 'timer'
+
+int countOverlapping(const cTccTimer& timer, const std::vector<cTccTimer>& vdrTimers);
+
+// order of the proposal candidates: timers of search timers with VDR 'any' first,
+//   then running target VDRs before off ones, then the target with the fewest timers
+
+bool proposalBefore(const cTccCandidate& a, const cTccCandidate& b);
 
 //***************************************************************************
 #endif // __TCCFIT_H

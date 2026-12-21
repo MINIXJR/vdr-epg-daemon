@@ -85,6 +85,8 @@ cTccFit evalFit(const cTccVdr& vdr, cTunerCheck& tuners, const cTccTimer& timer,
 //  - check() of each running channel against the others, a set which can't
 //    be received leads to at least one result which isn't trOk
 //  - channels the VDR doesn't receive are ignored as by the conflict check
+//  - conservative: another conflict at the same time, independent of the
+//    removed timer, also leads to false
 //***************************************************************************
 
 bool solvesConflict(cTunerCheck& tuners, const cTccConflict& conflict,
@@ -111,4 +113,36 @@ bool solvesConflict(cTunerCheck& tuners, const cTccConflict& conflict,
    }
 
    return true;
+}
+
+//***************************************************************************
+// Count Overlapping
+//***************************************************************************
+
+int countOverlapping(const cTccTimer& timer, const std::vector<cTccTimer>& vdrTimers)
+{
+   int count {0};
+
+   for (const auto& t : vdrTimers)
+   {
+      if (t.id != timer.id && t.startTime < timer.endTime && timer.startTime < t.endTime)
+         count++;
+   }
+
+   return count;
+}
+
+//***************************************************************************
+// Proposal Before
+//***************************************************************************
+
+bool proposalBefore(const cTccCandidate& a, const cTccCandidate& b)
+{
+   if (a.fromAny != b.fromAny)
+      return a.fromAny;
+
+   if (a.running != b.running)
+      return a.running;
+
+   return a.load < b.load;
 }
