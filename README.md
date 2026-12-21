@@ -22,6 +22,7 @@ Einige Themen brauchen passende Änderungen in epg2vdr ([MINIXJR/vdr-plugin-epg2
 | `pr/webif-timer-defaults` | Vorgaben für Priorität, Lebensdauer und Weckzeit neuer Timer | – | – |
 | `pr/timer-move-proposals` | Vorschläge, einen Timer bei einem Konflikt auf einen anderen VDR zu verschieben; Warnung beim Speichern im Timerdialog; bevorzugte Reihenfolge der VDRs; auf Wunsch bleibt ein Tuner für Live-TV frei | `pr/webif-timer-conflicts`, `pr/webif-timer-defaults` | `pr/tuner-capabilities`, `pr/keep-live-tuner` |
 | `pr/http-path` | Fehlerkorrektur: den Ordner des WebIf aus `HttpPath` in der `epgd.conf` lesen, bisher war er fest `/var/epgd/www` | – | – |
+| `pr/recording-rescrap` | Fehlerkorrektur: nach einem Voll-Import der Episoden nur noch vorhandene Aufnahmen neu scrapen, und zwar in Etappen von etwa einer Minute, damit die VDRs zwischendurch ihre Timer-Aufträge erledigen | – | – |
 
 `pr/webif-timer-defaults` liegt bei horchi als PR #34.
 
