@@ -16,8 +16,12 @@ Einige Themen brauchen passende Änderungen in epg2vdr ([MINIXJR/vdr-plugin-epg2
 | `pr/webif-timer-conflicts` | Konflikte im WebIf: als Status der Timer, als Filter der Timerliste und in der Übersicht; Link in der Konflikt-Mail korrigiert | `pr/timer-conflict-check` | `pr/tuner-capabilities` |
 | `pr/recording-errors` | Fehlerstellen der Aufnahmen im WebIf (Aufnahmen und Übersicht), Einstellung für die regelmäßige Prüfung | – | `pr/recording-errors` |
 | `pr/overview-recordings-once` | die Übersicht zeigt jede Aufnahme nur einmal statt einmal je VDR | – | – |
+| `pr/overview-finished-recordings` | unter „Letzte Aufnahmen“ in der Übersicht nur beendete Aufnahmen zeigen, keine laufenden | `pr/overview-recordings-once` | – |
+| `pr/overview-running-timers` | Fehlerkorrektur: unter „Laufende Aufnahmen“ in der Übersicht keine deaktivierten Timer und keine Umschalt-Timer mehr zeigen | – | – |
 | `pr/common-recordings` | gemeinsame Aufnahmeordner (NAS): ein Eintrag je Aufnahme, Abspielen, Umbenennen und Löschen über jeden VDR mit Zugriff | `pr/vdr-tables`, `pr/recording-errors`, `pr/overview-recordings-once` | `pr/common-recordings` |
 | `pr/webif-timer-defaults` | Vorgaben für Priorität, Lebensdauer und Weckzeit neuer Timer | – | – |
+| `pr/timer-move-proposals` | Vorschläge, einen Timer bei einem Konflikt auf einen anderen VDR zu verschieben; Warnung beim Speichern im Timerdialog; bevorzugte Reihenfolge der VDRs; auf Wunsch bleibt ein Tuner für Live-TV frei | `pr/webif-timer-conflicts`, `pr/webif-timer-defaults` | `pr/tuner-capabilities`, `pr/keep-live-tuner` |
+| `pr/http-path` | Fehlerkorrektur: den Ordner des WebIf aus `HttpPath` in der `epgd.conf` lesen, bisher war er fest `/var/epgd/www` | – | – |
 
 `pr/webif-timer-defaults` liegt bei horchi als PR #34.
 
