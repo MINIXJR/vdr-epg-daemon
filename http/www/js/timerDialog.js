@@ -82,8 +82,13 @@ function conflictWarning(data, check, saved) {
    const conflicts = check.conflicts || [];
    const reason = check.reason && check.reason !== 'conflict' ? trt.reasons[check.reason] || check.reason : '';   // a conflict: its timers
 
+   // all buttons disabled while saving (a second click would post the timer twice), again usable on an error
+
    const save = (d) => ($w) => {
-      saveTimer(d).then(() => { $w[0].close(); saved(); }, toastError);
+      const $buttons = $w.find('.dlg-foot .btn').prop('disabled', true);
+
+      saveTimer(d).then(() => { $w[0].close(); saved(); },
+                        (e) => { toastError(e); $buttons.prop('disabled', false); });
       return false;
    };
 
@@ -501,12 +506,20 @@ export async function openTimerDialog(t = {}) {
    buttons.push({ text: tr.save, primary: true, click: ($d) => {
       const data = getData();
 
-      data && checkTimer(data).then((check) => {
+      if (!data)
+         return false;
+
+      // disabled while checking and saving (busy() only shows the progress bar), again usable when
+      //   the warning is open (its cancel returns here) or on an error
+
+      const $save = $d.find('.dlg-foot .btn-primary').prop('disabled', true);
+
+      checkTimer(data).then((check) => {
          if (check)
             conflictWarning(data, check, () => $d[0].close());
          else
-            saveTimer(data).then(() => $d[0].close(), toastError);
-      });
+            return saveTimer(data).then(() => $d[0].close());
+      }).catch(toastError).finally(() => $save.prop('disabled', false));
 
       return false;
    } });
