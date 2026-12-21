@@ -61,7 +61,12 @@ export default {
             timersDone: "kürzliche Aufträge",
             timerListDone: "Auftragshistorie",
             timerJobList: "asynchrone Aufträge",
-            messageList: "Meldungen"
+            messageList: "Meldungen",
+            conflictTitle: 'Timerkonflikt',
+            conflictText: 'Der Timer kann auf $vdr$ nicht aufgenommen werden:',
+            saveOn: 'Auf $vdr$ speichern',
+            saveAnyway: 'Trotzdem speichern',
+            fitsNowhere: 'Der Timer passt auf keinen VDR.'
         },
         timerList: {
             empty: "Keine Timer vorhanden!",

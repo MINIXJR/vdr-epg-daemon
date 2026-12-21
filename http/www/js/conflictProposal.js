@@ -10,7 +10,7 @@ const trt = tr.pages.timerList;
 
 // name of a timer like the conflict list of the timer page: its file, '~' as ' / '
 
-const timerName = (t) => (t?.file || '').replace(/~/g, ' / ') || '–';
+export const timerName = (t) => (t?.file || '').replace(/~/g, ' / ') || '–';
 
 // '<timer name> → <VDR>[ (wird geweckt)]'
 
