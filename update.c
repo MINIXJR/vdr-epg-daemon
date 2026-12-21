@@ -1697,6 +1697,8 @@ void cEpgd::loop()
 
                setState(Es::esStandby, 0, no);
                triggerVdrs("UPDREC", "osd2web");
+
+               lastRecCheckAt = time(0);     // pause before the next step, see scrapNewRecordings()
             }
 
             countNewRecordings->freeResult();
@@ -1745,6 +1747,8 @@ void cEpgd::loop()
                }
 
                setState(Es::esStandby, 0, no);
+
+               lastRecCheckAt = time(0);     // same pause here, the VDRs may have new timer jobs
             }
 
             countDvbChanges->freeResult();
@@ -2895,11 +2899,17 @@ int cEpgd::cleanupSeriesAndMovies()
 
 //***************************************************************************
 // Check new Recordings
+//  - the VDRs don't process timer jobs while we are busy, therefore scrap many
+//    recordings in steps. The remaining ones keep SCRNEW = 1 and are scraped by
+//    the next call
 //***************************************************************************
 
 void cEpgd::scrapNewRecordings(int count)
 {
+   const int maxStepSeconds {60};
+   const time_t startedAt {time(0)};
    int total {0};
+   bool pending {false};
 
    if (!tvdbManager || !movieDbManager)
       return ;
@@ -2913,6 +2923,12 @@ void cEpgd::scrapNewRecordings(int count)
 
    for (int res = selectNewRecordings->find(); res; res = selectNewRecordings->fetch())
    {
+      if (doShutDown() || time(0) >= startedAt + maxStepSeconds)
+      {
+         pending = true;
+         break;
+      }
+
       int seriesId {0};
       int episodeId {0};
       int movieId {0};
@@ -3058,10 +3074,15 @@ void cEpgd::scrapNewRecordings(int count)
       recordingListDb->update();
    }
 
+   selectNewRecordings->freeResult();
    connection->commit();
 
    tell(eloInfo, "-------------------------------------------------------");
-   tell(eloInfo, "SCRAP: Scraping %d new recordings done", total);
+
+   if (pending)
+      tell(eloInfo, "SCRAP: Scraped %d of %d new recordings, continue later", total, count);
+   else
+      tell(eloInfo, "SCRAP: Scraping %d new recordings done", total);
 }
 
 //***************************************************************************
