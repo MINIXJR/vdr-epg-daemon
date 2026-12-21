@@ -28,7 +28,7 @@ static void addSat(cTunerCheck& c, int device)
    c.addReception("Sc", device, "T3", "V/low");
 }
 
-// devices 1,2 group 1; 3,4 group 2; 5 not bonded (IPTV)
+// devices 1,2 group 1; 3,4 group 2; 5 not bonded (IPTV, two transponders)
 
 static cTunerCheck twoCables(bool keep)
 {
@@ -42,6 +42,7 @@ static cTunerCheck twoCables(bool keep)
       addSat(c, d);
 
    c.addReception("Ix", 5, "I1", "");
+   c.addReception("Iy", 5, "I2", "");
    c.setKeepLiveTuner(keep);
 
    return c;
@@ -146,7 +147,6 @@ static void randomLive()
 
       std::vector<int> tp(nc);
       Ids known, set;
-      std::set<int> used;
 
       for (int k = 0; k < nc; k++)
       {
@@ -171,78 +171,106 @@ static void randomLive()
          if (set.empty() || rand() % 3)
          {
             set.insert(id);
-            used.insert(tp[k]);
          }
       }
 
       if (set.empty())
          continue;
 
-      // brute force: feasible assignment, and (if keep) one which leaves
-      //   free units (whole bond groups, unbonded devices) receiving every known channel
+      // brute force: feasible assignment of 'ids', and one which leaves free
+      //   units (whole bond groups, unbonded devices) receiving every known channel
 
-      std::vector<int> l(used.begin(), used.end());
-      std::vector<int> a;
-      bool feasible {false}, live {false};
-
-      std::function<void(size_t)> f = [&](size_t i)
+      auto bruteForce = [&](const Ids& ids, bool& feasible, bool& live)
       {
-         if (i == l.size())
+         std::set<int> u;
+
+         for (const auto& id : ids)
+            u.insert(tp[atoi(id.c_str() + 1)]);
+
+         std::vector<int> l(u.begin(), u.end());
+         std::vector<int> a;
+
+         feasible = live = false;
+
+         std::function<void(size_t)> f = [&](size_t i)
          {
-            feasible = true;
-            std::set<int> busy(a.begin(), a.end());
-            bool covers {true};
-
-            for (const auto& id : known)
+            if (i == l.size())
             {
-               int t = tp[atoi(id.c_str() + 1)];
-               bool any {false};
+               feasible = true;
+               std::set<int> busy(a.begin(), a.end());
+               bool covers {true};
 
-               for (int d = 0; d < nd && !any; d++)
+               for (const auto& id : known)
                {
-                  if (!tr[t][d].ok)
-                     continue;
+                  int t = tp[atoi(id.c_str() + 1)];
+                  bool any {false};
 
-                  bool free {true};
+                  for (int d = 0; d < nd && !any; d++)
+                  {
+                     if (!tr[t][d].ok)
+                        continue;
 
-                  for (int b : busy)
-                     if (b == d || (grp[d] && grp[b] == grp[d]))
-                        free = false;
+                     bool free {true};
 
-                  any = free;
+                     for (int b : busy)
+                        if (b == d || (grp[d] && grp[b] == grp[d]))
+                           free = false;
+
+                     any = free;
+                  }
+
+                  covers = covers && any;
                }
 
-               covers = covers && any;
+               live = live || covers;
+               return;
             }
 
-            live = live || covers;
-            return;
-         }
+            for (int d = 0; d < nd; d++)
+            {
+               if (!tr[l[i]][d].ok)
+                  continue;
 
-         for (int d = 0; d < nd; d++)
-         {
-            if (!tr[l[i]][d].ok)
-               continue;
+               bool ok {true};
 
-            bool ok {true};
+               for (size_t j = 0; j < i; j++)
+                  if (a[j] == d || (grp[d] && grp[a[j]] == grp[d] && tr[l[j]][a[j]].key != tr[l[i]][d].key))
+                     ok = false;
 
-            for (size_t j = 0; j < i; j++)
-               if (a[j] == d || (grp[d] && grp[a[j]] == grp[d] && tr[l[j]][a[j]].key != tr[l[i]][d].key))
-                  ok = false;
+               if (!ok)
+                  continue;
 
-            if (!ok)
-               continue;
+               a.push_back(d);
+               f(i + 1);
+               a.pop_back();
+            }
+         };
 
-            a.push_back(d);
-            f(i + 1);
-            a.pop_back();
-         }
+         f(0);
       };
 
-      f(0);
+      bool feasible, live;
+
+      bruteForce(set, feasible, live);
+
+      // channels whose removal leaves a free tuner for live TV
+
+      Ids freeing;
+
+      for (const auto& id : set)
+      {
+         Ids others {set};
+         bool fe, li;
+
+         others.erase(id);
+         bruteForce(others, fe, li);
+
+         if (li)
+            freeing.insert(id);
+      }
 
       // every channel of a feasible set gets the same answer, an infeasible set
-      //   leads to at least one channel which is not ok
+      //   leads to at least one channel with a device conflict and never to trNoLiveTuner
 
       bool expectOk = feasible && (!keep || live);
       bool anyNotOk {false};
@@ -265,6 +293,24 @@ static void randomLive()
 
          if (feasible && (r == cTunerCheck::trOk) != expectOk)
             bad++;
+
+         if (!feasible && r == cTunerCheck::trNoLiveTuner)
+            bad++;
+
+         // involved of trNoLiveTuner: 'id' plus the freeing channels, all if there is none
+
+         if (r == cTunerCheck::trNoLiveTuner)
+         {
+            Ids expected {freeing};
+
+            if (expected.empty())
+               expected = set;
+
+            expected.insert(id);
+
+            if (involved != expected)
+               bad++;
+         }
 
          // getConflict() returns the involved channels of a conflict
 
@@ -295,6 +341,9 @@ int main()
    expect("liveOneCableUsed", twoCables(true), "Sa", {}, cTunerCheck::trOk, {});
    expect("liveSameKeyShares", twoCables(true), "Sa2", {"Sa"}, cTunerCheck::trOk, {});
    expect("liveBothCables", twoCables(true), "Sb", {"Sa"}, cTunerCheck::trNoLiveTuner, {"Sa", "Sb"});
+   expect("liveFreedByOne", twoCables(true), "Sb", {"Sa", "Sa2"}, cTunerCheck::trNoLiveTuner, {"Sb"});
+   expect("liveFreedByOther", twoCables(true), "Sa", {"Sa2", "Sb"}, cTunerCheck::trNoLiveTuner, {"Sa", "Sb"});
+   expect("otherDeviceConflict", twoCables(true), "Sa", {"Ix", "Iy"}, cTunerCheck::trOk, {});
    expect("liveWithoutKeep", twoCables(false), "Sb", {"Sa"}, cTunerCheck::trOk, {});
    expect("liveIptvUsed", twoCables(true), "Ix", {}, cTunerCheck::trNoLiveTuner, {"Ix"});
    expect("liveOneCable", oneCable(true), "Sa", {}, cTunerCheck::trNoLiveTuner, {"Sa"});

@@ -63,9 +63,15 @@ cTunerCheck::Result cTunerCheck::check(const std::string& channelId, const std::
       return trConflict;
    }
 
-   // the free tuner for live TV depends on all of them, the IPTV timers too
+   if (!keepLiveTuner)
+      return trOk;
 
-   if (!keepLiveTuner || isLiveFree(getDemands(all)))
+   // the free tuner for live TV depends on all of them, the IPTV timers too;
+   //   a device conflict of the others among themselves is reported for their own timers
+
+   Demands demands = getDemands(all);
+
+   if (!isReceivable(demands, {}) || isLiveFree(demands))
       return trOk;
 
    // involved are the channels whose removal leaves a free tuner
@@ -248,12 +254,12 @@ bool cTunerCheck::isLiveFree(const Demands& demands) const
          if ((size_t)__builtin_popcountl(mask) != size)
             continue;
 
-         std::set<int> excluded;
+         std::set<int> liveDevices;
 
          for (size_t u = 0; u < count; u++)
          {
             if (mask & (1UL << u))
-               excluded.insert(units[u].begin(), units[u].end());
+               liveDevices.insert(units[u].begin(), units[u].end());
          }
 
          bool covers {true};
@@ -264,7 +270,7 @@ bool cTunerCheck::isLiveFree(const Demands& demands) const
 
             for (const auto& r : channel.second.receivers)
             {
-               if (excluded.count(r.first))
+               if (liveDevices.count(r.first))
                {
                   received = true;
                   break;
@@ -278,7 +284,7 @@ bool cTunerCheck::isLiveFree(const Demands& demands) const
             }
          }
 
-         if (covers && isReceivable(demands, excluded))
+         if (covers && isReceivable(demands, liveDevices))
             return true;
       }
    }

@@ -49,8 +49,8 @@ class cTunerCheck
       Result check(const std::string& channelId, const std::set<std::string>& parallel,
                    std::set<std::string>& involved) const;
 
-      // like check(), returns the channels which compete for the devices
-      //   or an empty set if all of them can be received
+      // like check(), returns the involved channels of a conflict (trConflict or,
+      //   with setKeepLiveTuner(), trNoLiveTuner) or an empty set if all of them can be received
 
       std::set<std::string> getConflict(const std::string& channelId, const std::set<std::string>& parallel) const;
 
