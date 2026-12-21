@@ -120,6 +120,23 @@ check "check-timer copy of $TIMER_ID: conflicts with $TIMER_ID" \
 check "check-timer copy of $TIMER_ID: alternatives" \
       "$(jq -r --arg vdr "$vdr" '(.alternatives | length >= 1) and all(.alternatives[]; .vdruuid != $vdr)' "$WORK/out.json")"
 
+# alternatives ordered like proposals: running VDRs first, then fewer timers during the timer
+#   (load from the timer rows with DAY, as the conflict check reads them; all VDRs of the test data
+#   except the own one are off, so the load decides)
+
+alts=$(jq -r '[.alternatives[].vdruuid] | join(",")' "$WORK/out.json")
+expected=$(sql "select group_concat(v.uuid order by v.state = 'attached' desc, ifnull(n.cnt, 0), v.uuid separator ',')
+                from vdrs v left join
+                   (select vdruuid, count(*) cnt from timers
+                       where state in ('P','R','U') and active = 1 and action not in ('D','T') and day is not null
+                         and day + floor(starttime/100)*3600 + mod(starttime,100)*60 < $day + floor($end/100)*3600 + mod($end,100)*60
+                         and day + floor(endtime/100)*3600 + mod(endtime,100)*60 + if(endtime < starttime, 86400, 0)
+                             > $day + floor($start/100)*3600 + mod($start,100)*60
+                       group by vdruuid) n on n.vdruuid = v.uuid
+                where v.uuid in ($(jq -r '[.alternatives[].vdruuid | "'"'"'" + . + "'"'"'"] | join(",")' "$WORK/out.json"))")
+check "check-timer copy of $TIMER_ID: alternatives ordered by running VDR and load" \
+      "$( [ -n "$alts" ] && [ "$alts" = "$expected" ] && echo true)" "got $alts, expected $expected"
+
 code=$(post check-timer "{\"id\":$TIMER_ID,\"vdruuid\":\"any\",\"channelid\":\"$channel\",$times,\"weekdays\":0}")
 check "check-timer $TIMER_ID on 'any': fits, no alternatives" \
       "$(jq -r '.fits == true and (.alternatives | length == 0)' "$WORK/out.json")" "$code $(jq -c . "$WORK/out.json")"
@@ -141,7 +158,9 @@ check "check-timer unknown VDR: HTTP 400" "$( [ "$code" = "400" ] && echo true)"
 # data/move-timer
 
 code=$(post move-timer '{"id":999999999,"vdruuid":"'"$vdr"'"}')
-check "move-timer unknown id: HTTP 404" "$( [ "$code" = "404" ] && echo true)" "$code $(jq -c . "$WORK/out.json")"
+check "move-timer unknown id: HTTP 404" \
+      "$( [ "$code" = "404" ] && jq -e '.result.message == "Timer (999999999) not found"' "$WORK/out.json" >/dev/null && echo true)" \
+      "$code $(jq -c . "$WORK/out.json")"
 
 code=$(post move-timer "{\"id\":$TIMER_ID,\"vdruuid\":\"$vdr\"}")
 check "move-timer to the same VDR: HTTP 400" "$( [ "$code" = "400" ] && echo true)" "$code"
@@ -180,14 +199,44 @@ code=$(post move-timer "{\"id\":$moveId,\"vdruuid\":\"$target\"}")
 check "move-timer of the moved timer again: HTTP 404, no new row" \
       "$( [ "$code" = "404" ] && [ "$(sql "select count(*) from timers where id > $maxId")" = "1" ] && echo true)" "$code"
 
-if [ -n "$newId" ] && [ "$newId" != "NULL" ]; then
-   sql "delete from timers where id > $maxId"
-   sql "update timers set action = '$oldAction', source = nullif('$oldSource', 'NULL') where id = $moveId"
-fi
+# restore independent of the checks above: every row the move created and the old row
+
+sql "delete from timers where id > $maxId"
+sql "update timers set action = '$oldAction', source = nullif('$oldSource', 'NULL') where id = $moveId"
 
 check "timer $moveId restored" \
       "$( [ "$(sql "select concat(action, ifnull(source,'NULL')) from timers where id = $moveId")" = "$oldAction$oldSource" ] \
           && [ "$(sql "select count(*) from timers where id > $maxId")" = "0" ] && echo true)"
+
+# ------------------------------------------
+# running timer: $TIMER_ID as recording (STATE 'R', restored at the end)
+
+oldState=$(sql "select state from timers where id = $TIMER_ID")
+trap 'kill $HTTPD 2>/dev/null; wait $HTTPD 2>/dev/null; sql "update timers set state = '"'"'$oldState'"'"' where id = $TIMER_ID"' EXIT
+sql "update timers set state = 'R' where id = $TIMER_ID"
+
+curl -s "$URL/timerconflicts" >"$WORK/conflicts-running.json"
+conflict=$(jq -c --argjson id "$TIMER_ID" '[.conflicts[] | select(any(.timers[]; .id == $id))][0]' "$WORK/conflicts-running.json")
+
+check "recording $TIMER_ID: its options don't fit, reason running" \
+      "$(jq -r --argjson id "$TIMER_ID" '[.options[] | select(.id == $id)] | length > 0 and all(.[]; .fits == false and .reason == "running")' <<<"$conflict")" \
+      "$(jq -c --argjson id "$TIMER_ID" '[.options[] | select(.id == $id)]' <<<"$conflict")"
+check "recording $TIMER_ID: not the proposal" \
+      "$(jq -r --argjson id "$TIMER_ID" '.proposal < 0 or .options[.proposal].id != $id' <<<"$conflict")" "$(jq -c .proposal <<<"$conflict")"
+
+maxId=$(sql "select max(id) from timers")
+code=$(post move-timer "{\"id\":$TIMER_ID,\"vdruuid\":\"$target\"}")
+check "move-timer of recording $TIMER_ID: HTTP 400, no new row" \
+      "$( [ "$code" = "400" ] && jq -e '.result.message | test("is recording")' "$WORK/out.json" >/dev/null \
+          && [ "$(sql "select count(*) from timers where id > $maxId")" = "0" ] && echo true)" "$code $(jq -c . "$WORK/out.json")"
+sql "delete from timers where id > $maxId"
+
+code=$(post check-timer "{\"id\":$TIMER_ID,\"vdruuid\":\"$vdr\",\"channelid\":\"$channel\",$times,\"weekdays\":0}")
+check "check-timer of recording $TIMER_ID: fits (nothing to move)" \
+      "$(jq -r '.fits == true and (.alternatives | length == 0)' "$WORK/out.json")" "$code $(jq -c . "$WORK/out.json")"
+
+sql "update timers set state = '$oldState' where id = $TIMER_ID"
+check "timer $TIMER_ID state restored" "$( [ "$(sql "select state from timers where id = $TIMER_ID")" = "$oldState" ] && echo true)"
 
 echo "$passed passed, $failed failed"
 [ $failed -eq 0 ]

@@ -583,6 +583,43 @@ static void proposalOrder()
           + ", order " + order + " (expected 32410)");
 }
 
+// a running timer (recording or start passed) is never a move option
+
+static void moveRunning()
+{
+   cTunerCheck c = oneCable(false);
+   cTccTimer recording = tccTimer(1, "Sa", 2000, 2100);
+   cTccTimer started = tccTimer(1, "Sa", 2000, 2100);
+   cTccTimer later = tccTimer(1, "Sa", 2000, 2100);
+
+   recording.recording = true;
+
+   cTccFit f1 = evalMove(tccVdr(true, true), c, recording, {}, at(1900));
+   cTccFit f2 = evalMove(tccVdr(true, true), c, started, {}, at(2000));
+   cTccFit f3 = evalMove(tccVdr(true, true), c, later, {}, at(1959));
+
+   report("moveRunning",
+          !f1.fits && f1.reason == "running" && f1.vdrUuid == "v2" &&
+          !f2.fits && f2.reason == "running" &&
+          f3.fits && f3.reason == "",
+          fitText(f1) + " / " + fitText(f2) + " / " + fitText(f3));
+}
+
+// the load of the target: overlapping timers without the timer itself and 'ignoreId'
+
+static void fitLoad()
+{
+   cTunerCheck c = twoCables(false);
+   cTccFit f = evalFit(tccVdr(true, true), c, tccTimer(1, "Sa", 2000, 2100),
+                       { tccTimer(1, "Sa", 2000, 2100),      // itself
+                         tccTimer(2, "Sb", 1900, 2000),      // ends at the start
+                         tccTimer(3, "Sb", 1930, 2030),
+                         tccTimer(4, "Sb", 2059, 2300),
+                         tccTimer(5, "Sb", 2015, 2045) }, 5);
+
+   report("fitLoad", f.fits && f.load == 2, fitText(f) + " load " + std::to_string(f.load) + ", expected 2");
+}
+
 //***************************************************************************
 // Main
 //***************************************************************************
@@ -616,6 +653,8 @@ int main()
    fitRunningBefore();
    countOverlap();
    proposalOrder();
+   moveRunning();
+   fitLoad();
 
    printf("%d passed, %d failed\n", passed, failed);
 

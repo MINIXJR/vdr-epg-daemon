@@ -25,6 +25,12 @@ cTccFit evalFit(const cTccVdr& vdr, cTunerCheck& tuners, const cTccTimer& timer,
    fit.vdrName = vdr.name;
    fit.wakeup = !vdr.running;
 
+   for (const auto& t : vdrTimers)
+   {
+      if (t.id != ignoreId && t.id != timer.id && t.startTime < timer.endTime && timer.startTime < t.endTime)
+         fit.load++;
+   }
+
    if (!tuners.hasDevices())
    {
       fit.reason = "devices";
@@ -76,6 +82,35 @@ cTccFit evalFit(const cTccVdr& vdr, cTunerCheck& tuners, const cTccTimer& timer,
    }
 
    fit.fits = true;
+
+   return fit;
+}
+
+//***************************************************************************
+// Is Running
+//***************************************************************************
+
+bool isRunning(const cTccTimer& timer, time_t now)
+{
+   return timer.recording || timer.startTime <= now;
+}
+
+//***************************************************************************
+// Eval Move
+//***************************************************************************
+
+cTccFit evalMove(const cTccVdr& vdr, cTunerCheck& tuners, const cTccTimer& timer,
+                 const std::vector<cTccTimer>& vdrTimers, time_t now)
+{
+   if (!isRunning(timer, now))
+      return evalFit(vdr, tuners, timer, vdrTimers, timer.id);
+
+   cTccFit fit;
+
+   fit.vdrUuid = vdr.uuid;
+   fit.vdrName = vdr.name;
+   fit.wakeup = !vdr.running;
+   fit.reason = "running";
 
    return fit;
 }

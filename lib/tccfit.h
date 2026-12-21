@@ -36,6 +36,7 @@ struct cTccTimer
    bool reported {false};
    int wakeupHours {na};         // hours to wake up the VDR before the start, na -> parameter, 0 -> never
    bool fromAny {false};         // created by a search timer with VDR 'any'
+   bool recording {false};       // STATE 'R'
 };
 
 struct cTccConflict
@@ -66,8 +67,9 @@ struct cTccFit
    std::string vdrUuid;
    std::string vdrName;
    bool fits {false};
-   std::string reason;           // "", "devices", "channel", "conflict", "livetuner" or "wakeup"
+   std::string reason;           // "", "devices", "channel", "conflict", "livetuner", "wakeup" or "running"
    bool wakeup {false};          // VDR is off, epgd wakes it up for the timer
+   int load {0};                 // timers of the VDR during the timer (without 'ignoreId')
    std::vector<cTccTimer> conflicting;
 };
 
@@ -93,6 +95,16 @@ struct cTccCandidate
 
 cTccFit evalFit(const cTccVdr& vdr, cTunerCheck& tuners, const cTccTimer& timer,
                 const std::vector<cTccTimer>& vdrTimers, long ignoreId);
+
+// is the timer recording (STATE 'R') or did its start pass already
+
+bool isRunning(const cTccTimer& timer, time_t now);
+
+// fit of moving the conflict timer 'timer' to 'vdr' like evalFit(), a running
+//   timer can't be moved (reason 'running', the recording would be stopped)
+
+cTccFit evalMove(const cTccVdr& vdr, cTunerCheck& tuners, const cTccTimer& timer,
+                 const std::vector<cTccTimer>& vdrTimers, time_t now);
 
 // can the conflict's VDR (devices 'tuners') receive all timers running at the
 //   start of the conflict when the timer 'withoutId' is removed

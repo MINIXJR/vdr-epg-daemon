@@ -606,6 +606,7 @@ int cEpgHttpd::modifyCreateTimer(cDbRow* timerRow)
 //    if not: the conflicting timers and the other VDRs where it fits
 //  - VDR 'any': fits if it fits on at least one VDR
 //  - weekly timer without day: not checked (only the next run is known)
+//  - existing timer which is running: not checked, fits (can't be moved anyway)
 //***************************************************************************
 
 int cEpgHttpd::doCheckTimer(json_t* jInData, json_t* response)
@@ -671,6 +672,25 @@ int cEpgHttpd::doCheckTimer(json_t* jInData, json_t* response)
    if (isEmpty(timer.channelId.c_str()))
       return buildResponse(response, MHD_HTTP_BAD_REQUEST, "Missing 'channelid' of the timer");
 
+   // an existing timer which is running (recording or start passed) can't be moved
+   //   anymore -> nothing to warn about
+
+   if (checked && id != na)
+   {
+      timerDb->clear();
+      timerDb->setValue("ID", id);
+
+      if (selectTimerById->find())
+      {
+         timer.recording = timerDb->hasCharValue("STATE", tsRunning);
+
+         if (timerDb->getIntValue("ACTIVE") && isRunning(timer, time(0)))
+            checked = no;
+      }
+
+      selectTimerById->freeResult();
+   }
+
    if (checked && search->checkTimerFit(timer, timer.id, fits) != success)
       return buildResponse(response, MHD_HTTP_INTERNAL_SERVER_ERROR, "Checking the timer failed");
 
@@ -704,7 +724,8 @@ int cEpgHttpd::doCheckTimer(json_t* jInData, json_t* response)
 
    if (!any && checked && !own->fits)
    {
-      // the other VDRs where it fits, running ones before switched off ones
+      // the other VDRs where it fits, ordered like the proposals (running VDRs before
+      //   switched off ones, then the fewest timers during the timer)
 
       std::vector<cTccCandidate> candidates;
 
@@ -717,6 +738,7 @@ int cEpgHttpd::doCheckTimer(json_t* jInData, json_t* response)
 
          candidate.option = i;
          candidate.running = !fits[i].wakeup;
+         candidate.load = fits[i].load;
          candidates.push_back(candidate);
       }
 
@@ -779,6 +801,11 @@ int cEpgHttpd::storeMoveTimer(json_t* jInData, json_t* response)
    {
       return buildResponse(response, MHD_HTTP_NOT_FOUND, "Timer (%ld) not found", id);
    }
+
+   // moving a running recording would stop it
+
+   if (timerDb->hasCharValue("STATE", tsRunning))
+      return buildResponse(response, MHD_HTTP_BAD_REQUEST, "Timer (%ld) is recording, can't be moved", id);
 
    if (timerDb->hasValue("VDRUUID", vdrUuid))
       return buildResponse(response, MHD_HTTP_BAD_REQUEST, "Timer (%ld) is already on VDR '%s'", id, vdrUuid);

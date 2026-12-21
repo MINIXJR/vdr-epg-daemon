@@ -1851,17 +1851,23 @@ int cSearchTimer::modifyCreateTimer(cDbRow* timerRow, int& newid, int createRetr
 //***************************************************************************
 // TCC Fit
 //  - evalFit() with the wakeup hours of the timer, not set -> 'defaultHours'
+//  - tccWithWakeup() resolves them for evalMove()
 //***************************************************************************
 
-static cTccFit tccFit(const cTccVdr& vdr, cTunerCheck& tuners, const cTccTimer& timer,
-                      const std::vector<cTccTimer>& vdrTimers, long ignoreId, long defaultHours)
+static cTccTimer tccWithWakeup(const cTccTimer& timer, long defaultHours)
 {
    cTccTimer t {timer};
 
    if (t.wakeupHours == na)
       t.wakeupHours = defaultHours;
 
-   return evalFit(vdr, tuners, t, vdrTimers, ignoreId);
+   return t;
+}
+
+static cTccFit tccFit(const cTccVdr& vdr, cTunerCheck& tuners, const cTccTimer& timer,
+                      const std::vector<cTccTimer>& vdrTimers, long ignoreId, long defaultHours)
+{
+   return evalFit(vdr, tuners, tccWithWakeup(timer, defaultHours), vdrTimers, ignoreId);
 }
 
 //***************************************************************************
@@ -1871,8 +1877,8 @@ static cTccFit tccFit(const cTccVdr& vdr, cTunerCheck& tuners, const cTccTimer& 
 //  - the priority isn't considered, also a timer which gets its device due to
 //    a higher priority stops another recording
 //  - with 'options' / 'proposals' each timer of a conflict is checked on
-//    every other VDR with devices, the proposal is the first option which
-//    fits and solves the conflict: timers of search timers with VDR 'any'
+//    every other VDR with devices (a running timer never fits, reason 'running'),
+//    the proposal is the first option which fits and solves the conflict: timers of search timers with VDR 'any'
 //    first, then running VDRs before off ones, then the VDR with the fewest
 //    timers during the timer
 //***************************************************************************
@@ -1976,6 +1982,7 @@ int cSearchTimer::getTimerConflicts(std::vector<cTccConflict>& conflicts,
    // options and proposal of each conflict
 
    long defaultHours = tccWakeupHours();
+   time_t now = time(0);
    std::map<long,std::vector<cTccOption>> ownOptions;
    std::map<long,std::vector<cTccOption>>& allOptions = options ? *options : ownOptions;
 
@@ -1998,7 +2005,7 @@ int cSearchTimer::getTimerConflicts(std::vector<cTccConflict>& conflicts,
             cTccOption option;
 
             option.timerId = timer.id;
-            option.fit = tccFit(vdr.second, tuners[vdr.first], timer, targetTimers, timer.id, defaultHours);
+            option.fit = evalMove(vdr.second, tuners[vdr.first], tccWithWakeup(timer, defaultHours), targetTimers, now);
             option.solves = solves;
             conflictOptions.push_back(option);
 
@@ -2177,6 +2184,7 @@ void cSearchTimer::readTccTimers(std::map<std::string,std::vector<cTccTimer>>& t
       timer.channelId = timerDb->getStrValue("CHANNELID");
       timer.file = timerDb->getStrValue("FILE");
       timer.reported = timerDb->getIntValue("TCCMAILCNT") > 0;
+      timer.recording = timerDb->hasCharValue("STATE", tsRunning);
       timer.wakeupHours = timerDb->isNull("WAKEUPHOURS") ? (int)na : (int)timerDb->getIntValue("WAKEUPHOURS");
 
       // created by a search timer with VDR 'any' (looked up once per search timer)
