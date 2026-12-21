@@ -89,29 +89,6 @@ Erste Spalte 'Backend', Zweite Spalte 'Frontend'
    Hilfetexte im WebIf (help.de.js) bleiben im Code, das Wiki ersetzt sie nicht
    Achtung: Wiki ist ein eigenes Repository, wandert nicht mit den Branches mit
 
-++ Doppelte Aufnahmen bei VDRs, die Aufnahmen eines anderen VDR per NFS einbinden (z.B. yavdr 'Recordings_on_<host>(nfs)')
-   Ursache: der einbindende VDR meldet die fremden Aufnahmen als eigene (OWNER = eigene uuid, usecommonrecfolder = 0),
-   md5path wird aus dem Pfad inkl. Link-Präfix gebildet -> anderer Schlüssel, gleiche Aufnahme zweimal in recordinglist
-   (WebIf Übersicht 'Letzte Aufnahmen', Aufnahmeliste, Kachel 'Aufnahmen' zählt doppelt)
-   usecommonrecfolder hilft nicht: OWNER wird leer, md5path bleibt wegen des Präfix verschieden
-   Idee: epg2vdr Option UseCommonRecFolder um dritten Zustand 'Mixed' erweitern
-     -> eigene Aufnahmen wie bisher mit eigener uuid, Kopien fremder VDRs werden erkannt und nicht eingetragen
-     -> Name des Links ist pro VDR verschieden (und nicht nur yavdr) -> kein konfigurierter Ordner,
-        Erkennung ohne Präfix über das Ende des Pfads
-   Schlüssel für 'gleiche Aufnahme': Namensordner/.rec-Name + timerid
-     -> timerid steht im Timer-Aux, VDR übernimmt ihn in die info Datei: '@ <epgd>...<timerid>n</timerid>...</epgd>'
-        wird bisher beim Einlesen der Aufnahmen nicht ausgewertet, recordinglist hat kein Feld dafür
-     -> timers.id ist AUTO_INCREMENT der zentralen Tabelle -> über alle VDRs eindeutig
-        auch nach Zurücksetzen des Zählers eindeutig zusammen mit dem .rec-Namen (andere Startzeit)
-     -> .rec-Name: Startzeit Timer, Kanalnummer, Instanz-ID ('YYYY-MM-DD.hh.mm.<kanal>-<instanz>.rec')
-        unterbrochene Aufnahme schreibt in dasselbe .rec weiter (nur neue .ts)
-     -> Schnitt: info inkl. @-Zeile wird kopiert (gleiche timerid), '%' vor dem Namensordner,
-        Startzeit = Start + erste Marke auf Minuten gerundet (VDR cutter.c EditedFileName) -> neuer .rec-Name
-        nur bei erster Marke < 0:30 gleicher .rec-Name -> dann unterscheidet nur '%' im Namensordner
-     -> Aufnahmen ohne timerid (alt, fremde Timer): nur Namensordner/.rec-Name + starttime
-   Offen: Reihenfolge - der einbindende VDR liest die Aufnahme ggf. vor dem Besitzer ein -> späteres Aufräumen nötig
-   Offen: 'duration' der NFS-Kopien weicht teils ab (z.B. 9601 statt 4800 s), Ursache unbekannt
-
 +- WebIf Übersicht 'Laufende Aufnahmen' zeigt deaktivierte Timer und Umschalt-Timer
    Ursache: overview.js 'd.running' nimmt state 'R' ODER Zeitfenster (start <= jetzt < end), das Zeitfenster
    prüft weder 'active' noch 'type' -> geladen werden alle state P,R mit action 'A', deaktivierte Timer haben 'P'
@@ -119,7 +96,7 @@ Erste Spalte 'Backend', Zweite Spalte 'Frontend'
    Lösung: Zeitfenster nur für aktive Aufnahme-Timer
      state === 'R' || (active && type !== 'V' && start <= jetzt && end > jetzt)
    Folge: deaktivierte Timer mit vergangener Startzeit erscheinen weder in 'Laufende Aufnahmen' noch in 'Nächste Timer'
-   PR-Kandidat (Code von horchi)
+   Kandidat für die monatliche Bugfix-Liste (Code von horchi)
 
 ++ Doppelte Titel einer Serie teilen sich eine Zeile in 'episodes' (gefunden 2026-12-10)
    Ursache: Primärschlüssel compname + comppartname + lang, Staffel/Folge/Nummer gehören nicht dazu
@@ -131,9 +108,6 @@ Erste Spalte 'Backend', Zweite Spalte 'Frontend'
    Lösung bräuchte Staffel/Folge im Schlüssel und eine Regel, welche Folge ein Event bei doppeltem Titel bekommt
    In PR #32 (2026-12-10) horchi angeboten -> seine Richtung abwarten
 
-+  eplists 'Disney Classic Cartoons' 83x1 (Nr. 676): Titel fehlt in der Datei, epgd speichert '2003' als Titel
-   -> Zeile auf eplists korrigieren (30x4 / Nr. 449 am 2026-12-10 bereits korrigiert)
-
 +  Massen-Rescrap von Aufnahmen blockiert die Timer-Aufträge von epg2vdr stundenlang (gefunden 2026-12-10)
    Auslöser: leere 'episodes'-Tabelle -> Voll-Import, alle Zeilen neu = 'C'
      -> markChangedEpisodeRecordings() (series.c) setzt scrnew=1 bei jeder Aufnahme mit Episodenbezug
@@ -144,8 +118,10 @@ Erste Spalte 'Backend', Zweite Spalte 'Frontend'
      - markChangedEpisodeRecordings() markiert auch gelöschte Aufnahmen (state 'D')
      - scrapNewRecordings() (update.c) läuft in einer einzigen Transaktion: ein epgd-Neustart
        verwirft den ganzen Fortschritt, von außen nur mit READ UNCOMMITTED sichtbar
-   Mögliche Lösung: state 'D' ausschließen, in Blöcken committen
-   PR-Kandidat (Code von horchi)
+     - markiert auch Aufnahmen von VDRs, die es in 'vdrs' nicht mehr gibt
+       2026-12-21: 7933 Zeilen (nicht 'D') von vier unbekannten uuids, neueste Aufnahme 2024-10-06
+   Mögliche Lösung: state 'D' und Aufnahmen unbekannter VDRs ausschließen, in Blöcken committen
+   Kandidat für die monatliche Bugfix-Liste (Code von horchi)
 
 +  channelmap-Generator /net/nase2021/VDR/epgd_create_chanmap.sh an den aktuellen Stand anpassen (2026-12-11)
    NICHT unverändert ausführen - würde /etc/epgd/channelmap.conf mit veraltetem Inhalt ersetzen
@@ -176,6 +152,12 @@ Braucht man dass wirklich?
  Fertig:
 -----------------------------------
 
+== eplists 'Disney Classic Cartoons' 83x1 (Nr. 676): Titel fehlte in der Datei, epgd speicherte '2003' als Titel
+   -> auf eplists korrigiert (2026-12-21, 30x4 / Nr. 449 am 2026-12-10)
+== Doppelte Aufnahmen bei VDRs, die Aufnahmen eines anderen VDR per NFS einbinden (z.B. yavdr 'Recordings_on_<host>(nfs)')
+   -> gelöst mit der epg2vdr Option UseCommonRecFolder = 'automatisch (Netzlaufwerke)' (pr/common-recordings, 2026-12-21)
+      Aufnahmen im Video-Verzeichnis eines anderen VDR listet nur dieser, erkannt am Mount (host:/verzeichnis)
+      bei 'nein' und 'ja' bleibt es beim bisherigen Verhalten
 == recordinglist: Aufnahmen mit geänderten constable Daten (episodes.state 'C', updsp > scrsp) per scrnew neu scrapen lassen
 == Suchtimer löschen als eigenen Dialog anzeigen und alle darüber erstellten Timer anzeigen, damit die auch in einem Rutsch mitgelöscht werden können
 == Beim löschen eines Timers fragen ob die passenden Einträge aus der timersdone mit gelöscht werden sollen
