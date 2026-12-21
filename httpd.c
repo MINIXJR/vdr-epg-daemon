@@ -184,6 +184,16 @@ int cEpgHttpd::init()
    if (readConfig() != success)
       return fail;
 
+   // folder of the web interface files, a trailing '/' is cut (paths are built with "%s/%s")
+
+   for (size_t len = strlen(EpgdConfig.httpPath); len > 1 && EpgdConfig.httpPath[len-1] == '/'; len--)
+      EpgdConfig.httpPath[len-1] = 0;
+
+   if (!folderExists(EpgdConfig.httpPath))
+      tell("Error: Folder of the web interface '%s' not found, check 'HttpPath'", EpgdConfig.httpPath);
+   else
+      tell(eloInfo, "Serving the web interface from '%s'", EpgdConfig.httpPath);
+
    if (search->init(confDir) != success)
       return fail;
 
@@ -2533,6 +2543,7 @@ int cEpgHttpd::atConfigItem(const char* Name, const char* Value)
    else if (!strcasecmp(Name, "NetDevice"))          sstrcpy(EpgdConfig.netDevice, Value, sizeof(EpgdConfig.netDevice));
 
    else if (!strcasecmp(Name, "CachePath"))          sstrcpy(EpgdConfig.cachePath, Value, sizeof(EpgdConfig.cachePath));
+   else if (!strcasecmp(Name, "HttpPath"))           sstrcpy(EpgdConfig.httpPath, Value, sizeof(EpgdConfig.httpPath));
    else if (!strcasecmp(Name, "HttpDevice"))         sstrcpy(EpgdConfig.httpDevice, Value, sizeof(EpgdConfig.httpDevice));
    else if (!strcasecmp(Name, "HttpPort"))           EpgdConfig.httpPort = atoi(Value);
    else if (!strcasecmp(Name, "HttpTls"))            EpgdConfig.httpUseTls = atoi(Value);
