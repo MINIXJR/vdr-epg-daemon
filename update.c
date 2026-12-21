@@ -425,14 +425,22 @@ int cEpgd::initDb()
 
       if (vdrDb->exist())
       {
-         vdrDb->open();
-         vdrDb->clear();
-         vdrDb->setValue("UUID", "epgd");
-         vdrDb->find();
-         int lastApi = vdrDb->getIntValue("DBAPI");
-         vdrDb->close();
+         // read only the DBAPI column - the table isn't checked yet (checkDbDdl() below),
+         //   a select of all columns of the dictionary fails as long as a new one is missing
+
+         int lastApi {0};
+
+         status = connection->query(lastApi, "select ifnull(%s, 0) from %s where %s = 'epgd'",
+                                    vdrDb->getField("DBAPI")->getDbName(), vdrDb->TableName(),
+                                    vdrDb->getField("UUID")->getDbName());
          delete vdrDb;
          vdrDb = nullptr;
+
+         // query() reports success also if the result couldn't be read (lastApi stays 0),
+         //   a migration started by mistake would truncate tables
+
+         if (status != success || mysql_errno(connection->getMySql()))
+            return fail;
 
          // database migration
 
