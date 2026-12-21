@@ -99,21 +99,6 @@ Erste Spalte 'Backend', Zweite Spalte 'Frontend'
    Lösung bräuchte Staffel/Folge im Schlüssel und eine Regel, welche Folge ein Event bei doppeltem Titel bekommt
    In PR #32 (2026-12-10) horchi angeboten -> seine Richtung abwarten
 
-+  Massen-Rescrap von Aufnahmen blockiert die Timer-Aufträge von epg2vdr stundenlang (gefunden 2026-12-10)
-   Auslöser: leere 'episodes'-Tabelle -> Voll-Import, alle Zeilen neu = 'C'
-     -> markChangedEpisodeRecordings() (series.c) setzt scrnew=1 bei jeder Aufnahme mit Episodenbezug
-   2026-12-10 18:55: 22970 Aufnahmen markiert, davon 14957 gelöscht (state 'D'), Scraping ab 19:00:38
-     mit ~155/min (ca. 2,5 h); am 2026-12-08 (Build 277) genauso 22848
-   epg2vdr zählt esBusyScraping als busy (update.c: if (epgdBusy) continue;) -> keine Timer-Aufträge
-   Schwachstellen (Code von horchi, 1.4.19):
-     - markChangedEpisodeRecordings() markiert auch gelöschte Aufnahmen (state 'D')
-     - scrapNewRecordings() (update.c) läuft in einer einzigen Transaktion: ein epgd-Neustart
-       verwirft den ganzen Fortschritt, von außen nur mit READ UNCOMMITTED sichtbar
-     - markiert auch Aufnahmen von VDRs, die es in 'vdrs' nicht mehr gibt
-       2026-12-21: 7933 Zeilen (nicht 'D') von vier unbekannten uuids, neueste Aufnahme 2024-10-06
-   Mögliche Lösung: state 'D' und Aufnahmen unbekannter VDRs ausschließen, in Blöcken committen
-   Kandidat für die monatliche Bugfix-Liste (Code von horchi)
-
 +  channelmap-Generator /net/nase2021/VDR/epgd_create_chanmap.sh an den aktuellen Stand anpassen (2026-12-11)
    NICHT unverändert ausführen - würde /etc/epgd/channelmap.conf mit veraltetem Inhalt ersetzen
    Stand /etc/epgd/channelmap.conf 2026-12-11 (von Hand gepflegt, Backup channelmap.conf.20261211):
@@ -143,6 +128,10 @@ Braucht man dass wirklich?
  Fertig:
 -----------------------------------
 
+== Massen-Rescrap von Aufnahmen blockierte die Timer-Aufträge von epg2vdr stundenlang (gefunden 2026-12-10)
+   -> nur noch vorhandene Aufnahmen bekannter VDRs werden neu markiert (2026-12-21: 1937 statt 18867)
+   -> Scraping in Etappen von etwa 60 s mit Commit, dazwischen mindestens 30 s Pause für die VDRs (pr/recording-rescrap, 2026-12-21)
+      Kandidat für die monatliche Bugfix-Liste (Code von horchi)
 == WebIf Übersicht 'Laufende Aufnahmen' zeigte deaktivierte Timer und Umschalt-Timer
    -> das Zeitfenster zählt nur noch für aktive Aufnahme-Timer, state 'R' wie bisher (pr/overview-running-timers, 2026-12-21)
       Kandidat für die monatliche Bugfix-Liste (Code von horchi)
