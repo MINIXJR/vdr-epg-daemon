@@ -29,6 +29,11 @@ let stopRefresh = null;
 let loadSeq = 0;
 let masonry = null;
 
+// conflicts with opened 'Andere Möglichkeiten', kept across the auto refresh (it rebuilds the cards)
+
+const openConflicts = new Set();
+const conflictKey = (c) => [c.vdruuid, c.start, ...c.timers.map((t) => t.id).sort((a, b) => a - b)].join(':');
+
 export function render($content) {
    destroy();
 
@@ -325,8 +330,22 @@ function conflictList(d) {
             .appendTo($ul);
       }
 
-      $ul.append($('<li class="ov-proposal">').append(conflictProposal(c)));
+      const key = conflictKey(c);
+      const $proposal = conflictProposal(c);
+
+      $proposal.find('details').prop('open', openConflicts.has(key))
+         .on('toggle', (ev) => ev.currentTarget.open ? openConflicts.add(key) : openConflicts.delete(key));
+
+      $ul.append($('<li class="ov-proposal">').append($proposal));
    }
+
+   // forget the conflicts which are gone
+
+   const keys = new Set(list.map(conflictKey));
+
+   for (const key of [...openConflicts])
+      if (!keys.has(key))
+         openConflicts.delete(key);
 
    return $ul;
 }

@@ -1877,7 +1877,8 @@ static cTccFit tccFit(const cTccVdr& vdr, cTunerCheck& tuners, const cTccTimer& 
 //  - the priority isn't considered, also a timer which gets its device due to
 //    a higher priority stops another recording
 //  - with 'options' / 'proposals' each timer of a conflict is checked on
-//    every other VDR with devices (a running timer never fits, reason 'running'),
+//    every other target VDR (a running timer never fits, reason 'running',
+//    a VDR without published devices never fits, reason 'devices'),
 //    the proposal is the first option which fits and solves the conflict: timers of search timers with VDR 'any'
 //    first, then running VDRs before off ones, then the VDR with the fewest
 //    timers during the timer
@@ -1999,7 +2000,7 @@ int cSearchTimer::getTimerConflicts(std::vector<cTccConflict>& conflicts,
 
          for (const auto& vdr : vdrs)
          {
-            if (vdr.first == conflict.vdrUuid || !tuners[vdr.first].hasDevices())
+            if (vdr.first == conflict.vdrUuid || !vdr.second.target)
                continue;
 
             const std::vector<cTccTimer>& targetTimers = vdrTimers[vdr.first];
@@ -2039,7 +2040,7 @@ int cSearchTimer::getTimerConflicts(std::vector<cTccConflict>& conflicts,
 
 //***************************************************************************
 // Check Timer Fit
-//  - does 'timer' fit on its own VDR and on each other VDR with devices,
+//  - does 'timer' fit on its own VDR and on each other target VDR with devices,
 //    'ignoreId' is the timer itself if it already exists
 //  - the own VDR comes first, also without devices (reason 'devices')
 //***************************************************************************
@@ -2067,7 +2068,7 @@ int cSearchTimer::checkTimerFit(const cTccTimer& timer, long ignoreId, std::vect
 
    for (const auto& vdr : vdrs)
    {
-      if (vdr.first != timer.vdrUuid && tuners[vdr.first].hasDevices())
+      if (vdr.first != timer.vdrUuid && vdr.second.target && tuners[vdr.first].hasDevices())
          fits.push_back(tccFit(vdr.second, tuners[vdr.first], timer, vdrTimers[vdr.first], ignoreId, defaultHours));
    }
 
@@ -2222,6 +2223,8 @@ void cSearchTimer::readTccTimers(std::map<std::string,std::vector<cTccTimer>>& t
 //***************************************************************************
 // Read TCC VDRs
 //  - all VDRs, 'attached' counts as running, anything else as off
+//  - a target of a move is only a VDR shared in web, the row of epgd itself
+//    (UUID 'epgd') never
 //***************************************************************************
 
 void cSearchTimer::readTccVdrs(std::map<std::string,cTccVdr>& vdrs)
@@ -2236,6 +2239,7 @@ void cSearchTimer::readTccVdrs(std::map<std::string,cTccVdr>& vdrs)
       vdr.name = vdrDb->getStrValue("NAME");
       vdr.running = vdrDb->hasValue("STATE", "attached");
       vdr.hasMac = !isEmpty(vdrDb->getStrValue("MAC"));
+      vdr.target = vdrDb->getIntValue("SHAREINWEB") > 0 && vdr.uuid != "epgd";
 
       vdrs[vdr.uuid] = vdr;
    }
@@ -2246,7 +2250,7 @@ void cSearchTimer::readTccVdrs(std::map<std::string,cTccVdr>& vdrs)
 //***************************************************************************
 // Load All Tuners
 //  - of each VDR, without devices (as the row of epgd itself) it can't be
-//    checked and is never a target
+//    checked and a move to it never fits (reason 'devices')
 //***************************************************************************
 
 void cSearchTimer::loadAllTuners(const std::map<std::string,cTccVdr>& vdrs, std::map<std::string,cTunerCheck>& tuners)
@@ -2277,7 +2281,10 @@ long cSearchTimer::tccWakeupHours()
 
 std::string cSearchTimer::tccVdrOrder()
 {
-   char order[500+TB] {};
+   // getParameter() doesn't limit the copy, the regex of the parameter is only checked when storing
+   //   it -> room for the whole column (500 characters with up to 4 bytes each)
+
+   char order[2000+TB] {};
 
    parent->getParameter("epgd", "timerVdrOrder", order);
 
