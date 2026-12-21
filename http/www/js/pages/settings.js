@@ -837,11 +837,74 @@ function formatHint(p) {
    return trp.system.paramFormats?.[p.name] || 'Format: ' + p.valexp;
 }
 
+// names of the VDRs a timer can be moved to - data/vdrs lists only the ones shared in web with SVDRP,
+//   not epgd itself
+
+function targetVdrNames(vdrs) {
+   const names = Object.values(vdrs || {}).map((v) => v.name).filter(Boolean);
+
+   return [...new Set(names)].sort((a, b) => a.localeCompare(b));
+}
+
+// order of the VDRs for timer moves (parameter timerVdrOrder, names with comma): every known VDR
+//   with a check box and arrows, the checked ones are stored in their order, the others follow by
+//   load (as a VDR not named) - a stored name no VDR has (any more) is kept and marked
+
+function vdrOrderList(value, names) {
+   const key = (n) => n.trim().toLowerCase();
+   const stored = String(value || '').split(',').map((n) => n.trim()).filter(Boolean)
+      .filter((n, i, all) => all.findIndex((x) => key(x) === key(n)) === i);
+   const items = stored.map((name) => ({ name, on: true, known: names.some((n) => key(n) === key(name)) }));
+
+   for (const name of names)
+      if (!items.some((i) => key(i.name) === key(name)))
+         items.push({ name, on: false, known: true });
+
+   const $list = $('<ol class="vdr-order">');
+
+   const render = (focus) => {
+      const checked = items.filter((x) => x.on);
+
+      $list.empty().append(items.map((it, i) => {
+         const cb = checkbox(it.name + (it.known ? '' : ' (nicht bekannt)'), it.on);
+         const move = (d, cls) => { [items[i], items[i + d]] = [items[i + d], items[i]]; render({ i: i + d, cls }); };
+
+         cb.$cb.on('change', function () { it.on = this.checked; render({ i, cls: 'input' }); });
+
+         return $('<li class="vo-row">').toggleClass('vo-off', !it.on).append(
+            $('<span class="vo-pos dim">').text(it.on ? (checked.indexOf(it) + 1) + '.' : '–'),
+            cb.$el,
+            $('<button type="button" class="btn btn-icon btn-flat vo-up">').attr({ title: 'nach oben', 'aria-label': it.name + ' nach oben' })
+               .html(icon('up')).prop('disabled', i === 0).on('click', () => move(-1, '.vo-up')),
+            $('<button type="button" class="btn btn-icon btn-flat vo-down">').attr({ title: 'nach unten', 'aria-label': it.name + ' nach unten' })
+               .html(icon('down')).prop('disabled', i === items.length - 1).on('click', () => move(1, '.vo-down')));
+      }));
+
+      // keep the keyboard focus on the moved or toggled row (a button may be disabled at the end of the list)
+
+      if (focus) {
+         const $row = $list.children().eq(focus.i);
+         const $btn = $row.find(focus.cls + ':not(:disabled)');
+         ($btn.length ? $btn : $row.find('button:not(:disabled)').first()).trigger('focus');
+      }
+   };
+
+   render();
+
+   return { $el: items.length ? $list : $('<span class="field-value dim">').text('keine VDR bekannt'),
+            get: () => items.filter((i) => i.on).map((i) => i.name).join(',') };
+}
+
 function systemTab($body) {
    (async () => {
       let params;
+      let vdrNames;
 
-      try { params = await loadParameters(); }
+      try {
+         const [p, v] = await Promise.all([loadParameters(), get('data/vdrs')]);
+         params = p;
+         vdrNames = targetVdrNames(v.vdrs);
+      }
       catch (e) { return toastError(e); }
 
       const controls = [];
@@ -881,6 +944,11 @@ function systemTab($body) {
 
          if (p.type === ptTime || p.readonly)
             $ctl = $('<span class="field-value">').text(p.type === ptTime && +v ? formatDateTime(+v) : v);
+         else if (p.name === 'timerVdrOrder') {
+            const order = vdrOrderList(v, vdrNames);
+            $ctl = order.$el;
+            controls.push({ p, get: order.get, check: true });
+         }
          else if (p.type === ptBool) {
             const cb = checkbox('', v == 1);
             $ctl = cb.$el;
@@ -950,8 +1018,8 @@ function systemTab($body) {
                if (norm(v) === norm(old))
                   continue;
 
-               if (c.p.valexp && c.$in && !new RegExp(c.p.valexp).test(v)) {
-                  c.$in.trigger('focus');
+               if (c.p.valexp && (c.$in || c.check) && !new RegExp(c.p.valexp).test(v)) {
+                  c.$in?.trigger('focus');
                   return toast('Ungültiger Wert bei „' + (titles[c.p.name] || c.p.name) + '“: ' + formatHint(c.p), { error: true });
                }
 

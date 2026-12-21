@@ -512,11 +512,12 @@ export const sections = [
          </div>
          <div id="h_p_timerVdrOrder" class="help-param">
             <h5>Reihenfolge der VDR beim Verschieben von Timern</h5>
-            <p>Bei einem Timerkonflikt schlägt epgd vor, einen Timer auf einen anderen VDR zu verschieben. Die hier mit Komma
-            getrennt eingetragenen VDR-Namen (z.B. <i>vdr1,vdr2</i>) werden in dieser Reihenfolge bevorzugt, vor laufenden
-            VDR und vor der Auslastung. Nicht genannte VDR kommen danach. Groß-/Kleinschreibung und Leerzeichen um die Namen
-            spielen keine Rolle. Erlaubt sind bis zu 8 Namen mit je bis zu 20 Zeichen.</p>
-            <p>Leer: laufende VDR vor ausgeschalteten, dann der VDR mit den wenigsten Timern. Die Reihenfolge gilt auch für
+            <p>Bei einem Timerkonflikt schlägt epgd vor, einen Timer auf einen anderen VDR zu verschieben. Die Liste zeigt
+            alle bekannten VDR. Die angehakten werden in der Reihenfolge der Liste bevorzugt, vor laufenden VDR und vor der
+            Auslastung; mit den Pfeilen änderst du die Reihenfolge. Nicht angehakte VDR kommen danach. Bis zu 8 VDR mit je
+            bis zu 20 Zeichen im Namen lassen sich anhaken. Ein gespeicherter Name, den kein VDR (mehr) trägt, bleibt
+            erhalten und ist als <i>nicht bekannt</i> markiert, abhaken entfernt ihn.</p>
+            <p>Keiner angehakt: laufende VDR vor ausgeschalteten, dann der VDR mit den wenigsten Timern. Die Reihenfolge gilt auch für
             die anderen VDR, die beim Speichern eines Timers mit Konflikt angeboten werden.</p>
          </div>
          <div id="h_p_messageHistory" class="help-param">
