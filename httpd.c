@@ -105,6 +105,8 @@ cEpgHttpd::UserRight cEpgHttpd::userrights[] =
    { "/data/delete-timerjobs",  umTimerEdit              },
    { "/data/store-donetimers",  umTimerEdit              },
    { "/data/save-timer",        umTimerEdit              },
+   { "/data/check-timer",       umTimerEdit              },
+   { "/data/move-timer",        umTimerEdit              },
    { "/data/save-searchtimer",  umSearchTimerEdit        },
    { "/data/search",            umSearchTimer            },
    { "/data/save-users",        umConfigEdit             },
@@ -1781,6 +1783,10 @@ int cEpgHttpd::performPostData(const char* url, MemoryStruct* data)
          statusCode = storeDoneTimers(jInData, response);
       else if (strcmp(url, "/data/save-timer") == 0)
          statusCode = storeTimerJob(jInData, response);
+      else if (strcmp(url, "/data/check-timer") == 0)
+         statusCode = doCheckTimer(jInData, response);
+      else if (strcmp(url, "/data/move-timer") == 0)
+         statusCode = storeMoveTimer(jInData, response);
       else if (strcmp(url, "/data/save-searchtimer") == 0)
          statusCode = storeSearchTimer(jInData, response);
       else if (strcmp(url, "/data/save-parameters") == 0)

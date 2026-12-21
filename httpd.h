@@ -172,10 +172,13 @@ class cEpgHttpd : public cFrame, public cWebTools, public cSystemNotification
       int doLogin(json_t* jInData, json_t* response);
       int storeUsers(json_t* jInData, json_t* response);
       int markMessages(json_t* jInData, json_t* response);
+      int doCheckTimer(json_t* jInData, json_t* response);
+      int storeMoveTimer(json_t* jInData, json_t* response);
 
       // tools
 
       int modifyCreateTimer(cDbRow* timerRow);
+      json_t* tccTimers2Json(const std::vector<cTccTimer>& timers);
       void fillDoneFromEvent(char state, const char* channelname);
       int updateDoneCache();
       char getDoneState();

@@ -2208,39 +2208,76 @@ int cEpgHttpd::doTimers(MHD_Connection* tcp, json_t* obj)
 }
 
 //***************************************************************************
+// TCC Timers To Json
+//  - the timers of a conflict or of a fit check
+//***************************************************************************
+
+json_t* cEpgHttpd::tccTimers2Json(const std::vector<cTccTimer>& timers)
+{
+   json_t* oTimers = json_array();
+
+   for (const auto& timer : timers)
+   {
+      json_t* oTimer = json_object();
+
+      json_object_set_new(oTimer, "id", json_integer(timer.id));
+      json_object_set_new(oTimer, "channelid", json_string(timer.channelId.c_str()));
+      json_object_set_new(oTimer, "file", json_string(timer.file.c_str()));
+      json_object_set_new(oTimer, "start", json_integer(timer.startTime));
+      json_object_set_new(oTimer, "end", json_integer(timer.endTime));
+      json_array_append_new(oTimers, oTimer);
+   }
+
+   return oTimers;
+}
+
+//***************************************************************************
 // Do Timer Conflicts
 //  - the conflicts of the actual timers, independent of the messages
+//  - with all moves of a conflict timer to another VDR ('options') and the
+//    proposed one ('proposal', index in 'options' or -1)
 //***************************************************************************
 
 int cEpgHttpd::doTimerConflicts(MHD_Connection* tcp, json_t* obj)
 {
    std::vector<cSearchTimer::cTccConflict> conflicts;
+   std::map<long,std::vector<cTccOption>> options;
+   std::map<long,int> proposals;
 
-   if (search->getTimerConflicts(conflicts) != success)
+   if (search->getTimerConflicts(conflicts, &options, &proposals) != success)
       return buildResponse(obj, MHD_HTTP_INTERNAL_SERVER_ERROR, "Checking the timer conflicts failed");
 
    json_t* oConflicts = json_array();
 
-   for (const auto& conflict : conflicts)
+   for (size_t i = 0; i < conflicts.size(); i++)
    {
+      const cSearchTimer::cTccConflict& conflict = conflicts[i];
       json_t* oData = json_object();
-      json_t* oTimers = json_array();
+      json_t* oOptions = json_array();
 
-      for (const auto& timer : conflict.timers)
+      for (const auto& option : options[i])
       {
-         json_t* oTimer = json_object();
+         json_t* oOption = json_object();
 
-         json_object_set_new(oTimer, "id", json_integer(timer.id));
-         json_object_set_new(oTimer, "channelid", json_string(timer.channelId.c_str()));
-         json_object_set_new(oTimer, "file", json_string(timer.file.c_str()));
-         json_object_set_new(oTimer, "start", json_integer(timer.startTime));
-         json_object_set_new(oTimer, "end", json_integer(timer.endTime));
-         json_array_append_new(oTimers, oTimer);
+         json_object_set_new(oOption, "id", json_integer(option.timerId));
+         json_object_set_new(oOption, "vdruuid", json_string(option.fit.vdrUuid.c_str()));
+         json_object_set_new(oOption, "vdrname", json_string(option.fit.vdrName.c_str()));
+         json_object_set_new(oOption, "fits", json_boolean(option.fit.fits));
+         json_object_set_new(oOption, "reason", json_string(option.fit.reason.c_str()));
+         json_object_set_new(oOption, "wakeup", json_boolean(option.fit.wakeup));
+         json_object_set_new(oOption, "solves", json_boolean(option.solves));
+         json_object_set_new(oOption, "conflicting", tccTimers2Json(option.fit.conflicting));
+         json_array_append_new(oOptions, oOption);
       }
+
+      auto proposal = proposals.find(i);
 
       json_object_set_new(oData, "vdruuid", json_string(conflict.vdrUuid.c_str()));
       json_object_set_new(oData, "start", json_integer(conflict.startTime));
-      json_object_set_new(oData, "timers", oTimers);
+      json_object_set_new(oData, "kind", json_string(conflict.kind == cTccConflict::ckLiveTuner ? "livetuner" : "devices"));
+      json_object_set_new(oData, "timers", tccTimers2Json(conflict.timers));
+      json_object_set_new(oData, "proposal", json_integer(proposal != proposals.end() ? proposal->second : -1));
+      json_object_set_new(oData, "options", oOptions);
       json_array_append_new(oConflicts, oData);
    }
 
