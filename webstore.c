@@ -554,6 +554,11 @@ int cEpgHttpd::modifyCreateTimer(cDbRow* timerRow)
 
       timerDb->copyValues(timerRow, cDBS::ftData);          // takeover all data (possibly modified by user)
       timerDb->getValue("TCCMAILCNT")->setNull();           // report conflicts of the new timer
+
+      for (const char* name : {"PRIORITY", "LIFETIME", "WAKEUPHOURS"})
+         if (timerRow->isNull(name))                        // NULL isn't copied, reset to 'use default'
+            timerDb->getValue(name)->setNull();
+
       timerDb->setValue("VDRUUID", timerRow->getStrValue("VDRUUID"));
       timerDb->setValue("ID", 0);
       timerDb->setCharValue("ACTION", taCreate);
@@ -568,6 +573,11 @@ int cEpgHttpd::modifyCreateTimer(cDbRow* timerRow)
 
       timerDb->copyValues(timerRow, cDBS::ftData);
       timerDb->getValue("TCCMAILCNT")->setNull();           // report conflicts of the modified timer
+
+      for (const char* name : {"PRIORITY", "LIFETIME", "WAKEUPHOURS"})
+         if (timerRow->isNull(name))                        // NULL isn't copied, reset to 'use default'
+            timerDb->getValue(name)->setNull();
+
       timerDb->setCharValue("ACTION", knownTimer ? taModify : taCreate);
 
       if (knownTimer)
