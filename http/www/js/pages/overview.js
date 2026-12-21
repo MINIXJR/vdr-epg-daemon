@@ -304,7 +304,7 @@ function conflictList(d) {
             .appendTo($ul);
       }
 
-      $ul.append($('<li class="ov-proposal">').append(conflictProposal(c, (id) => known.get(id)?.title)));
+      $ul.append($('<li class="ov-proposal">').append(conflictProposal(c)));
    }
 
    return $ul;

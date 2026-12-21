@@ -8,24 +8,21 @@ import tr from '../lang/de.js';
 
 const trt = tr.pages.timerList;
 
-// title of a timer of the conflict: titleOf(id) of the page, else the file of the conflict data
+// name of a timer like the conflict list of the timer page: its file, '~' as ' / '
 
-function timerTitle(c, id, titleOf, timer) {
-   const ct = timer || c.timers.find((t) => t.id === id);
-   return titleOf?.(id) || (ct?.file || '').replace(/~/g, ' / ') || '–';
-}
+const timerName = (t) => (t?.file || '').replace(/~/g, ' / ') || '–';
 
-// '<title> → <VDR>[ (wird geweckt)]'
+// '<timer name> → <VDR>[ (wird geweckt)]'
 
-function optionText(c, o, titleOf) {
-   return timerTitle(c, o.id, titleOf) + ' → ' + (o.vdrname || o.vdruuid) + (o.wakeup ? ' (' + trt.woken + ')' : '');
+function optionText(c, o) {
+   return timerName(c.timers.find((t) => t.id === o.id)) + ' → ' + (o.vdrname || o.vdruuid) + (o.wakeup ? ' (' + trt.woken + ')' : '');
 }
 
 // why the option can't be used, '' if it can
 
-function reasonText(c, o, titleOf) {
+function reasonText(o) {
    if (o.reason === 'conflict')
-      return trt.reasons.conflict.replace('$timers$', (o.conflicting || []).map((t) => timerTitle(c, t.id, titleOf, t)).join(', '));
+      return trt.reasons.conflict.replace('$timers$', (o.conflicting || []).map(timerName).join(', '));
 
    if (o.reason)
       return trt.reasons[o.reason] || o.reason;
@@ -46,12 +43,12 @@ function moveButton(o) {
       });
 }
 
-function optionRow(c, o, titleOf) {
-   const reason = usable(o) ? '' : reasonText(c, o, titleOf);
+// the move button if the option can be used, else why not
 
-   return $('<li class="cp-opt">').append(
-      $('<span class="cp-text">').text(optionText(c, o, titleOf)),
-      usable(o) ? moveButton(o) : $('<span class="dim">').text(reason));
+const action = (o) => usable(o) ? moveButton(o) : $('<span class="dim">').text(reasonText(o));
+
+function optionRow(c, o) {
+   return $('<li class="cp-opt">').append($('<span class="cp-text">').text(optionText(c, o)), action(o));
 }
 
 // 'Kein Tuner für Live-TV frei' for a conflict of the live tuner, else null
@@ -61,9 +58,8 @@ export function liveTunerNote(c) {
 }
 
 // proposal line and the other options (collapsed) of the conflict 'c'
-//   titleOf(id): title of a timer known by the page (optional)
 
-export function conflictProposal(c, titleOf) {
+export function conflictProposal(c) {
    const options = c.options || [];
    const proposed = c.proposal >= 0 ? options[c.proposal] : null;
    const others = options.filter((o) => o !== proposed);
@@ -71,15 +67,15 @@ export function conflictProposal(c, titleOf) {
 
    if (proposed)
       $c.append($('<div class="cp-line">').append(
-         $('<span class="cp-text">').append($('<b>').text(trt.proposal + ': '), document.createTextNode(optionText(c, proposed, titleOf))),
-         usable(proposed) ? moveButton(proposed) : null));
+         $('<span class="cp-text">').append($('<b>').text(trt.proposal + ': '), document.createTextNode(optionText(c, proposed))),
+         action(proposed)));
    else
       $c.append($('<div class="cp-line dim">').text(trt.noProposal));
 
    if (others.length)
       $c.append($('<details class="cp-more">').append(
          $('<summary>').text(trt.moreOptions + ' (' + others.length + ')'),
-         $('<ul class="cp-opts">').append(others.map((o) => optionRow(c, o, titleOf)))));
+         $('<ul class="cp-opts">').append(others.map((o) => optionRow(c, o)))));
 
    return $c;
 }

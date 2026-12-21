@@ -26,6 +26,7 @@ const tabs = {
 };
 
 let current = null;          // { id, reload() }
+let conflicts = [];          // data/timerconflicts of the last load, see loadWithConflicts()
 
 // selected tab, kept while visiting other pages and in the browser (localStorage,
 //   a convenience only - works without it too)
@@ -129,7 +130,7 @@ function timerStateCell(t) {
       $c.append($('<div>').append(stateBadge('alert', trt.conflict, 'state-E')),
          t.conflicts.map((c) => $('<div class="dim small">').text(
             formatTime(c.start) + ' – ' + formatTime(c.end) + ' ' + channelName(c.channelid) + ': ' + c.file.replace(/~/g, ' / '))),
-         (t.conflictGroups || []).flatMap((c) => [liveTunerNote(c), conflictProposal(c, t.titleOf)]).filter(Boolean));
+         conflictsFor(conflicts, t.id).flatMap((c) => [liveTunerNote(c), conflictProposal(c)]).filter(Boolean));
 
    return $c;
 }
@@ -180,20 +181,15 @@ function timerColumns() {
    ];
 }
 
-// timers with the other timers they are in conflict with and their conflicts (proposals)
+// timers with the other timers they are in conflict with, the conflicts themselves (with their
+//   proposals) are kept for timerStateCell()
 
 async function loadWithConflicts(url) {
-   const [timers, conflicts] = await Promise.all([load(url, 'timers'),
+   const [timers, loaded] = await Promise.all([load(url, 'timers'),
       loadConflicts().catch((e) => { toastError(e); return []; })]);
-   const titles = new Map(timers.map((t) => [t.id, t.title]));
-   const titleOf = (id) => titles.get(id);
 
-   timers.forEach((t) => {
-      t.conflicts = conflictsOf(conflicts, t.id);
-      t.conflictGroups = conflictsFor(conflicts, t.id);
-      t.titleOf = titleOf;
-   });
-
+   conflicts = loaded;
+   timers.forEach((t) => { t.conflicts = conflictsOf(conflicts, t.id); });
    return timers;
 }
 
