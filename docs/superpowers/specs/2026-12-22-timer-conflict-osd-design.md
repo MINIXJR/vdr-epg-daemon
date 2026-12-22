@@ -53,7 +53,7 @@ entschieden.
 
 ### Adresse und Anmeldung (epgd-Repo)
 
-- epghttpd schreibt nach dem Start seines Listeners zwei Einträge in `parameters`
+- epghttpd schreibt beim Start und nach einem Reconnect zur Datenbank zwei Einträge in `parameters`
   (Owner `epgd`, keine Schemaänderung):
   - `webifUrl`: `http://<ip>:<port>`, mit `HttpTls` `https://…`. IP wie im Link der
     Konflikt-Mail (`update.c` `sendTccMail`): `HttpDevice`, sonst `NetDevice`.
