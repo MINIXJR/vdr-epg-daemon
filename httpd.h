@@ -167,6 +167,9 @@ class cEpgHttpd : public cFrame, public cWebTools, public cSystemNotification
       int storeChannels(json_t* jobj, json_t* obj);
       int deleteTimerJobs(json_t* jInData, json_t* response);
       int deleteVdrs(json_t* jInData, json_t* response);
+      int saveVdr(json_t* jInData, json_t* response);
+      int saveChannelList(json_t* jInData, json_t* response);
+      int initChannelList(json_t* jInData, json_t* response);
       int storeDoneTimers(json_t* jInData, json_t* response);
       int storeTimerJob(json_t* jobj, json_t* obj);
       int storeSearchTimer(json_t* jobj, json_t* obj);
@@ -214,6 +217,7 @@ class cEpgHttpd : public cFrame, public cWebTools, public cSystemNotification
       int doTipps(MHD_Connection* connection, json_t* obj);
       int doChannels(MHD_Connection* connection, json_t* obj);
       int doVdrs(MHD_Connection* connection, json_t* obj);
+      int doChannelList(MHD_Connection* tcp, json_t* obj);
       int doUsers(MHD_Connection* connection, json_t* obj);
       int doProxy(MHD_Connection* tcp, json_t* obj, MemoryStruct* data);
       int doLog(MHD_Connection* tcp, json_t* obj);
@@ -303,6 +307,7 @@ class cEpgHttpd : public cFrame, public cWebTools, public cSystemNotification
       cDbConnection* connection {};
       cDbTable* useeventsDb {};
       cDbTable* mapDb {};
+      cDbTable* channelListDb {};
       cDbTable* imageDb {};
       cDbTable* imageRefDb {};
       cDbTable* vdrDb {};
@@ -354,6 +359,9 @@ class cEpgHttpd : public cFrame, public cWebTools, public cSystemNotification
       cDbStatement* selectSeriesEpisode {};
       cDbStatement* selectSeriesMedia {};
       cDbStatement* selectActiveVdrs {};
+      cDbStatement* selectMasterVdr {};
+      cDbStatement* selectChannelList {};
+      cDbStatement* updateMapByList {};
       cDbStatement* selectRecordingDirs {};
       cDbStatement* selectRecordingByPath {};
       cDbStatement* selectChannelFromMap {};
