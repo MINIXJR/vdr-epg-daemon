@@ -54,7 +54,7 @@ Erste Spalte 'Backend', Zweite Spalte 'Frontend'
    Rechnung bleibt in epgd: epg2vdr holt die Konflikte von epghttpd (data/timerconflicts), nicht aus der Datenbank
      -> immer aktuell, keine neuen Tabellen; Adresse und Zugangsschlüssel liegen in parameters (webifUrl, vdrToken)
    Entwurf: docs/superpowers/specs/2026-12-22-timer-conflict-osd-design.md
-   Offen: bauen, installieren, Test am Fernseher
+   Installiert auf allen VDRs, Seite am Fernseher getestet; offen: Meldung am Fernseher noch nicht gesehen
 
 ++ Timerdialog im OSD von epg2vdr: Speichern löscht den Timer immer und legt ihn neu an, auch ohne VDR-Wechsel (2026-12-22)
    Ursache: toRow() setzt TYPE nicht, modifyTimer() hält das für einen Wechsel des Typs
