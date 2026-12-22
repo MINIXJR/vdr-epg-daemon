@@ -216,6 +216,7 @@ int cEpgHttpd::init()
 
    initDb();
    initLiveStreamUrl();             // preset of the live TV stream URL (streamdev-server of an attached VDR)
+   initVdrAccess();                 // before the listener is started, its thread uses the same database connection
 
    if (EpgdConfig.httpUseTls)
    {
@@ -1405,9 +1406,61 @@ int cEpgHttpd::checkConnection()
 
       retry = 0;
       tell(eloWarning, "Connection established successfull!");
+      initVdrAccess();
    }
 
    return success;
+}
+
+//***************************************************************************
+// Init Vdr Access
+//  - publish the address of the web interface and a token at the parameters
+//    table, with them the VDRs can request the timer conflicts even if a login
+//    is needed. Who can read the token has access to the database anyway.
+//***************************************************************************
+
+void cEpgHttpd::initVdrAccess()
+{
+   char value[500+TB] {};
+   char* url {};
+
+   if (!dbConnected())
+      return;
+
+   getParameter("epgd", "vdrToken", value);
+
+   if (isEmpty(value))
+   {
+      sstrcpy(value, getUniqueId(), sizeof(value));
+      setParameter("epgd", "vdrToken", value);
+   }
+
+   vdrToken = value;
+
+   // same address as in the mails of epgd
+
+   asprintf(&url, "%s://%s:%d", EpgdConfig.httpUseTls ? "https" : "http",
+            getIpOf(!isEmpty(EpgdConfig.httpDevice) ? EpgdConfig.httpDevice : EpgdConfig.netDevice), EpgdConfig.httpPort);
+
+   getParameter("epgd", "webifUrl", value);
+
+   if (strcmp(value, url) != 0)
+      setParameter("epgd", "webifUrl", url);
+
+   free(url);
+}
+
+//***************************************************************************
+// Is Vdr Request
+//  - request which is allowed to the VDRs by their token
+//***************************************************************************
+
+bool cEpgHttpd::isVdrRequest(MHD_Connection* tcp, const char* method, const char* url)
+{
+   const char* token = getStrHeader(tcp, "X-Epg2vdr-Token", "");
+
+   return strcmp(method, "GET") == 0 && strcmp(url, "/data/timerconflicts") == 0
+      && !isEmpty(token) && vdrToken == token;
 }
 
 //***************************************************************************
@@ -1467,7 +1520,7 @@ int cEpgHttpd::hasRights(const char* url, json_t* response, int& statusCode)
 
    statusCode = MHD_HTTP_OK;
 
-   if (!needLogin())
+   if (vdrAccess || !needLogin())
       return yes;
 
    tell(eloDetail, "Checking rights of '%s' for user '%s' with%s session", url,
@@ -1828,7 +1881,7 @@ MHD_Result debugPrint(void *cls, enum MHD_ValueKind kind, const char *key, const
    if (kind == MHD_GET_ARGUMENT_KIND)
       tell(eloDebug, "Parameter: '%s' - '%s'", key, value);
    else if (kind == MHD_HEADER_KIND)
-      tell(eloDebug, "Header: '%s' - '%s'", key, value);
+      tell(eloDebug, "Header: '%s' - '%s'", key, strcasecmp(key, "X-Epg2vdr-Token") == 0 ? "***" : value);
 
    return MHD_YES;
 }
@@ -1900,6 +1953,8 @@ MHD_Result cEpgHttpd::dispatcher(void* cls, MHD_Connection* tcp,
       free(session);
    }
 
+   singleton->vdrAccess = singleton->isVdrRequest(tcp, method, url);
+
    tell(eloDebug, "Cache info: cacheExpire = %s; cacheTag = %s; cacheControl = %s", l2pTime(data.expireAt).c_str(), cacheTag, cacheControl);
 
    // dispatch ...
@@ -1963,7 +2018,7 @@ MHD_Result cEpgHttpd::dispatcher(void* cls, MHD_Connection* tcp,
          return MHD_YES;
       }
 
-      if (EpgdConfig.httpUseTls && !isEmpty(EpgdConfig.httpUser))
+      if (EpgdConfig.httpUseTls && !isEmpty(EpgdConfig.httpUser) && !singleton->vdrAccess)
       {
          if (!isAuthenticated(tcp, EpgdConfig.httpUser, EpgdConfig.httpPass))
             return askForAuthentication(tcp, realm);

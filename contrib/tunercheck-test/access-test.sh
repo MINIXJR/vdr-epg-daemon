@@ -1,0 +1,143 @@
+#!/bin/bash
+#
+# test of the access of the VDRs to data/timerconflicts (address and token at the parameters table)
+#   against a TEST database (copy of real data) with a TEST epghttpd (call from the source root)
+#
+#   TLS=1: the same with TLS and basic authentication (HttpTls, HttpUser and HttpPass of the test config)
+#
+
+SRC=${SRC:-$(pwd)}
+CONF=${CONF:-/usr/local/src/user/CLAUDE_TMP/osdc-test/etc}
+WORK=${WORK:-/usr/local/src/user/CLAUDE_TMP/osdc-test}
+
+confValue() { sed -n "s/^ *$1 *= *//p" "$CONF/epgd.conf" | tail -1; }
+
+DB_HOST=$(confValue DbHost)
+DB_PORT=$(confValue DbPort)
+DB_NAME=$(confValue DbName)
+DB_USER=$(confValue DbUser)
+DB_PASS=$(confValue DbPass)
+HTTP_PORT=$(confValue HttpPort)
+HTTP_DEVICE=$(confValue HttpDevice)
+HTTP_IP=${HTTP_IP:-$(ip -4 -o addr show "$HTTP_DEVICE" | awk '{ sub("/.*", "", $4); print $4; exit }')}
+SCHEME=$([ "$TLS" = "1" ] && echo https || echo http)
+BASE="$SCHEME://$HTTP_IP:$HTTP_PORT"
+URL="$BASE/data"
+
+# refuse anything which looks like the production setup
+
+if [ "$DB_PORT" = "3306" ] || [ "$HTTP_PORT" = "9999" ] || [ -z "$DB_PORT" ] || [ -z "$HTTP_PORT" ]; then
+   echo "refusing to run: '$CONF/epgd.conf' isn't a test config (DbPort '$DB_PORT', HttpPort '$HTTP_PORT')"
+   exit 2
+fi
+
+sql() { mariadb -N -B -h"$DB_HOST" -P"$DB_PORT" -u"$DB_USER" -p"$DB_PASS" "$DB_NAME" -e "$1"; }
+parameter() { sql "select ifnull(value,'') from parameters where owner = '$1' and name = '$2'"; }
+needLogin() { sql "replace into parameters (owner, name, value, inssp, updsp) values ('webif', 'needLogin', '$1', unix_timestamp(), unix_timestamp())"; }
+
+failed=0
+passed=0
+
+check()
+{
+   if [ "$2" = "$3" ]; then
+      passed=$((passed+1))
+      echo "ok   - $1"
+   else
+      failed=$((failed+1))
+      echo "FAIL - $1 (expected '$2', got '$3')"
+   fi
+}
+
+# HTTP status of a request, the answer is at $WORK/out.json
+
+get() { local u=$1; shift; curl -k -s -o "$WORK/out.json" -w '%{http_code}' "$@" "$URL/$u"; }
+post() { local u=$1 d=$2; shift 2; curl -k -s -o "$WORK/out.json" -w '%{http_code}' -H 'Content-Type: application/json' -d "$d" "$@" "$URL/$u"; }
+
+# a refused POST: with basic authentication epghttpd closes the connection before the data was sent (000)
+
+refused() { [ "$1" = "401" ] || { [ "$TLS" = "1" ] && [ "$1" = "000" ]; } && echo refused || echo "$1"; }
+
+sql "update vdrs set svdrp = 0 where svdrp > 0"          # never trigger the real VDRs
+sql "delete from parameters where owner = 'epgd' and name in ('webifUrl', 'vdrToken')"
+oldLogin=$(parameter webif needLogin)
+
+HTTPD=
+start()                                                 # eloquence 63: with the headers and the stored values
+{
+   "$SRC/epghttpd" -n -t -c "$CONF" -l 63 -i "$WORK/pid" >>"$WORK/httpd.log" 2>&1 </dev/null &
+   HTTPD=$!
+
+   for i in $(seq 1 30); do
+      curl -k -s -o /dev/null "$BASE/" && return
+      sleep 1
+   done
+
+   echo "test epghttpd doesn't answer at $BASE, see '$WORK/httpd.log'"
+   exit 2
+}
+stop() { kill $HTTPD 2>/dev/null; wait $HTTPD 2>/dev/null; }
+
+: >"$WORK/httpd.log"
+trap 'stop; needLogin "${oldLogin:-0}"; rm -f debug-dump.json' EXIT
+start
+
+token=$(parameter epgd vdrToken)
+right=(-H "X-Epg2vdr-Token: $token")
+
+check "webifUrl is the address of epghttpd" "$BASE" "$(parameter epgd webifUrl)"
+check "vdrToken has at least 32 characters" yes "$([ ${#token} -ge 32 ] && echo yes)"
+
+needLogin 0
+
+if [ "$TLS" = "1" ]; then
+   check "basic authentication, without token" 401 "$(get timerconflicts)"
+else
+   check "no login needed, without token" 200 "$(get timerconflicts)"
+fi
+
+needLogin 1
+
+check "login needed, without token" 401 "$(get timerconflicts)"
+check "login needed, wrong token" 401 "$(get timerconflicts -H 'X-Epg2vdr-Token: wrong')"
+check "login needed, empty token" 401 "$(get timerconflicts -H 'X-Epg2vdr-Token;')"
+check "login needed, right token" 200 "$(get timerconflicts "${right[@]}")"
+check "conflicts delivered" array "$(jq -r '.conflicts | type' "$WORK/out.json")"
+check "right token, recordings" 401 "$(get recordings "${right[@]}")"
+check "right token, timerconflicts/x" no "$([ "$(get timerconflicts/x "${right[@]}")" = "200" ] && echo yes || echo no)"
+check "right token, post move-timer" refused "$(refused "$(post move-timer '{"id":1,"vdruuid":"x"}' "${right[@]}")")"
+check "right token, post save-timer" refused "$(refused "$(post save-timer '{"timers":[]}' "${right[@]}")")"
+check "right token, post timerconflicts" refused "$(refused "$(post timerconflicts '{}' "${right[@]}")")"
+check "the token isn't kept for the next request" 401 "$(get timerconflicts)"
+
+needLogin 0
+
+if [ "$TLS" != "1" ]; then
+   check "parameters delivered" 200 "$(get parameters)"
+   check "parameters without the hidden ones" 0 "$(grep -cE 'vdrToken|webifUrl' "$WORK/out.json")"
+
+   for name in vdrToken webifUrl; do
+      old=$(parameter epgd $name)
+      check "save $name rejected" 409 "$(post save-parameters "{\"parameters\":[{\"owner\":\"epgd\",\"name\":\"$name\",\"value\":\"x\"}]}")"
+      check "$name unchanged" "$old" "$(parameter epgd $name)"
+   done
+
+   old=$(parameter epgd messageHistory)
+   check "save of a visible parameter" 200 "$(post save-parameters '{"parameters":[{"owner":"epgd","name":"messageHistory","value":"31"}]}')"
+   check "visible parameter stored" 31 "$(parameter epgd messageHistory)"
+   sql "update parameters set value = '${old:-30}' where owner = 'epgd' and name = 'messageHistory'"
+fi
+
+# restart: token kept, a changed address is corrected
+
+sql "update parameters set value = 'http://192.0.2.1:1' where owner = 'epgd' and name = 'webifUrl'"
+stop
+start
+check "token kept at restart" "$token" "$(parameter epgd vdrToken)"
+check "address corrected at restart" "$BASE" "$(parameter epgd webifUrl)"
+
+check "headers logged" yes "$(grep -qi "Header: 'X-Epg2vdr-Token'" "$WORK/httpd.log" && echo yes)"
+check "token not logged" 0 "$(grep -c "$token" "$WORK/httpd.log")"
+
+echo "$passed passed, $failed failed"
+[ $failed = 0 ]

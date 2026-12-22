@@ -106,6 +106,8 @@ class cEpgHttpd : public cFrame, public cWebTools, public cSystemNotification
       int initDb();
       int exitDb();
       int checkConnection();
+      void initVdrAccess();
+      bool isVdrRequest(MHD_Connection* tcp, const char* method, const char* url);
       int setSession(const char* sessionId);
       int hasRights(const char* url, json_t* response, int& statusCode);
       int needLogin();
@@ -251,6 +253,8 @@ class cEpgHttpd : public cFrame, public cWebTools, public cSystemNotification
       std::map<std::string,Session> sessions;
       Session* currentSession {0};
       int loginWithSession {no};
+      std::string vdrToken;            // token of the VDRs, see initVdrAccess()
+      bool vdrAccess {false};          // actual request is an allowed one of a VDR
       time_t lastSdWatchdogAt {0};
 
       int withutf8 {no};
