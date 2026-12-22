@@ -11,6 +11,7 @@
 #include <sys/select.h>
 #include <sys/socket.h>
 #include <netinet/in.h>
+#include <ifaddrs.h>
 #include <poll.h>
 #include <fcntl.h>
 #include <chrono>
@@ -1373,6 +1374,7 @@ int cEpgHttpd::loop()
    {
       cSystemNotification::check();
       hlsHousekeeping();
+      checkVdrAccess();
       sleep(1);
    }
 
@@ -1413,6 +1415,33 @@ int cEpgHttpd::checkConnection()
 }
 
 //***************************************************************************
+// Webif Url
+//  - address of the web interface like in the mails of epgd, empty if the
+//    network device has no IP address (yet)
+//***************************************************************************
+
+static std::string webifUrl()
+{
+   const char* device = !isEmpty(EpgdConfig.httpDevice) ? EpgdConfig.httpDevice : EpgdConfig.netDevice;
+   std::string ip = isEmpty(device) ? getFirstIp() : "";
+   struct ifaddrs* addresses {};
+
+   if (!isEmpty(device) && getifaddrs(&addresses) == 0)
+   {
+      for (struct ifaddrs* a = addresses; a && ip.empty(); a = a->ifa_next)
+         if (a->ifa_addr && a->ifa_addr->sa_family == AF_INET && strcmp(a->ifa_name, device) == 0)
+            ip = inet_ntoa(((struct sockaddr_in*)a->ifa_addr)->sin_addr);
+
+      freeifaddrs(addresses);
+   }
+
+   if (ip.empty())
+      return "";
+
+   return std::string(EpgdConfig.httpUseTls ? "https" : "http") + "://" + ip + ":" + std::to_string(EpgdConfig.httpPort);
+}
+
+//***************************************************************************
 // Init Vdr Access
 //  - publish the address of the web interface and a token at the parameters
 //    table, with them the VDRs can request the timer conflicts even if a login
@@ -1422,7 +1451,7 @@ int cEpgHttpd::checkConnection()
 void cEpgHttpd::initVdrAccess()
 {
    char value[500+TB] {};
-   char* url {};
+   std::string url = webifUrl();
 
    if (!dbConnected())
       return;
@@ -1437,17 +1466,53 @@ void cEpgHttpd::initVdrAccess()
 
    vdrToken = value;
 
-   // same address as in the mails of epgd
+   // network not ready yet (boot)? Then keep the last address, checkVdrAccess() stores it later
 
-   asprintf(&url, "%s://%s:%d", EpgdConfig.httpUseTls ? "https" : "http",
-            getIpOf(!isEmpty(EpgdConfig.httpDevice) ? EpgdConfig.httpDevice : EpgdConfig.netDevice), EpgdConfig.httpPort);
+   webifUrlMissing = url.empty();
+
+   if (url.empty())
+   {
+      tell(eloWarning, "Warning: No IP address yet, can't publish the address of the web interface to the VDRs");
+      return;
+   }
 
    getParameter("epgd", "webifUrl", value);
 
-   if (strcmp(value, url) != 0)
-      setParameter("epgd", "webifUrl", url);
+   if (url != value)
+      setParameter("epgd", "webifUrl", url.c_str());
+}
 
-   free(url);
+//***************************************************************************
+// Check Vdr Access
+//  - publish the address as soon as the network is ready
+//  - called by the main thread, the connection of the class is used by the
+//    thread of the listener -> needs an own one
+//***************************************************************************
+
+void cEpgHttpd::checkVdrAccess()
+{
+   static time_t nextTryAt {0};
+
+   if (!webifUrlMissing || time(0) < nextTryAt)
+      return;
+
+   nextTryAt = time(0) + 5;
+
+   std::string url = webifUrl();
+
+   if (url.empty())
+      return;
+
+   cDbConnection ownConnection;
+   cParameters parameters;
+
+   if (parameters.initDb(&ownConnection) == success && parameters.setParameter("epgd", "webifUrl", url.c_str()) == success)
+   {
+      tell(eloInfo, "Address of the web interface is '%s'", url.c_str());
+      webifUrlMissing = false;
+   }
+
+   parameters.exitDb();
 }
 
 //***************************************************************************
