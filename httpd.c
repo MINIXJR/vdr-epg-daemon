@@ -11,6 +11,7 @@
 #include <sys/select.h>
 #include <sys/socket.h>
 #include <netinet/in.h>
+#include <ifaddrs.h>
 #include <poll.h>
 #include <fcntl.h>
 #include <chrono>
@@ -226,6 +227,7 @@ int cEpgHttpd::init()
 
    initDb();
    initLiveStreamUrl();             // preset of the live TV stream URL (streamdev-server of an attached VDR)
+   initVdrAccess();                 // before the listener is started, its thread uses the same database connection
 
    if (EpgdConfig.httpUseTls)
    {
@@ -1399,6 +1401,7 @@ int cEpgHttpd::loop()
    {
       cSystemNotification::check();
       hlsHousekeeping();
+      checkVdrAccess();
       sleep(1);
    }
 
@@ -1432,9 +1435,124 @@ int cEpgHttpd::checkConnection()
 
       retry = 0;
       tell(eloWarning, "Connection established successfull!");
+      initVdrAccess();
    }
 
    return success;
+}
+
+//***************************************************************************
+// Webif Url
+//  - address of the web interface like in the mails of epgd, empty if the
+//    network device has no IP address (yet)
+//***************************************************************************
+
+static std::string webifUrl()
+{
+   const char* device = !isEmpty(EpgdConfig.httpDevice) ? EpgdConfig.httpDevice : EpgdConfig.netDevice;
+   std::string ip = isEmpty(device) ? getFirstIp() : "";
+   struct ifaddrs* addresses {};
+
+   if (!isEmpty(device) && getifaddrs(&addresses) == 0)
+   {
+      for (struct ifaddrs* a = addresses; a && ip.empty(); a = a->ifa_next)
+         if (a->ifa_addr && a->ifa_addr->sa_family == AF_INET && strcmp(a->ifa_name, device) == 0)
+            ip = inet_ntoa(((struct sockaddr_in*)a->ifa_addr)->sin_addr);
+
+      freeifaddrs(addresses);
+   }
+
+   if (ip.empty())
+      return "";
+
+   return std::string(EpgdConfig.httpUseTls ? "https" : "http") + "://" + ip + ":" + std::to_string(EpgdConfig.httpPort);
+}
+
+//***************************************************************************
+// Init Vdr Access
+//  - publish the address of the web interface and a token at the parameters
+//    table, with them the VDRs can request the timer conflicts even if a login
+//    is needed. Who can read the token has access to the database anyway.
+//***************************************************************************
+
+void cEpgHttpd::initVdrAccess()
+{
+   char value[500+TB] {};
+   std::string url = webifUrl();
+
+   if (!dbConnected())
+      return;
+
+   getParameter("epgd", "vdrToken", value);
+
+   if (isEmpty(value))
+   {
+      sstrcpy(value, getUniqueId(), sizeof(value));
+      setParameter("epgd", "vdrToken", value);
+   }
+
+   vdrToken = value;
+
+   // network not ready yet (boot)? Then keep the last address, checkVdrAccess() stores it later
+
+   webifUrlMissing = url.empty();
+
+   if (url.empty())
+   {
+      tell(eloWarning, "Warning: No IP address yet, can't publish the address of the web interface to the VDRs");
+      return;
+   }
+
+   getParameter("epgd", "webifUrl", value);
+
+   if (url != value)
+      setParameter("epgd", "webifUrl", url.c_str());
+}
+
+//***************************************************************************
+// Check Vdr Access
+//  - publish the address as soon as the network is ready
+//  - called by the main thread, the connection of the class is used by the
+//    thread of the listener -> needs an own one
+//***************************************************************************
+
+void cEpgHttpd::checkVdrAccess()
+{
+   static time_t nextTryAt {0};
+
+   if (!webifUrlMissing || time(0) < nextTryAt)
+      return;
+
+   nextTryAt = time(0) + 5;
+
+   std::string url = webifUrl();
+
+   if (url.empty())
+      return;
+
+   cDbConnection ownConnection;
+   cParameters parameters;
+
+   if (parameters.initDb(&ownConnection) == success && parameters.setParameter("epgd", "webifUrl", url.c_str()) == success)
+   {
+      tell(eloInfo, "Address of the web interface is '%s'", url.c_str());
+      webifUrlMissing = false;
+   }
+
+   parameters.exitDb();
+}
+
+//***************************************************************************
+// Is Vdr Request
+//  - request which is allowed to the VDRs by their token
+//***************************************************************************
+
+bool cEpgHttpd::isVdrRequest(MHD_Connection* tcp, const char* method, const char* url)
+{
+   const char* token = getStrHeader(tcp, "X-Epg2vdr-Token", "");
+
+   return strcmp(method, "GET") == 0 && strcmp(url, "/data/timerconflicts") == 0
+      && !isEmpty(token) && vdrToken == token;
 }
 
 //***************************************************************************
@@ -1494,7 +1612,7 @@ int cEpgHttpd::hasRights(const char* url, json_t* response, int& statusCode)
 
    statusCode = MHD_HTTP_OK;
 
-   if (!needLogin())
+   if (vdrAccess || !needLogin())
       return yes;
 
    tell(eloDetail, "Checking rights of '%s' for user '%s' with%s session", url,
@@ -1855,7 +1973,7 @@ MHD_Result debugPrint(void *cls, enum MHD_ValueKind kind, const char *key, const
    if (kind == MHD_GET_ARGUMENT_KIND)
       tell(eloDebug, "Parameter: '%s' - '%s'", key, value);
    else if (kind == MHD_HEADER_KIND)
-      tell(eloDebug, "Header: '%s' - '%s'", key, value);
+      tell(eloDebug, "Header: '%s' - '%s'", key, strcasecmp(key, "X-Epg2vdr-Token") == 0 ? "***" : value);
 
    return MHD_YES;
 }
@@ -1927,6 +2045,8 @@ MHD_Result cEpgHttpd::dispatcher(void* cls, MHD_Connection* tcp,
       free(session);
    }
 
+   singleton->vdrAccess = singleton->isVdrRequest(tcp, method, url);
+
    tell(eloDebug, "Cache info: cacheExpire = %s; cacheTag = %s; cacheControl = %s", l2pTime(data.expireAt).c_str(), cacheTag, cacheControl);
 
    // dispatch ...
@@ -1990,7 +2110,7 @@ MHD_Result cEpgHttpd::dispatcher(void* cls, MHD_Connection* tcp,
          return MHD_YES;
       }
 
-      if (EpgdConfig.httpUseTls && !isEmpty(EpgdConfig.httpUser))
+      if (EpgdConfig.httpUseTls && !isEmpty(EpgdConfig.httpUser) && !singleton->vdrAccess)
       {
          if (!isAuthenticated(tcp, EpgdConfig.httpUser, EpgdConfig.httpPass))
             return askForAuthentication(tcp, realm);

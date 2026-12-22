@@ -1064,6 +1064,19 @@ int cEpgHttpd::storeParameters(json_t* jInData, json_t* response)
             }
          }
 
+         // hidden parameters are only for internal use
+
+         const Parameter* definition = getDefinition(owner, name);
+
+         if (definition && !definition->visible)
+         {
+            tell(eloWarning, "Warning: Ignoring save request for internal parameter '%s/%s'", owner, name);
+            json_array_append_new(oFails, json_integer(i));
+            failed++;
+
+            continue;
+         }
+
          if (!value)
          {
             tell(eloWarning, "Warning: Ignoring save request for parameter '%s/%s', missing value", owner+1, name);

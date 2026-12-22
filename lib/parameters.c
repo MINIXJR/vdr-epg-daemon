@@ -56,6 +56,11 @@ cParameters::Parameter cParameters::parameters[] =
    { "epgd",     "minEventTime",                   ptTime,    "0",                        "^[0-9]{1,20}$",        yes,   yes },
    { "epgd",     "eloquence",                      ptBitMask, "Error,Warning",            "",                      no,   yes },
 
+   // access of the VDRs to the timer conflicts, set by epghttpd
+
+   { "epgd",     "webifUrl",                       ptAscii,   NULL,                       "^.{0,150}$",           yes,   no  },
+   { "epgd",     "vdrToken",                       ptAscii,   NULL,                       "^.{0,150}$",           yes,   no  },
+
    { "epgd",     "md5",                            ptAscii,   "",                         "^.{0,150}$",           yes,   no  },
 
    // --------------------------------------------
@@ -240,7 +245,9 @@ int cParameters::setParameter(const char* owner, const char* name, const char* v
    if (!value)
       return fail;
 
-   tell(eloDetail, "Storing '%s' for '%s' with value '%s'", name, owner, value);
+   const char* logValue = strcasecmp(name, "vdrToken") == 0 ? "***" : value;    // never log the token
+
+   tell(eloDetail, "Storing '%s' for '%s' with value '%s'", name, owner, logValue);
 
    // validate parameter
 
@@ -249,7 +256,7 @@ int cParameters::setParameter(const char* owner, const char* name, const char* v
       if (rep(value, definition->regexp) != success)
       {
          tell(eloWarning, "Warning: Ignoring '%s' for parameter '%s/%s' don't match expression '%s'",
-              value, owner, name, definition->regexp);
+              logValue, owner, name, definition->regexp);
 
          return fail;
       }
