@@ -1,6 +1,6 @@
 # Timer-Verteilung Schritt 3b: Timerkonflikte im OSD von epg2vdr
 
-Stand: 2026-12-22, Entwurf
+Stand: 2026-12-22, vom User freigegeben
 
 ## Wozu
 
@@ -109,7 +109,10 @@ entschieden.
 - Die Meldung wiederholt sich bei jeder Prüfung, solange der Konflikt besteht (wie
   epgsearch). Mail und WebIf-Meldung von epgd bleiben unverändert.
 - Erste Prüfung nicht direkt beim Start, sondern nach einem vollen Abstand.
-- Ist epghttpd nicht erreichbar: ein Logeintrag beim Übergang, keine OSD-Meldung.
+- Ist epghttpd nicht erreichbar: ein Logeintrag beim Übergang. Nach drei fehlgeschlagenen
+  regelmäßigen Prüfungen in Folge erscheint **einmal** „Timerkonflikte können nicht geprüft
+  werden: epghttpd nicht erreichbar“ (User 2026-12-22). Erst nach einer erfolgreichen
+  Prüfung kann sie wieder kommen. Sie wartet nicht auf eine Taste.
 - Öffnen über `cRemote::CallPlugin("epg2vdr")` und ein Merkzeichen, das `MainMenuAction()`
   auswertet.
 
