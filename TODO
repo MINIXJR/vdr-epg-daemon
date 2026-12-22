@@ -73,11 +73,16 @@ Erste Spalte 'Backend', Zweite Spalte 'Frontend'
    Nebenwirkung: längere Zeiten -> mehr Tunerkonflikte
    Schemaänderung vorher mit horchi abstimmen
 
-++ Timerkonflikte auch im OSD von epg2vdr anzeigen und auflösen (Timer-Verteilung Schritt 3b, nach Schritt 3) (2026-12-21)
-   Heute: Timerdialog von epg2vdr kann per Feld "VDR" verschieben, kennt aber keine Konflikte (OSD zeigt nur epgsearch)
-   Rechnung bleibt nur in epgd: epgd schreibt Konflikte + Vorschläge bei jeder Prüfung (15 min) in die DB, epg2vdr liest und zeigt
-   Prüfung beim Speichern im OSD braucht einen Weg Plugin -> epgd ("passt dieser Timer?"), gibt es noch nicht
-   Eigener Entwurf: Ablage der Ergebnisse (Tabelle/Spalten in epg.dat), Anfrageweg, Darstellung im OSD
+-- Timerkonflikte auch im OSD von epg2vdr anzeigen und auflösen (Timer-Verteilung Schritt 3b) (2026-12-22)
+   Beide Repos pr/timer-conflict-osd: Meldung und Seite 'Timerkonflikte' wie bei epgsearch, zusätzlich verschieben
+   Rechnung bleibt in epgd: epg2vdr holt die Konflikte von epghttpd (data/timerconflicts), nicht aus der Datenbank
+     -> immer aktuell, keine neuen Tabellen; Adresse und Zugangsschlüssel liegen in parameters (webifUrl, vdrToken)
+   Entwurf: docs/superpowers/specs/2026-12-22-timer-conflict-osd-design.md
+   Offen: bauen, installieren, Test am Fernseher
+
+++ Timerdialog im OSD von epg2vdr: Speichern löscht den Timer immer und legt ihn neu an, auch ohne VDR-Wechsel (2026-12-22)
+   Ursache: toRow() setzt TYPE nicht, modifyTimer() hält das für einen Wechsel des Typs
+   Folge laut Code: eine laufende Aufnahme würde beim Speichern abgebrochen (nicht getestet)
 
 ++ Wiki im epgd-Fork (MINIXJR/vdr-epg-daemon) als Nutzer-Doku für alle drei Forks (2026-12-21)
    Ein gemeinsames Wiki statt je Fork: Funktionen betreffen meist epgd, epg2vdr und scraper2vdr zugleich
