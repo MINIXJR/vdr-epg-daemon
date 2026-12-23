@@ -356,19 +356,20 @@ int cSearchTimer::initDb()
 
    status += selectRefusedCopies->prepare();
 
-   // timers deleted by the user, but not the ones deleted by epgd to move them (see infoMoved)
+   // timers deleted or switched off by the user, but not the ones deleted by epgd to move them (see infoMoved)
    //
    // select doneid from timers
-   //    where doneid > 0 and (state = 'D' or action = 'D') and ifnull(info, '') <> infoMoved
+   //    where doneid > 0 and (state = 'D' or action = 'D' or active = 0) and ifnull(info, '') <> infoMoved
 
    selectUserDeleted = new cDbStatement(timerDb);
 
    selectUserDeleted->build("select ");
    selectUserDeleted->bind("DONEID", cDBS::bndOut);
-   selectUserDeleted->build(" from %s where %s > 0 and (%s = '%c' or %s = '%c') and ifnull(%s, '') <> '%s'", timerDb->TableName(),
+   selectUserDeleted->build(" from %s where %s > 0 and (%s = '%c' or %s = '%c' or %s = 0) and ifnull(%s, '') <> '%s'", timerDb->TableName(),
                             timerDb->getField("DONEID")->getDbName(),
                             timerDb->getField("STATE")->getDbName(), tsDeleted,
                             timerDb->getField("ACTION")->getDbName(), taDelete,
+                            timerDb->getField("ACTIVE")->getDbName(),
                             timerDb->getField("INFO")->getDbName(), infoMoved);
 
    status += selectUserDeleted->prepare();
@@ -2813,7 +2814,7 @@ int cSearchTimer::withdrawCancelledCopies()
 //***************************************************************************
 // Read Refused
 //  - the VDRs which couldn't create a copy (e.g. missing channel or event), don't try them again
-//  - all VDRs if the user has deleted the moved timer
+//  - all VDRs if the user has deleted or switched off the moved timer
 //***************************************************************************
 
 void cSearchTimer::readRefused(cTccState& state)
@@ -2827,7 +2828,7 @@ void cSearchTimer::readRefused(cTccState& state)
 
    selectRefusedCopies->freeResult();
 
-   // the user has deleted the moved timer and kept this one -> don't move it again
+   // the user has deleted or switched off the moved timer and kept this one -> don't move it again
 
    timerDb->clear();
 
@@ -2866,12 +2867,12 @@ int cSearchTimer::restoreRefusedDones()
    // binary, the column is case-insensitive and 'F' is a failed recording
 
    return connection->query("update %s set %s = '%c', %s = null where %s = binary '%c'"
-                            " and %s in (select %s from %s where %s = '%c' and %s = 'epgd')"
+                            " and %s in (select %s from %s where %s = '%c')"
                             " and %s in (select %s from %s where %s = '%c' and %s = '%c' and %s = 1)",
                             timersDoneDb->TableName(), state, tdsTimerCreated,
                             timersDoneDb->getField("INFO")->getDbName(), state, tdsTimerCreateFailed,
                             timersDoneDb->getField("ID")->getDbName(), doneid, timerDb->TableName(),
-                            timerDb->getField("STATE")->getDbName(), tsError, timerDb->getField("SOURCE")->getDbName(),
+                            timerDb->getField("STATE")->getDbName(), tsError,
                             timersDoneDb->getField("ID")->getDbName(), doneid, timerDb->TableName(),
                             timerDb->getField("STATE")->getDbName(), tsPending,
                             timerDb->getField("ACTION")->getDbName(), taAssumed,

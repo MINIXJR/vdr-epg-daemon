@@ -60,7 +60,10 @@ Erste Spalte 'Backend', Zweite Spalte 'Frontend'
    Branch pr/timer-distribution, Parameter timerDistribution (Tab System), aus nach der Installation
    Neue Timer ohne festen VDR bekommen einen VDR ohne Konflikt, spätere Konflikte löst epgd durch Verschieben
    Entwurf: docs/superpowers/specs/2026-12-23-timer-distribution-design.md
+   Braucht epg2vdr mit pr/delete-last-timer: sonst trägt ein VDR seinen einzigen Timer wieder ein, statt ihn zu löschen
    Offen: installieren, einschalten, Suchtimer mit unnötig festem VDR auf 'Auto' stellen
+   Bekannt: löscht der User eine Kopie und der Konflikt besteht nach 2 Tagen noch (epg2vdr hat die Zeile dann entfernt),
+     wird noch einmal verschoben; entfällt eine Sendung während der Verschiebung, kann 'kein Ersatz gefunden' zu viel gemeldet werden
 
 ++ Timerdialog im OSD von epg2vdr: Speichern löscht den Timer immer und legt ihn neu an, auch ohne VDR-Wechsel (2026-12-22)
    Ursache: toRow() setzt TYPE nicht, modifyTimer() hält das für einen Wechsel des Typs

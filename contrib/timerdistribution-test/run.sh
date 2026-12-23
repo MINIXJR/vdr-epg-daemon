@@ -347,6 +347,21 @@ move()
    is "not moved again" "1APA 2APA 10BDA" "$(rows)"
    is "done entry untouched" "C C" "$(dones)"
 
+   echo "== copy switched off by the user"
+   conflict
+   driver distribute >/dev/null; take 10
+   sql "update timers set source = 'webif', active = 0 where id = 10"
+   driver distribute distribute >/dev/null
+   is "not moved again" "1APA 2APA 10BPA" "$(rows)"
+   is "done entry untouched" "C C" "$(dones)"
+
+   echo "== copy changed by the user before it was taken, then refused"
+   conflict
+   driver distribute >/dev/null
+   sql "update timers set source = 'webif', state = 'E', action = 'F' where id = 10; update timersdone set state = 'f' where id = 101"
+   driver distribute >/dev/null
+   is "done entry restored" "C C" "$(dones)"
+
    echo "== copy changed by the user"
    conflict
    driver distribute >/dev/null; take 10
