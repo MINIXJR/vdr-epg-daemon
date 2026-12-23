@@ -63,6 +63,7 @@ class cSearchTimer
 
    private:
 
+      int loadTccState(cTccState& state);
       void loadTuners(const char* vdrUuid, cTunerCheck& tuners);
       void readTccTimers(std::map<std::string,std::vector<cTccTimer>>& timers);
       void readTccVdrs(std::map<std::string,cTccVdr>& vdrs);
