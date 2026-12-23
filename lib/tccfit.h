@@ -12,6 +12,7 @@
 #include <limits.h>
 
 #include <string>
+#include <map>
 #include <vector>
 
 #include "common.h"
@@ -93,6 +94,17 @@ struct cTccCandidate
    int load {0};                 // timers of the target VDR during the timer
 };
 
+// all data needed to distribute the timers, by the UUID of the VDR
+
+struct cTccState
+{
+   std::map<std::string,cTccVdr> vdrs;
+   std::map<std::string,cTunerCheck> tuners;
+   std::map<std::string,std::vector<cTccTimer>> timers;    // sorted by start time
+   std::string order;                                      // parameter 'timerVdrOrder'
+   long wakeupHours {0};                                   // parameter 'timerWakeupHours'
+};
+
 // does 'timer' fit on 'vdr' (devices 'tuners') beside its timers 'vdrTimers' (without 'ignoreId'),
 //   the caller resolves 'timer.wakeupHours' na to the parameter 'timerWakeupHours'
 
@@ -130,6 +142,23 @@ int vdrRank(const char* order, const char* vdrName);
 //   before off ones, then the target with the fewest timers
 
 bool proposalBefore(const cTccCandidate& a, const cTccCandidate& b);
+
+// add 'timer' to the timers of a VDR, following calculations take it into account
+
+void addTimer(cTccState& state, const std::string& vdrUuid, cTccTimer timer);
+
+// VDR for a new timer without a fixed one: the first VDR in the order of proposalBefore() on
+//   which it fits. If there is none, first the VDRs which only lack the tuner for live TV, then
+//   the ones with a conflict (it will be reported), never an off VDR which can't be woken up.
+//   No VDR left (no reception or no published devices) -> 'any'
+
+std::string chooseVdr(cTccState& state, const cTccTimer& timer);
+
+// all conflicts: one can only arise when a timer starts, therefore each start is checked
+//   together with the timers running at this time. The priority isn't considered, also a timer
+//   which gets its device due to a higher priority stops another recording
+
+std::vector<cTccConflict> findConflicts(cTccState& state);
 
 //***************************************************************************
 #endif // __TCCFIT_H

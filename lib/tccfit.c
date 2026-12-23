@@ -7,6 +7,7 @@
 
 #include <strings.h>
 
+#include <algorithm>
 #include <set>
 
 #include "tccfit.h"
@@ -230,4 +231,148 @@ bool proposalBefore(const cTccCandidate& a, const cTccCandidate& b)
       return a.running;
 
    return a.load < b.load;
+}
+
+//***************************************************************************
+// Add Timer
+//***************************************************************************
+
+void addTimer(cTccState& state, const std::string& vdrUuid, cTccTimer timer)
+{
+   std::vector<cTccTimer>& timers = state.timers[vdrUuid];
+
+   timer.vdrUuid = vdrUuid;
+   timer.vdrName = state.vdrs[vdrUuid].name;
+
+   timers.insert(std::upper_bound(timers.begin(), timers.end(), timer,
+                                  [](const cTccTimer& a, const cTccTimer& b) { return a.startTime < b.startTime; }),
+                 timer);
+}
+
+//***************************************************************************
+// Choose VDR
+//***************************************************************************
+
+std::string chooseVdr(cTccState& state, const cTccTimer& timer)
+{
+   enum Level { lvFits, lvLiveTuner, lvConflict };
+
+   std::string best {"any"};
+   int bestLevel {INT_MAX};
+   cTccCandidate bestCandidate;
+   cTccTimer t {timer};
+
+   if (t.wakeupHours == na)
+      t.wakeupHours = state.wakeupHours;
+
+   for (const auto& v : state.vdrs)
+   {
+      const cTccVdr& vdr = v.second;
+
+      if (!vdr.target || (!vdr.running && (!vdr.hasMac || t.wakeupHours <= 0)))
+         continue;
+
+      cTunerCheck& tuners = state.tuners[v.first];
+      const std::vector<cTccTimer>& vdrTimers = state.timers[v.first];
+      cTccFit fit = evalFit(vdr, tuners, t, vdrTimers, na);
+      int level {lvFits};
+
+      if (!fit.fits)
+      {
+         if (fit.reason != "livetuner" && fit.reason != "conflict")
+            continue;
+
+         // the reason is the one of the first problem, check if it's the live tuner only
+
+         cTunerCheck withoutLive {tuners};
+
+         withoutLive.setKeepLiveTuner(false);
+         level = evalFit(vdr, withoutLive, t, vdrTimers, na).fits ? lvLiveTuner : lvConflict;
+      }
+
+      cTccCandidate candidate;
+
+      candidate.rank = vdrRank(state.order.c_str(), vdr.name.c_str());
+      candidate.running = vdr.running;
+      candidate.load = fit.load;
+
+      if (level < bestLevel || (level == bestLevel && proposalBefore(candidate, bestCandidate)))
+      {
+         best = v.first;
+         bestLevel = level;
+         bestCandidate = candidate;
+      }
+   }
+
+   return best;
+}
+
+//***************************************************************************
+// Find Conflicts
+//***************************************************************************
+
+std::vector<cTccConflict> findConflicts(cTccState& state)
+{
+   std::vector<cTccConflict> conflicts;
+
+   for (const auto& vdr : state.timers)
+   {
+      const std::vector<cTccTimer>& timers = vdr.second;
+      cTunerCheck& tuners = state.tuners[vdr.first];
+      std::set<std::set<long>> found;
+
+      if (!tuners.hasDevices())
+         continue;
+
+      for (const auto& timer : timers)
+      {
+         if (!tuners.isKnown(timer.channelId))
+            continue;
+
+         // the timers running at the start of this timer
+
+         std::vector<const cTccTimer*> parallel;
+         std::set<std::string> channelIds;
+
+         for (const auto& t : timers)
+         {
+            if (t.startTime <= timer.startTime && timer.startTime < t.endTime)
+            {
+               parallel.push_back(&t);
+               channelIds.insert(t.channelId);
+            }
+         }
+
+         std::set<std::string> involved;
+         cTunerCheck::Result result = tuners.check(timer.channelId, channelIds, involved);
+
+         if (result == cTunerCheck::trOk || result == cTunerCheck::trUnknownChannel)
+            continue;
+
+         // the affected timers, only once if some of them start at the same time
+
+         cTccConflict conflict;
+         std::set<long> ids;
+
+         for (const auto* t : parallel)
+         {
+            if (involved.count(t->channelId))
+            {
+               conflict.timers.push_back(*t);
+               ids.insert(t->id);
+            }
+         }
+
+         if (!found.insert(ids).second)
+            continue;
+
+         conflict.vdrUuid = vdr.first;
+         conflict.vdrName = timer.vdrName;
+         conflict.startTime = timer.startTime;
+         conflict.kind = result == cTunerCheck::trNoLiveTuner ? cTccConflict::ckLiveTuner : cTccConflict::ckDevices;
+         conflicts.push_back(conflict);
+      }
+   }
+
+   return conflicts;
 }

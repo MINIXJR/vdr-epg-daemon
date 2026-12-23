@@ -53,6 +53,17 @@ static cTunerCheck twoCables(bool keep)
 
 // devices 1,2 group 1; 3 not bonded (IPTV)
 
+static cTunerCheck oneTuner(bool keep)
+{
+   cTunerCheck c;
+
+   c.addDevice(1, 0);
+   addSat(c, 1);
+   c.setKeepLiveTuner(keep);
+
+   return c;
+}
+
 static cTunerCheck oneCable(bool keep)
 {
    cTunerCheck c;
@@ -706,6 +717,162 @@ static void fitLoad()
 }
 
 //***************************************************************************
+// Timer Distribution
+//  - VDRs 'A', 'B' and 'C' with one tuner each, channels as in the models above
+//***************************************************************************
+
+static cTccState distState(const char* order = "A,B,C")
+{
+   cTccState state;
+
+   for (const char* name : {"A", "B", "C"})
+   {
+      cTccVdr v;
+
+      v.uuid = std::string("uuid") + name;
+      v.name = name;
+      v.running = true;
+      v.hasMac = true;
+      v.target = true;
+
+      state.vdrs[v.uuid] = v;
+      state.tuners[v.uuid] = oneTuner(false);
+   }
+
+   state.order = order;
+   state.wakeupHours = 48;
+
+   return state;
+}
+
+static void book(cTccState& state, const char* vdrUuid, long id, const char* channelId, int begin, int end)
+{
+   addTimer(state, vdrUuid, tccTimer(id, channelId, begin, end));
+}
+
+static void expectVdr(const char* name, cTccState state, const char* expected, const char* channelId = "Sa")
+{
+   std::string got = chooseVdr(state, tccTimer(na, channelId, 2000, 2100));
+
+   report(name, got == expected, "got '" + got + "', expected '" + expected + "'");
+}
+
+static void chooseTests()
+{
+   expectVdr("chooseFirstFree", distState(), "uuidA");
+
+   cTccState s = distState();
+   book(s, "uuidA", 1, "Sb", 2030, 2200);
+   expectVdr("chooseSkipsConflict", s, "uuidB");
+
+   s = distState();
+   s.tuners["uuidA"] = cTunerCheck();
+   s.tuners["uuidA"].addDevice(1, 0);
+   s.tuners["uuidA"].addReception("Sb", 1, "T2", "");
+   expectVdr("chooseSkipsUnknownChannel", s, "uuidB");
+
+   s = distState();
+   book(s, "uuidA", 1, "Sb", 2000, 2100);
+   book(s, "uuidC", 2, "Sb", 2000, 2100);
+   s.tuners["uuidB"].setKeepLiveTuner(true);
+   expectVdr("chooseLiveTunerBeforeConflict", s, "uuidB");
+
+   // only the live tuner is missing at the start, but there is a real conflict later
+
+   book(s, "uuidB", 3, "Sb", 2030, 2200);
+   expectVdr("chooseLiveTunerWithLaterConflict", s, "uuidA");
+
+   s = distState();
+   book(s, "uuidA", 1, "Sb", 2000, 2100);
+   book(s, "uuidB", 2, "Sb", 2000, 2100);
+   book(s, "uuidC", 3, "Sb", 2000, 2100);
+   expectVdr("chooseConflictByOrder", s, "uuidA");
+
+   s = distState();
+   s.vdrs["uuidA"].running = s.vdrs["uuidA"].hasMac = false;
+   book(s, "uuidA", 1, "Sb", 2000, 2100);
+   book(s, "uuidB", 2, "Sb", 2000, 2100);
+   s.tuners["uuidC"] = cTunerCheck();
+   expectVdr("chooseNeverUnwakeable", s, "uuidB");
+
+   s.vdrs["uuidA"].hasMac = true;
+   s.wakeupHours = 0;
+   expectVdr("chooseNeverWithoutWakeup", s, "uuidB");
+
+   expectVdr("chooseNoReception", distState(), "any", "Zz");
+
+   s = distState();
+   s.tuners.clear();
+   expectVdr("chooseNoDevices", s, "any");
+
+   s = distState("");
+   s.vdrs["uuidA"].running = false;
+   book(s, "uuidB", 1, "Sa", 2000, 2100);
+   expectVdr("chooseWithoutOrder", s, "uuidC");
+
+   s = distState();
+   s.vdrs["uuidA"].target = false;
+   expectVdr("chooseNotShared", s, "uuidB");
+
+   s = distState();
+   book(s, "uuidA", 1, "Sb", 2300, 2330);
+   book(s, "uuidA", 2, "Sb", 2000, 2100);
+   expectVdr("chooseSeesAdded", s, "uuidB");
+   report("addKeepsOrder", s.timers["uuidA"][0].id == 2 && s.timers["uuidA"][0].vdrUuid == "uuidA" &&
+          s.timers["uuidA"][0].vdrName == "A", "wrong order or VDR");
+}
+
+static std::string conflictText(const std::vector<cTccConflict>& conflicts)
+{
+   std::string s;
+
+   for (const auto& c : conflicts)
+   {
+      s += "[" + c.vdrName + ":";
+
+      for (const auto& t : c.timers)
+         s += " " + std::to_string(t.id);
+
+      s += "]";
+   }
+
+   return s;
+}
+
+static void expectConflicts(const char* name, cTccState state, const char* expected)
+{
+   std::string got = conflictText(findConflicts(state));
+
+   report(name, got == expected, "got '" + got + "', expected '" + expected + "'");
+}
+
+static void findTests()
+{
+   cTccState s = distState();
+   book(s, "uuidA", 1, "Sa", 2000, 2100);
+   book(s, "uuidA", 2, "Sb", 2030, 2200);
+   expectConflicts("findTwo", s, "[A: 1 2]");
+
+   s = distState();
+   book(s, "uuidA", 1, "Sa", 2000, 2100);
+   book(s, "uuidA", 2, "Sb", 2000, 2100);
+   expectConflicts("findSameStartOnce", s, "[A: 1 2]");
+
+   s.tuners["uuidA"] = cTunerCheck();
+   expectConflicts("findSkipsNoDevices", s, "");
+
+   s = distState();
+   book(s, "uuidA", 1, "Zz", 2000, 2100);
+   book(s, "uuidA", 2, "Sb", 2030, 2200);
+   expectConflicts("findIgnoresUnknownChannel", s, "");
+
+   s = distState();
+   book(s, "uuidA", 1, "Sa", 2000, 2100);
+   book(s, "uuidA", 2, "Sb", 2100, 2200);
+   expectConflicts("findNotBackToBack", s, "");
+}
+
+//***************************************************************************
 // Main
 //***************************************************************************
 
@@ -742,6 +909,8 @@ int main()
    rankOfVdr();
    moveRunning();
    fitLoad();
+   chooseTests();
+   findTests();
 
    printf("%d passed, %d failed\n", passed, failed);
 
