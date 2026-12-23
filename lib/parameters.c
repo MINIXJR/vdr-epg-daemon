@@ -25,6 +25,7 @@ cParameters::Parameter cParameters::parameters[] =
    { "epgd",     "timerJobFailedHistory",          ptNum,     "10",                       "^[0-9]{1,3}$",         no,    yes },
    { "epgd",     "timerWakeupHours",               ptNum,     "48",                       "^[0-9]{1,3}$",         no,    yes },
    { "epgd",     "timerVdrOrder",                  ptAscii,   "",                         "^([^,]{1,20}(,[^,]{1,20}){0,7})?$", no, yes },   // up to 8 VDR names, empty -> by load
+   { "epgd",     "timerDistribution",              ptBool,    "0",                        "^[01]$",               no,    yes },   // choose the VDR of 'any' timers and move them on conflicts
    { "epgd",     "messageHistory",                 ptNum,     "30",                       "^[0-9]{1,4}$",         no,    yes },
    { "epgd",     "recCompleteMinPct",              ptNum,     "98",                       "^([0-9]|[1-9][0-9]|100)$", no, yes },
    { "epgd",     "recCompleteMinPctVps",           ptNum,     "90",                       "^([0-9]|[1-9][0-9]|100)$", no, yes },

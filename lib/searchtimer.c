@@ -234,6 +234,7 @@ int cSearchTimer::initDb()
    selectAllTimer->build("select ");
    selectAllTimer->setBindPrefix("t.");
    selectAllTimer->bindAllOut();
+   selectAllTimer->bind("INSSP", cDBS::bndOut, ", ");
    selectAllTimer->setBindPrefix("v.");
    selectAllTimer->bind(vdrDb, "NAME", cDBS::bndOut, ", ");
    selectAllTimer->build(" from %s t, %s v ", timerDb->TableName(), vdrDb->TableName());
@@ -335,6 +336,59 @@ int cSearchTimer::initDb()
 
    selectFailedTimerByEvent->prepare();
 
+   // select doneid, vdruuid from timers
+   //    where state = 'E' and source = 'epgd' and doneid > 0
+
+   selectRefusedCopies = new cDbStatement(timerDb);
+
+   selectRefusedCopies->build("select ");
+   selectRefusedCopies->bind("DONEID", cDBS::bndOut);
+   selectRefusedCopies->bind("VDRUUID", cDBS::bndOut, ", ");
+   selectRefusedCopies->build(" from %s where %s = '%c' and %s = 'epgd' and %s > 0", timerDb->TableName(),
+                              timerDb->getField("STATE")->getDbName(), tsError,
+                              timerDb->getField("SOURCE")->getDbName(),
+                              timerDb->getField("DONEID")->getDbName());
+
+   status += selectRefusedCopies->prepare();
+
+   // copies of timers which were deleted (by the user) or rejected (event no longer in the EPG) before
+   //   they were moved: the previous timer 'o' of the same done entry is deleted by the user or before
+   //   the copy 'c' was taken (to move it epgd deletes it only afterwards)
+   //
+   // select c.id, c.vdruuid, c.doneid, c.action from timers c, timers o
+   //    where o.doneid = c.doneid and o.id = (select max(id) of the timers with this doneid before c)
+   //      and c.doneid > 0 and c.source = 'epgd' and c.active = 1
+   //      and c.state in ('P','U') and c.action not in ('D','T')
+   //      and (o.state = 'D' or o.action in ('D','T')) and (o.source <> 'epgd' or c.action = 'C')
+
+   {
+      const char* id = timerDb->getField("ID")->getDbName();
+      const char* doneid = timerDb->getField("DONEID")->getDbName();
+      const char* source = timerDb->getField("SOURCE")->getDbName();
+      const char* state = timerDb->getField("STATE")->getDbName();
+      const char* action = timerDb->getField("ACTION")->getDbName();
+
+      selectCancelledCopies = new cDbStatement(timerDb);
+
+      selectCancelledCopies->build("select ");
+      selectCancelledCopies->setBindPrefix("c.");
+      selectCancelledCopies->bind("ID", cDBS::bndOut);
+      selectCancelledCopies->bind("VDRUUID", cDBS::bndOut, ", ");
+      selectCancelledCopies->bind("DONEID", cDBS::bndOut, ", ");
+      selectCancelledCopies->bind("ACTION", cDBS::bndOut, ", ");
+      selectCancelledCopies->clrBindPrefix();
+      selectCancelledCopies->build(" from %s c, %s o where o.%s = c.%s", timerDb->TableName(), timerDb->TableName(), doneid, doneid);
+      selectCancelledCopies->build(" and o.%s = (select max(x.%s) from %s x where x.%s = c.%s and x.%s < c.%s)",
+                                   id, id, timerDb->TableName(), doneid, doneid, id, id);
+      selectCancelledCopies->build(" and c.%s > 0 and c.%s = 'epgd' and c.%s = 1", doneid, source,
+                                   timerDb->getField("ACTIVE")->getDbName());
+      selectCancelledCopies->build(" and c.%s in ('P','U') and c.%s not in ('D','T')", state, action);
+      selectCancelledCopies->build(" and (o.%s = 'D' or o.%s in ('D','T')) and (o.%s <> 'epgd' or c.%s = 'C')",
+                                   state, action, source, action);
+
+      status += selectCancelledCopies->prepare();
+   }
+
    // select *
    //    from eventsviewplain  where
    //        useid = ?
@@ -389,6 +443,8 @@ int cSearchTimer::exitDb()
       delete selectRPTimerByEvent;      selectRPTimerByEvent = 0;
       delete selectTimerByEventId;      selectTimerByEventId = 0;
       delete selectFailedTimerByEvent;  selectFailedTimerByEvent = 0;
+      delete selectRefusedCopies;       selectRefusedCopies = 0;
+      delete selectCancelledCopies;     selectCancelledCopies = 0;
       delete selectSearchTimerByName;   selectSearchTimerByName = 0;
       delete selectSearchTimerById;     selectSearchTimerById = 0;
       delete selectEvent;               selectEvent = 0;
@@ -800,6 +856,8 @@ int cSearchTimer::checkTimers()
             rejected.autotimerId = aid;
             rejected.autotimerName = searchtimerDb->getStrValue("NAME");
             rejected.file = timerDb->getStrValue("FILE");
+            rejected.vdrUuid = timerDb->getStrValue("VDRUUID");
+            rejected.source = timerDb->getStrValue("SOURCE");
 
             // store the reason at the done entry (shown in the web front end) and mark it as
             //   'J'rejected right now (not first by the VDR) to permit the search timer to
@@ -1250,6 +1308,19 @@ int cSearchTimer::updateSearchTimers(int force, const char* reason)
    if (checkConnection() != success)
       return fail;
 
+   // timers, VDRs and tuners to choose the VDR of new timers, loaded here since it uses the same tables
+   //   as the loop below
+
+   distribution.reset();
+
+   if (isDistributionOn())
+   {
+      distribution.reset(new cTccState);
+
+      if (loadTccState(*distribution) != success)
+         distribution.reset();
+   }
+
    searchtimerDb->clear();
 
    for (int res = selectActiveSearchtimers->find(); res; res = selectActiveSearchtimers->fetch())
@@ -1267,6 +1338,7 @@ int cSearchTimer::updateSearchTimers(int force, const char* reason)
       if (!select)
       {
          lastSearchTimerUpdate = time(0);                         // protect for infinite call on error
+         distribution.reset();
          return 0;
       }
 
@@ -1342,6 +1414,7 @@ int cSearchTimer::updateSearchTimers(int force, const char* reason)
    }
 
    selectActiveSearchtimers->freeResult();
+   distribution.reset();
    lastSearchTimerUpdate = time(0);
 
    tell(eloSearch, "AUTOTIMER: Update done after %s, created (%ld) timers",
@@ -1464,6 +1537,56 @@ int cSearchTimer::isAlreadyDone(int repeatfields, json_t* obj, int silent)
 }
 
 //***************************************************************************
+// TCC Timer Of Event
+//  - the margins are only known by the VDR
+//***************************************************************************
+
+static cTccTimer tccTimerOfEvent(cDbTable* eventDb, cDbRow* timerRow)
+{
+   cTccTimer timer;
+
+   timer.id = na;
+   timer.channelId = eventDb->getStrValue("CHANNELID");
+   timer.startTime = eventDb->getIntValue("STARTTIME");
+   timer.endTime = timer.startTime + eventDb->getIntValue("DURATION");
+   timer.begin = l2hhmm(timer.startTime);
+   timer.end = l2hhmm(timer.endTime);
+   timer.wakeupHours = timerRow->isNull("WAKEUPHOURS") ? (int)na : (int)timerRow->getIntValue("WAKEUPHOURS");
+
+   return timer;
+}
+
+//***************************************************************************
+// Choose VDR Of Event
+//  - for the new timer 'timerRow' of the event in useeventsDb. With a fixed VDR or if the
+//    distribution is off it's the VDR of the search timer
+//  - replaces it a timer which the user has moved to a VDR, it stays there (and belongs to the user)
+//***************************************************************************
+
+std::string cSearchTimer::chooseVdrOfEvent(cDbRow* timerRow)
+{
+   std::string vdrUuid = searchtimerDb->getStrValue("VDRUUID");
+
+   if (vdrUuid != "any" || !distribution)
+      return vdrUuid;
+
+   const RejectedTimer* rejected = findReplacedTimer(timerRow->getStrValue("FILE"));
+
+   if (rejected && rejected->source != "epgd" && distribution->vdrs.count(rejected->vdrUuid))
+   {
+      timerRow->setValue("SOURCE", rejected->source.c_str());
+      return rejected->vdrUuid;
+   }
+
+   vdrUuid = chooseVdr(*distribution, tccTimerOfEvent(useeventsDb, timerRow));
+
+   tell(eloSearch, "AUTOTIMER: Selected VDR '%s' for event (%ld)",
+        vdrUuid == "any" ? "any" : distribution->vdrs[vdrUuid].name.c_str(), useeventsDb->getIntValue("USEID"));
+
+   return vdrUuid;
+}
+
+//***************************************************************************
 // Create Timer
 //
 //  - searchtimerDb and useeventsDb has to be positioned and loaded
@@ -1553,6 +1676,12 @@ int cSearchTimer::createTimer(int id)
             timerRow.setValue("FILE", ptyRecName->getResult());
       }
    }
+
+   // choose the VDR if the search timer has no fixed one
+
+   std::string vdrUuid = chooseVdrOfEvent(&timerRow);
+
+   timerRow.setValue("VDRUUID", vdrUuid.c_str());
 
    // for 'event' based timers, check on failed attemps for this eventid
 
@@ -1663,7 +1792,7 @@ int cSearchTimer::createTimer(int id)
 
       timerDb->clear();
       timerDb->setValue("ID", timerid);
-      timerDb->setValue("VDRUUID", searchtimerDb->getStrValue("VDRUUID"));
+      timerDb->setValue("VDRUUID", vdrUuid.c_str());
 
       if (timerDb->find())
       {
@@ -1671,10 +1800,46 @@ int cSearchTimer::createTimer(int id)
          timerDb->update();
       }
 
+      // take it into account for the next timers of this run
+
+      if (distribution && vdrUuid != "any")
+      {
+         cTccTimer timer = tccTimerOfEvent(useeventsDb, &timerRow);
+
+         timer.id = timerid;
+         addTimer(*distribution, vdrUuid, timer);
+      }
+
       checkReplacedTimer(timerid, timerRow.getStrValue("FILE"), channelname);
    }
 
    return status;
+}
+
+//***************************************************************************
+// Find Replaced Timer
+//  - the timer rejected by checkTimers() which is replaced by the one for the event in
+//    useeventsDb (same search timer and broadcast), if any
+//***************************************************************************
+
+const cSearchTimer::RejectedTimer* cSearchTimer::findReplacedTimer(const char* file)
+{
+   const char* compTitle = useeventsDb->getStrValue("COMPTITLE");
+   const char* compShortText = useeventsDb->getStrValue("COMPSHORTTEXT");
+
+   for (const auto& rejected : rejectedTimers)
+   {
+      if (rejected.autotimerId != searchtimerDb->getIntValue("ID"))
+         continue;
+
+      if (!isEmpty(file) && rejected.file == file)
+         return &rejected;
+
+      if (!rejected.compShortText.empty() && rejected.compTitle == compTitle && rejected.compShortText == compShortText)
+         return &rejected;
+   }
+
+   return nullptr;
 }
 
 //***************************************************************************
@@ -1685,18 +1850,14 @@ int cSearchTimer::createTimer(int id)
 
 int cSearchTimer::checkReplacedTimer(int newTimerId, const char* file, const char* channelname)
 {
-   const char* compTitle = useeventsDb->getStrValue("COMPTITLE");
-   const char* compShortText = useeventsDb->getStrValue("COMPSHORTTEXT");
+   const RejectedTimer* rejected = findReplacedTimer(file);
+
+   if (!rejected)
+      return no;
 
    for (auto it = rejectedTimers.begin(); it != rejectedTimers.end(); ++it)
    {
-      if (it->autotimerId != searchtimerDb->getIntValue("ID"))
-         continue;
-
-      bool sameFile = !isEmpty(file) && it->file == file;
-      bool sameEvent = !it->compShortText.empty() && it->compTitle == compTitle && it->compShortText == compShortText;
-
-      if (!sameFile && !sameEvent)
+      if (&(*it) != rejected)
          continue;
 
       parent->message(0, 'I', "EPGD: Timer action", "Broadcast '%s' moved by the EPG provider to %s on '%s', "
@@ -2007,16 +2168,27 @@ int cSearchTimer::checkTimerFit(const cTccTimer& timer, long ignoreId, std::vect
 int cSearchTimer::checkTimerConflicts(std::string& mailBody)
 {
    int count = 0;
-   std::vector<cTccConflict> conflicts;
+   cTccState state;
+   std::set<long> moving;     // done ids of the timers which are just moved
 
    tell(eloSearch, "TCC: Starting timer conflict check");
    mailBody = "";
 
-   if (getTimerConflicts(conflicts) != success)
+   if (loadTccState(state) != success)
       return fail;
 
-   for (const auto& conflict : conflicts)
+   for (const auto& c : evalCopies(state, time(0)))
+      if (c.action == cTccCopy::caDeleteOld || (c.action == cTccCopy::caWait && c.copy.inserted > time(0) - tccCheckInterval))
+         moving.insert(c.old.doneId);
+
+   for (const auto& conflict : findConflicts(state))
    {
+      // wait until the target VDR has taken the timer, if it doesn't the next check reports the conflict
+
+      if (std::any_of(conflict.timers.begin(), conflict.timers.end(),
+                      [&moving](const cTccTimer& t) { return moving.count(t.doneId); }))
+         continue;
+
       if (std::all_of(conflict.timers.begin(), conflict.timers.end(), [](const cTccTimer& t) { return t.reported; }))
          continue;
 
@@ -2098,7 +2270,7 @@ int cSearchTimer::loadTccState(cTccState& state)
 
 void cSearchTimer::readTccTimers(std::map<std::string,std::vector<cTccTimer>>& timers)
 {
-   std::map<long,bool> fromAny;    // search timer id -> VDR 'any'
+   std::map<long,std::string> wantedVdrs;    // search timer id -> its VDR or 'any'
 
    timerDb->clear();
    vdrDb->clear();
@@ -2154,24 +2326,30 @@ void cSearchTimer::readTccTimers(std::map<std::string,std::vector<cTccTimer>>& t
       timer.recording = timerDb->hasCharValue("STATE", tsRunning);
       timer.wakeupHours = timerDb->isNull("WAKEUPHOURS") ? (int)na : (int)timerDb->getIntValue("WAKEUPHOURS");
 
+      timer.doneId = timerDb->getIntValue("DONEID");
+      timer.byEpgd = timerDb->hasValue("SOURCE", "epgd");
+      timer.assumed = timerDb->hasCharValue("ACTION", taAssumed) && timerDb->hasCharValue("STATE", tsPending);
+      timer.inserted = timerDb->getIntValue("INSSP");
+
       // created by a search timer with VDR 'any' (looked up once per search timer)
 
       if (long autotimerId = timerDb->getIntValue("AUTOTIMERID"))
       {
-         auto it = fromAny.find(autotimerId);
+         auto it = wantedVdrs.find(autotimerId);
 
-         if (it == fromAny.end())
+         if (it == wantedVdrs.end())
          {
             searchtimerDb->clear();
             searchtimerDb->setValue("ID", autotimerId);
 
-            bool any = selectSearchTimerById->find() && searchtimerDb->hasValue("VDRUUID", "any");
+            std::string wanted = selectSearchTimerById->find() ? searchtimerDb->getStrValue("VDRUUID") : "";
 
             selectSearchTimerById->freeResult();
-            it = fromAny.insert({autotimerId, any}).first;
+            it = wantedVdrs.insert({autotimerId, wanted}).first;
          }
 
-         timer.fromAny = it->second;
+         timer.wantedVdr = it->second;
+         timer.fromAny = it->second == "any";
       }
 
       timers[timer.vdrUuid].push_back(timer);
@@ -2367,3 +2545,284 @@ std::string cSearchTimer::tccMailPart(const std::vector<cTccTimer>& timers)
 
 //    return success;
 // }
+
+//***************************************************************************
+// Is Distribution On
+//***************************************************************************
+
+bool cSearchTimer::isDistributionOn()
+{
+   long int on {no};
+
+   parent->getParameter("epgd", "timerDistribution", on);
+
+   return on;
+}
+
+//***************************************************************************
+// VDR For New Timer
+//  - for a timer without fixed VDR which isn't created by a search timer
+//***************************************************************************
+
+std::string cSearchTimer::vdrForNewTimer(const cTccTimer& timer)
+{
+   cTccState state;
+
+   if (!isDistributionOn() || loadTccState(state) != success)
+      return "any";
+
+   return chooseVdr(state, timer);
+}
+
+//***************************************************************************
+// Distribute Timers
+//  - move timers of search timers with VDR 'any' to solve conflicts, and the ones of search timers
+//    which got a fixed VDR meanwhile to this VDR
+//  - a move needs two steps: create a copy at the target VDR and delete the old timer as soon as the
+//    target has taken the copy. The state is only stored in the timers itself (same done entry)
+//  - started moves are finished also if the distribution was switched off
+//  - returns the number of changes, the VDRs have to be triggered then
+//***************************************************************************
+
+int cSearchTimer::distributeTimers()
+{
+   int count {0};
+   cTccState state;
+   time_t now = time(0);
+
+   if (checkConnection() != success)
+      return 0;
+
+   count += withdrawCancelledCopies();
+
+   if (loadTccState(state) != success)
+      return count;
+
+   readRefused(state);
+   restoreRefusedDones();
+
+   for (const auto& c : evalCopies(state, now))
+   {
+      if (c.action == cTccCopy::caDeleteOld)
+      {
+         tell(eloInfo, "Info: Timer (%ld) '%s' was taken by '%s', removing timer (%ld) of '%s'",
+              c.copy.id, c.copy.file.c_str(), c.copy.vdrName.c_str(), c.old.id, c.old.vdrName.c_str());
+
+         count += requestDelete(c.old);
+      }
+      else if (c.action == cTccCopy::caWithdraw)
+      {
+         parent->message(1, 'I', "EPGD: Timer action", "Timer '%s' at %s isn't moved from '%s' to '%s', %s",
+                         c.old.file.c_str(), l2pTime(c.old.startTime).c_str(), c.old.vdrName.c_str(), c.copy.vdrName.c_str(),
+                         c.old.byEpgd ? "it wasn't taken in time" : "it was changed by the user");
+
+         count += c.copy.assumed ? requestDelete(c.copy) : withdrawCopy(c.copy);
+      }
+   }
+
+   if (!isDistributionOn())
+      return count;
+
+   for (const auto& move : planMoves(state, now))
+   {
+      if (copyTimer(move) != success)
+         continue;
+
+      parent->message(1, 'I', "EPGD: Timer action", "Moving timer '%s' at %s from '%s' to '%s', %s",
+                      move.timer.file.c_str(), l2pTime(move.timer.startTime).c_str(), move.timer.vdrName.c_str(),
+                      state.vdrs[move.toUuid].name.c_str(), move.toFixed ? "the VDR of its search timer" : "due to a timer conflict");
+      count++;
+   }
+
+   return count;
+}
+
+//***************************************************************************
+// Copy Timer
+//  - to another VDR, event based timers get their times by the VDR as when created
+//***************************************************************************
+
+int cSearchTimer::copyTimer(const cTccMove& move)
+{
+   timerDb->clear();
+   timerDb->setValue("ID", move.timer.id);
+   timerDb->setValue("VDRUUID", move.timer.vdrUuid.c_str());
+
+   // changed meanwhile by the VDR or the user -> decide again with the next run
+
+   if (!timerDb->find() || !timerDb->hasCharValue("ACTION", taAssumed) || !timerDb->hasCharValue("STATE", tsPending)
+       || !timerDb->hasValue("SOURCE", "epgd"))
+   {
+      timerDb->reset();
+      return fail;
+   }
+
+   for (const char* name : {"TCCMAILCNT", "WRNCOUNT", "RETRYS", "INFO", "AUX"})
+      timerDb->getValue(name)->setNull();
+
+   if (!timerDb->getValue("EVENTID")->isEmpty())
+      for (const char* name : {"DAY", "STARTTIME", "ENDTIME"})
+         timerDb->getValue(name)->setNull();
+
+   timerDb->setValue("ID", 0);
+   timerDb->setValue("VDRUUID", move.toUuid.c_str());
+   timerDb->setCharValue("STATE", tsUnknown);
+   timerDb->setCharValue("ACTION", taCreate);
+
+   int status = timerDb->insert();
+
+   timerDb->reset();
+
+   return status;
+}
+
+//***************************************************************************
+// Request Delete
+//  - by the VDR of the timer, the done entry is kept since the other timer uses it
+//***************************************************************************
+
+int cSearchTimer::requestDelete(const cTccTimer& timer)
+{
+   // only the action and only if there is no other request meanwhile
+
+   if (connection->query("update %s set %s = '%c' where %s = %ld and %s = '%s' and %s = '%c' and %s = '%c'",
+                         timerDb->TableName(),
+                         timerDb->getField("ACTION")->getDbName(), taDelete,
+                         timerDb->getField("ID")->getDbName(), timer.id,
+                         timerDb->getField("VDRUUID")->getDbName(), connection->escapeSqlString(timer.vdrUuid.c_str()).c_str(),
+                         timerDb->getField("ACTION")->getDbName(), taAssumed,
+                         timerDb->getField("STATE")->getDbName(), tsPending) != success)
+      return 0;
+
+   return mysql_affected_rows(connection->getMySql()) > 0;
+}
+
+//***************************************************************************
+// Withdraw Copy
+//  - not taken by its VDR, therefore without a request to it
+//***************************************************************************
+
+int cSearchTimer::withdrawCopy(const cTccTimer& copy)
+{
+   if (connection->query("update %s set %s = '%c', %s = '%c', %s = unix_timestamp() where %s = %ld and %s = '%s' and %s = '%c'",
+                         timerDb->TableName(),
+                         timerDb->getField("STATE")->getDbName(), tsDeleted,
+                         timerDb->getField("ACTION")->getDbName(), taAssumed,
+                         timerDb->getField("UPDSP")->getDbName(),
+                         timerDb->getField("ID")->getDbName(), copy.id,
+                         timerDb->getField("VDRUUID")->getDbName(), connection->escapeSqlString(copy.vdrUuid.c_str()).c_str(),
+                         timerDb->getField("ACTION")->getDbName(), taCreate) != success)
+      return 0;
+
+   return mysql_affected_rows(connection->getMySql()) > 0;
+}
+
+//***************************************************************************
+// Withdraw Cancelled Copies
+//  - the timer was deleted by the user or rejected while it was moved -> delete the copy too
+//***************************************************************************
+
+int cSearchTimer::withdrawCancelledCopies()
+{
+   struct Copy { cTccTimer timer; bool taken; };
+
+   int count {0};
+   std::vector<Copy> copies;
+
+   timerDb->clear();
+
+   for (int f = selectCancelledCopies->find(); f; f = selectCancelledCopies->fetch())
+   {
+      Copy c;
+
+      c.timer.id = timerDb->getIntValue("ID");
+      c.timer.vdrUuid = timerDb->getStrValue("VDRUUID");
+      c.timer.doneId = timerDb->getIntValue("DONEID");
+      c.taken = !timerDb->hasCharValue("ACTION", taCreate);
+      copies.push_back(c);
+   }
+
+   selectCancelledCopies->freeResult();
+
+   for (const auto& c : copies)
+   {
+      if (!(c.taken ? requestDelete(c.timer) : withdrawCopy(c.timer)))
+         continue;
+
+      count++;
+      tell(eloInfo, "Info: Timer was deleted while it was moved, removing its copy (%ld) too", c.timer.id);
+
+      // the VDR has kept the done entry since the copy used it
+
+      timersDoneDb->clear();
+      timersDoneDb->setValue("ID", c.timer.doneId);
+
+      if (timersDoneDb->find()
+          && (timersDoneDb->hasCharValue("STATE", tdsTimerCreated) || timersDoneDb->hasCharValue("STATE", tdsTimerRequested)))
+      {
+         timersDoneDb->setCharValue("STATE", tdsTimerDeleted);
+         timersDoneDb->update();
+      }
+
+      timersDoneDb->reset();
+   }
+
+   return count;
+}
+
+//***************************************************************************
+// Read Refused
+//  - the VDRs which couldn't create a copy (e.g. missing channel or event), don't try them again
+//***************************************************************************
+
+void cSearchTimer::readRefused(cTccState& state)
+{
+   std::map<long,std::set<std::string>> refused;
+
+   timerDb->clear();
+
+   for (int f = selectRefusedCopies->find(); f; f = selectRefusedCopies->fetch())
+      refused[timerDb->getIntValue("DONEID")].insert(timerDb->getStrValue("VDRUUID"));
+
+   selectRefusedCopies->freeResult();
+
+   if (refused.empty())
+      return;
+
+   for (auto& vdr : state.timers)
+   {
+      for (auto& timer : vdr.second)
+      {
+         auto it = refused.find(timer.doneId);
+
+         if (it != refused.end())
+            timer.refusedBy = it->second;
+      }
+   }
+}
+
+//***************************************************************************
+// Restore Refused Dones
+//  - a VDR which refuses the copy sets the done entry to 'create failed', but the old timer is still
+//    planned. Without this the search timer would plan a repeat additionally
+//***************************************************************************
+
+int cSearchTimer::restoreRefusedDones()
+{
+   const char* state = timersDoneDb->getField("STATE")->getDbName();
+   const char* doneid = timerDb->getField("DONEID")->getDbName();
+
+   // binary, the column is case-insensitive and 'F' is a failed recording
+
+   return connection->query("update %s set %s = '%c', %s = null where %s = binary '%c'"
+                            " and %s in (select %s from %s where %s = '%c' and %s = 'epgd')"
+                            " and %s in (select %s from %s where %s = '%c' and %s = '%c' and %s = 1)",
+                            timersDoneDb->TableName(), state, tdsTimerCreated,
+                            timersDoneDb->getField("INFO")->getDbName(), state, tdsTimerCreateFailed,
+                            timersDoneDb->getField("ID")->getDbName(), doneid, timerDb->TableName(),
+                            timerDb->getField("STATE")->getDbName(), tsError, timerDb->getField("SOURCE")->getDbName(),
+                            timersDoneDb->getField("ID")->getDbName(), doneid, timerDb->TableName(),
+                            timerDb->getField("STATE")->getDbName(), tsPending,
+                            timerDb->getField("ACTION")->getDbName(), taAssumed,
+                            timerDb->getField("ACTIVE")->getDbName());
+}

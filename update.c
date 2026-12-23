@@ -1597,6 +1597,7 @@ void cEpgd::loop()
    time_t lastRecCheckAt {0};
    time_t lastTccCheckAt {0};
    time_t lastWakeupCheckAt {0};
+   time_t lastDistributionAt {0};
 
    shutdown = false;
 
@@ -1656,10 +1657,20 @@ void cEpgd::loop()
             loadEloquence();
          }
 
+         // distribute the timers, before the conflict check to report only the remaining conflicts
+
+         if (!doShutDown() && lastDistributionAt < time(0) - tccCheckInterval)
+         {
+            lastDistributionAt = time(0);
+
+            if (search->distributeTimers())
+               triggerVdrs("TIMERJOB", "epg2vdr");
+         }
+
          // all 15 minutes perform timer conflict check, at most one mail per hour
          //  - no check without mail, it marks the timers as reported
 
-         if (!doShutDown() && lastTccCheckAt < time(0) - 15*tmeSecondsPerMinute &&
+         if (!doShutDown() && lastTccCheckAt < time(0) - tccCheckInterval &&
              lastTccMailAt < time(0) - tmeSecondsPerHour)
          {
             std::string mailBody;
@@ -1948,6 +1959,8 @@ int cEpgd::updateSearchTimers(int force, const char* reason)
    // report the rejected timers which are not replaced by the search timer run
 
    search->reportRejectedTimers();
+
+   hits += search->distributeTimers();
 
    if (hits)
       triggerVdrs("TIMERJOB", "epg2vdr");

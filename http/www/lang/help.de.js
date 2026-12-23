@@ -549,8 +549,20 @@ export const sections = [
             <p>Der Wert gilt für alle Benutzer und für alle Timer und Suchtimer, die keinen eigenen Wert haben
             (siehe <a href="#help?t=sTWakeup">Wecken</a>).</p>
          </div>
+         <div id="h_p_timerDistribution" class="help-param">
+            <h5>Timer automatisch verteilen</h5>
+            <p>Eingeschaltet wählt epgd für neue Timer mit VDR <i>Auto</i> einen VDR, auf dem sie ohne Konflikt aufgenommen
+            werden können. Passt ein Timer auf keinen VDR, wird er trotzdem angelegt und der Konflikt gemeldet.</p>
+            <p>Entsteht später ein Konflikt, verschiebt epgd einen beteiligten Timer, wenn sein Suchtimer auf <i>Auto</i> steht und
+            die Verschiebung den Konflikt löst. Der alte Timer wird erst gelöscht, wenn der neue VDR den Timer übernommen hat.
+            Jede Verschiebung steht in den Meldungen (Timer › Meldungen).</p>
+            <p>Nicht verschoben werden laufende Aufnahmen, Timer mit Beginn in weniger als 15 Minuten, von Hand angelegte oder
+            geänderte Timer und Timer von Suchtimern mit einem festen VDR. Stellst du einen Suchtimer von <i>Auto</i> auf
+            einen festen VDR, verschiebt epgd auch seine schon geplanten Timer dorthin.</p>
+            <p>Ausgeschaltet übernimmt einen Timer mit VDR <i>Auto</i> der VDR, der ihn zuerst abholt.</p>
+         </div>
          <div id="h_p_timerVdrOrder" class="help-param">
-            <h5>Reihenfolge der VDR beim Verschieben von Timern</h5>
+            <h5>Reihenfolge der VDR beim Verteilen und Verschieben von Timern</h5>
             <p>Bei einem Timerkonflikt schlägt epgd vor, einen Timer auf einen anderen VDR zu verschieben. Die Liste zeigt
             alle bekannten VDR. Die angehakten werden in der Reihenfolge der Liste bevorzugt, vor laufenden VDR und vor der
             Auslastung; mit den Pfeilen änderst du die Reihenfolge. Nicht angehakte VDR kommen danach. Bis zu 8 VDR mit je
