@@ -9,6 +9,7 @@
 #define __SEARCHTIMER_H
 
 #include <list>
+#include <memory>
 #include <map>
 #include <string>
 #include <vector>
@@ -61,8 +62,16 @@ class cSearchTimer
       std::string tccVdrOrder();
       int checkTimerConflicts(std::string& mailBody);
 
+      // automatic distribution of timers without a fixed VDR (parameter 'timerDistribution')
+
+      bool isDistributionOn();
+      std::string vdrForNewTimer(const cTccTimer& timer);
+      int distributeTimers();
+      int removeCopies(long doneid, long timerid);
+
    private:
 
+      int loadTccState(cTccState& state);
       void loadTuners(const char* vdrUuid, cTunerCheck& tuners);
       void readTccTimers(std::map<std::string,std::vector<cTccTimer>>& timers);
       void readTccVdrs(std::map<std::string,cTccVdr>& vdrs);
@@ -83,10 +92,13 @@ class cSearchTimer
          std::string file;
          std::string compTitle;
          std::string compShortText;
+         std::string vdrUuid;
+         std::string source;
       };
 
       std::list<RejectedTimer> rejectedTimers;
 
+      const RejectedTimer* findReplacedTimer(const char* file);
       int checkReplacedTimer(int newTimerId, const char* file, const char* channelname);
 
       cDbStatement* prepareSearchStatement(cDbRow* searchTimer);
@@ -94,11 +106,21 @@ class cSearchTimer
       std::string matchKey();
       int isAlreadyDone(int repeatfields, json_t* obj = 0, int silent = no);
       int createTimer(int id);
+
+      std::string chooseVdrOfEvent(cDbRow* timerRow);
+      int copyTimer(const cTccMove& move);
+      int withdrawCopy(const cTccTimer& copy);
+      int withdrawCancelledCopies();
+      int restoreRefusedDones();
+      int requestDelete(const cTccTimer& timer);
+      void readRefused(cTccState& state);
       int modifyCreateTimer(cDbRow* timerRow, int& newid, int createRetry = no);
       // int rejectTimer(cDbRow* timerRow);
       int modifyTimer(cDbTable* timerDb, TimerAction action);
 
       // data
+
+      std::unique_ptr<cTccState> distribution;    // only while the search timers are processed
 
       Python* ptyRecName {};
 
@@ -128,6 +150,9 @@ class cSearchTimer
       cDbStatement* selectAllVdrs {};
       cDbStatement* selectVdrChannels {};
       cDbStatement* selectFailedTimerByEvent {};
+      cDbStatement* selectRefusedCopies {};
+      cDbStatement* selectUserDeleted {};
+      cDbStatement* selectCancelledCopies {};
       cDbStatement* selectEvent {};
       cDbStatement* selectEventByChannelTime {};
 

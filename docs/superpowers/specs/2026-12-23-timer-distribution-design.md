@@ -118,6 +118,12 @@ Installation ändert sich nichts, bis der User ihn einschaltet. Aus = Verhalten 
   ab, meldet epgd den Konflikt wie bisher. So bleibt Zeit, ihn von Hand zu lösen.
 - Zusammengehörige Timer erkennt epgd an gleicher `DONEID` und `SOURCE` = `epgd`, eine neue
   Spalte ist nicht nötig. Timer ohne `DONEID` werden nicht verschoben.
+- Gehört einer der beiden Timer inzwischen dem User (`SOURCE` ist nicht mehr `epgd`), bleibt seiner
+  bestehen und epgd entfernt den anderen, den alten Timer erst nach der Übernahme des neuen.
+- Löscht der User während der Verschiebung den alten Timer oder schaltet ihn ab, wird auch die Kopie
+  entfernt. Löscht er die Kopie, bleibt der alte Timer und wird nicht noch einmal verschoben.
+  Von epgd selbst gelöschte Timer sind dafür in `INFO` mit „moved automatically“ gekennzeichnet.
+- Wird der Suchtimer während der Verschiebung auf den VDR des alten Timers festgelegt, wird die Kopie entfernt.
 - Das Verschieben in `cSearchTimer::modifyCreateTimer()` ist dafür nicht verwendbar: Es sucht den
   Timer mit der UUID des Ziels und findet ihn deshalb nicht (anders als die Funktion in `webstore.c`).
 - Jede Verschiebung wird gemeldet wie das Anlegen eines Timers (Tabelle `messages` und Log):

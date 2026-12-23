@@ -53,6 +53,17 @@ static cTunerCheck twoCables(bool keep)
 
 // devices 1,2 group 1; 3 not bonded (IPTV)
 
+static cTunerCheck oneTuner(bool keep)
+{
+   cTunerCheck c;
+
+   c.addDevice(1, 0);
+   addSat(c, 1);
+   c.setKeepLiveTuner(keep);
+
+   return c;
+}
+
 static cTunerCheck oneCable(bool keep)
 {
    cTunerCheck c;
@@ -706,6 +717,409 @@ static void fitLoad()
 }
 
 //***************************************************************************
+// Timer Distribution
+//  - VDRs 'A', 'B' and 'C' with one tuner each, channels as in the models above
+//***************************************************************************
+
+static cTccState distState(const char* order = "A,B,C")
+{
+   cTccState state;
+
+   for (const char* name : {"A", "B", "C"})
+   {
+      cTccVdr v;
+
+      v.uuid = std::string("uuid") + name;
+      v.name = name;
+      v.running = true;
+      v.hasMac = true;
+      v.target = true;
+
+      state.vdrs[v.uuid] = v;
+      state.tuners[v.uuid] = oneTuner(false);
+   }
+
+   state.order = order;
+   state.wakeupHours = 48;
+
+   return state;
+}
+
+static void book(cTccState& state, const char* vdrUuid, long id, const char* channelId, int begin, int end)
+{
+   addTimer(state, vdrUuid, tccTimer(id, channelId, begin, end));
+}
+
+static void expectVdr(const char* name, cTccState state, const char* expected, const char* channelId = "Sa")
+{
+   std::string got = chooseVdr(state, tccTimer(na, channelId, 2000, 2100));
+
+   report(name, got == expected, "got '" + got + "', expected '" + expected + "'");
+}
+
+static void chooseTests()
+{
+   expectVdr("chooseFirstFree", distState(), "uuidA");
+
+   cTccState s = distState();
+   book(s, "uuidA", 1, "Sb", 2030, 2200);
+   expectVdr("chooseSkipsConflict", s, "uuidB");
+
+   s = distState();
+   s.tuners["uuidA"] = cTunerCheck();
+   s.tuners["uuidA"].addDevice(1, 0);
+   s.tuners["uuidA"].addReception("Sb", 1, "T2", "");
+   expectVdr("chooseSkipsUnknownChannel", s, "uuidB");
+
+   s = distState();
+   book(s, "uuidA", 1, "Sb", 2000, 2100);
+   book(s, "uuidC", 2, "Sb", 2000, 2100);
+   s.tuners["uuidB"].setKeepLiveTuner(true);
+   expectVdr("chooseLiveTunerBeforeConflict", s, "uuidB");
+
+   // only the live tuner is missing at the start, but there is a real conflict later
+
+   book(s, "uuidB", 3, "Sb", 2030, 2200);
+   expectVdr("chooseLiveTunerWithLaterConflict", s, "uuidA");
+
+   s = distState();
+   book(s, "uuidA", 1, "Sb", 2000, 2100);
+   book(s, "uuidB", 2, "Sb", 2000, 2100);
+   book(s, "uuidC", 3, "Sb", 2000, 2100);
+   expectVdr("chooseConflictByOrder", s, "uuidA");
+
+   s = distState();
+   s.vdrs["uuidA"].running = s.vdrs["uuidA"].hasMac = false;
+   book(s, "uuidA", 1, "Sb", 2000, 2100);
+   book(s, "uuidB", 2, "Sb", 2000, 2100);
+   s.tuners["uuidC"] = cTunerCheck();
+   expectVdr("chooseNeverUnwakeable", s, "uuidB");
+
+   s.vdrs["uuidA"].hasMac = true;
+   s.wakeupHours = 0;
+   expectVdr("chooseNeverWithoutWakeup", s, "uuidB");
+
+   expectVdr("chooseNoReception", distState(), "any", "Zz");
+
+   s = distState();
+   s.tuners.clear();
+   expectVdr("chooseNoDevices", s, "any");
+
+   s = distState("");
+   s.vdrs["uuidA"].running = false;
+   book(s, "uuidB", 1, "Sa", 2000, 2100);
+   expectVdr("chooseWithoutOrder", s, "uuidC");
+
+   s = distState();
+   s.vdrs["uuidA"].target = false;
+   expectVdr("chooseNotShared", s, "uuidB");
+
+   s = distState();
+   book(s, "uuidA", 1, "Sb", 2300, 2330);
+   book(s, "uuidA", 2, "Sb", 2000, 2100);
+   expectVdr("chooseSeesAdded", s, "uuidB");
+   report("addKeepsOrder", s.timers["uuidA"][0].id == 2 && s.timers["uuidA"][0].vdrUuid == "uuidA" &&
+          s.timers["uuidA"][0].vdrName == "A", "wrong order or VDR");
+}
+
+static std::string conflictText(const std::vector<cTccConflict>& conflicts)
+{
+   std::string s;
+
+   for (const auto& c : conflicts)
+   {
+      s += "[" + c.vdrName + ":";
+
+      for (const auto& t : c.timers)
+         s += " " + std::to_string(t.id);
+
+      s += "]";
+   }
+
+   return s;
+}
+
+static void expectConflicts(const char* name, cTccState state, const char* expected)
+{
+   std::string got = conflictText(findConflicts(state));
+
+   report(name, got == expected, "got '" + got + "', expected '" + expected + "'");
+}
+
+static void findTests()
+{
+   cTccState s = distState();
+   book(s, "uuidA", 1, "Sa", 2000, 2100);
+   book(s, "uuidA", 2, "Sb", 2030, 2200);
+   expectConflicts("findTwo", s, "[A: 1 2]");
+
+   s = distState();
+   book(s, "uuidA", 1, "Sa", 2000, 2100);
+   book(s, "uuidA", 2, "Sb", 2000, 2100);
+   expectConflicts("findSameStartOnce", s, "[A: 1 2]");
+
+   s.tuners["uuidA"] = cTunerCheck();
+   expectConflicts("findSkipsNoDevices", s, "");
+
+   s = distState();
+   book(s, "uuidA", 1, "Zz", 2000, 2100);
+   book(s, "uuidA", 2, "Sb", 2030, 2200);
+   expectConflicts("findIgnoresUnknownChannel", s, "");
+
+   s = distState();
+   book(s, "uuidA", 1, "Sa", 2000, 2100);
+   book(s, "uuidA", 2, "Sb", 2100, 2200);
+   expectConflicts("findNotBackToBack", s, "");
+}
+
+// a timer created by epgd for a search timer with VDR 'any', taken by its VDR
+
+static cTccTimer autoTimer(long id, const char* channelId, int begin, int end)
+{
+   cTccTimer t = tccTimer(id, channelId, begin, end);
+
+   t.doneId = 1000 + id;
+   t.wantedVdr = "any";
+   t.fromAny = t.byEpgd = t.assumed = true;
+
+   return t;
+}
+
+static std::string moveText(const std::vector<cTccMove>& moves)
+{
+   std::string s;
+
+   for (const auto& m : moves)
+      s += std::to_string(m.timer.id) + "->" + m.toUuid + (m.toFixed ? "(fixed) " : " ");
+
+   return s;
+}
+
+static void expectMoves(const char* name, const cTccState& state, const char* expected, time_t now = 0)
+{
+   std::string got = moveText(planMoves(state, now ? now : at(1200)));
+
+   report(name, got == expected, "got '" + got + "', expected '" + expected + "'");
+}
+
+// conflict of timer 1 ('any') and timer 2 (fixed) at VDR A
+
+static cTccState conflictState(const cTccTimer& timer)
+{
+   cTccState s = distState();
+   cTccTimer fixed = autoTimer(2, "Sb", 2000, 2100);
+
+   fixed.wantedVdr = "uuidA";
+   fixed.fromAny = false;
+
+   addTimer(s, "uuidA", timer);
+   addTimer(s, "uuidA", fixed);
+
+   return s;
+}
+
+static void moveTests()
+{
+   const cTccTimer timer = autoTimer(1, "Sa", 2000, 2100);
+   cTccTimer t = timer;
+
+   expectMoves("moveAuto", conflictState(t), "1->uuidB ");
+
+   t.wantedVdr = "uuidA"; t.fromAny = false;
+   expectMoves("moveNeverFixed", conflictState(t), "");
+
+   t.wantedVdr = "";
+   expectMoves("moveNotManual", conflictState(t), "");
+
+   t = timer; t.byEpgd = false;
+   expectMoves("moveNotByUser", conflictState(t), "");
+
+   t = timer; t.assumed = false;
+   expectMoves("moveNotPending", conflictState(t), "");
+
+   t = timer; t.doneId = 0;
+   expectMoves("moveNotWithoutDone", conflictState(t), "");
+
+   t = timer; t.recording = true;
+   expectMoves("moveNotRunning", conflictState(t), "");
+
+   expectMoves("moveLeadTooShort", conflictState(timer), "", at(2000) - tccCheckInterval + 1);
+   expectMoves("moveLead", conflictState(timer), "1->uuidB ", at(2000) - tccCheckInterval);
+
+   t = timer; t.refusedBy = {"uuidB"};
+   expectMoves("moveNotRefused", conflictState(t), "1->uuidC ");
+
+   t.refusedBy.insert("uuidC");
+   expectMoves("moveRefusedByAll", conflictState(t), "");
+
+   // the timer has a copy at B not taken yet
+
+   cTccState s = conflictState(timer);
+   t = timer; t.id = 5; t.assumed = false;
+   addTimer(s, "uuidB", t);
+   expectMoves("moveNotTwice", s, "");
+
+   // ... which was taken meanwhile, the old one will be deleted first
+
+   s.timers["uuidB"][0].assumed = true;
+   expectMoves("moveNotTwiceTaken", s, "");
+
+   // timer 1 collides with 2 at 20:00 and with 3 at 20:30
+
+   s = conflictState(autoTimer(1, "Sa", 2000, 2200));
+   t = autoTimer(3, "Sb", 2100, 2200); t.fromAny = false; t.wantedVdr = "uuidA";
+   addTimer(s, "uuidA", t);
+   expectMoves("moveSolvesTwo", s, "1->uuidB ");
+
+   // two conflicts at A at the same time as B takes only one of them
+
+   s = distState();
+   addTimer(s, "uuidA", autoTimer(1, "Sa", 2000, 2100));
+   addTimer(s, "uuidA", autoTimer(2, "Sb", 2030, 2200));
+   addTimer(s, "uuidA", autoTimer(3, "Sc", 2130, 2300));
+   book(s, "uuidB", 4, "Sb", 2130, 2200);
+   {
+      std::vector<cTccMove> moves = planMoves(s, at(1200));
+
+      for (const auto& m : moves)
+      {
+         auto& from = s.timers[m.timer.vdrUuid];
+
+         from.erase(std::remove_if(from.begin(), from.end(), [&](const cTccTimer& x) { return x.id == m.timer.id; }), from.end());
+         addTimer(s, m.toUuid, m.timer);
+      }
+
+      report("moveChain", moves.size() == 1 || moves.size() == 2, moveText(moves));
+      report("moveChainSolved", findConflicts(s).empty(), moveText(moves) + conflictText(findConflicts(s)));
+      expectMoves("moveStable", s, "");
+   }
+
+   // three timers with one tuner, removing one isn't enough
+
+   s = distState();
+   for (const char* c : {"Sa", "Sb", "Sc"})
+   {
+      cTccTimer f = autoTimer(c[1], c, 2000, 2100);
+
+      f.wantedVdr = *(c+1) == 'a' ? "any" : "uuidA";
+      f.fromAny = *(c+1) == 'a';
+      addTimer(s, "uuidA", f);
+   }
+   expectMoves("moveNoSingleSolution", s, "");
+
+   // search timer changed from 'any' to a fixed VDR
+
+   t = autoTimer(1, "Sa", 2000, 2100); t.wantedVdr = "uuidA"; t.fromAny = false;
+   s = distState();
+   addTimer(s, "uuidB", t);
+   expectMoves("moveToFixed", s, "1->uuidA(fixed) ");
+
+   book(s, "uuidA", 2, "Sb", 2000, 2100);
+   expectMoves("moveToFixedWithConflict", s, "1->uuidA(fixed) ");
+
+   s = distState();
+   s.tuners["uuidA"] = cTunerCheck();
+   addTimer(s, "uuidB", t);
+   expectMoves("moveToFixedNoDevices", s, "");
+
+   s = distState();
+   t.channelId = "Zz";
+   addTimer(s, "uuidB", t);
+   expectMoves("moveToFixedNoReception", s, "");
+
+   s = distState();
+   s.vdrs["uuidA"].running = s.vdrs["uuidA"].hasMac = false;
+   t.channelId = "Sa";
+   addTimer(s, "uuidB", t);
+   expectMoves("moveToFixedNotWakeable", s, "");
+
+   s = distState();
+   t.wantedVdr = "gone";
+   addTimer(s, "uuidB", t);
+   expectMoves("moveToUnknownVdr", s, "");
+}
+
+// timer 1 at A and its copy 7 at B
+
+static void expectCopy(const char* name, const cTccTimer& old, const cTccTimer& copy, const char* expected, time_t now = 0)
+{
+   cTccState s = distState();
+   std::string got;
+
+   addTimer(s, "uuidA", old);
+   addTimer(s, "uuidB", copy);
+
+   for (const auto& c : evalCopies(s, now ? now : at(1200)))
+      got += std::to_string(c.old.id) + "/" + std::to_string(c.copy.id) +
+         (c.action == cTccCopy::caWait ? " wait " : c.action == cTccCopy::caDeleteOld ? " delete " : " withdraw ");
+
+   report(name, got == expected, "got '" + got + "', expected '" + expected + "'");
+}
+
+static void copyTests()
+{
+   const cTccTimer old = autoTimer(1, "Sa", 2000, 2100);
+   cTccTimer copy = old;
+
+   copy.id = 7;
+
+   cTccTimer pending = copy;
+
+   pending.assumed = false;
+
+   expectCopy("copyWaits", old, pending, "1/7 wait ");
+   expectCopy("copyTaken", old, copy, "1/7 delete ");
+   expectCopy("copyLate", old, pending, "1/7 withdraw ", at(1946));
+
+   cTccTimer changed = old;
+
+   changed.byEpgd = false;
+   expectCopy("copyOldChanged", changed, pending, "1/7 withdraw ");
+   expectCopy("copyOldChangedTaken", changed, copy, "1/7 withdraw ");
+
+   cTccTimer running = old;
+
+   running.recording = true;
+   expectCopy("copyOldRunning", running, copy, "1/7 wait ");
+   expectCopy("copyStarted", old, copy, "1/7 wait ", at(2001));
+
+   // an open request for the old one (e.g. adjust to a moved broadcast)
+
+   cTccTimer adjust = old;
+
+   adjust.assumed = false;
+   expectCopy("copyOldPending", adjust, copy, "1/7 wait ");
+
+   cTccTimer a = old, b = pending;
+
+   a.doneId = b.doneId = 0;
+   expectCopy("copyWithoutDone", a, b, "");
+
+   a = old; b = copy;
+   a.byEpgd = b.byEpgd = false;
+   expectCopy("copyByUser", a, b, "");
+
+   b = pending; b.byEpgd = false;
+   expectCopy("copyChangedByUser", old, b, "1/7 wait ");
+   b.assumed = true;
+   expectCopy("copyChangedByUserTaken", old, b, "1/7 delete ");
+
+   // not taken by the target, the old one is already recording (starts earlier due to its margin)
+
+   expectCopy("copyLateOldRunning", running, pending, "1/7 withdraw ", at(1955));
+
+   // the search timer got the VDR of the old timer as fixed one
+
+   a = old; a.wantedVdr = a.vdrUuid = "uuidA";
+   b = copy; b.wantedVdr = "uuidA"; b.vdrUuid = "uuidB";
+   expectCopy("copyFixedAtOld", a, b, "1/7 withdraw ");
+   b.assumed = false;
+   expectCopy("copyFixedAtOldPending", a, b, "1/7 withdraw ");
+   a.wantedVdr = b.wantedVdr = "uuidB"; b.assumed = true;
+   expectCopy("copyFixedAtTarget", a, b, "1/7 delete ");
+}
+
+//***************************************************************************
 // Main
 //***************************************************************************
 
@@ -742,6 +1156,10 @@ int main()
    rankOfVdr();
    moveRunning();
    fitLoad();
+   chooseTests();
+   findTests();
+   moveTests();
+   copyTests();
 
    printf("%d passed, %d failed\n", passed, failed);
 

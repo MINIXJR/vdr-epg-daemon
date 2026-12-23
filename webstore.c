@@ -15,6 +15,21 @@
 #include "httpd.h"
 
 //***************************************************************************
+// Set Times By Day
+//  - of a timer without event, 'begin' and 'end' are HHMM
+//***************************************************************************
+
+static void setTimesByDay(cTccTimer& timer, time_t day, int begin, int end)
+{
+   time_t eDay = end < begin ? day + tmeSecondsPerDay : day;
+
+   timer.begin = begin;
+   timer.end = end;
+   timer.startTime = day + begin / 100 * tmeSecondsPerHour + begin % 100 * tmeSecondsPerMinute;
+   timer.endTime = eDay + end / 100 * tmeSecondsPerHour + end % 100 * tmeSecondsPerMinute;
+}
+
+//***************************************************************************
 // Store Channels
 //***************************************************************************
 
@@ -676,6 +691,8 @@ int cEpgHttpd::storeTimerJob(json_t* jInData, json_t* response)
 
          if (deleteDone && !timerDb->getValue("DONEID")->isNull())
          {
+            search->removeCopies(timerDb->getIntValue("DONEID"), timerid);     // of an automatic move just in progress
+
             timersDoneDb->deleteWhere("id = %ld", timerDb->getIntValue("DONEID"));
             timerDb->getValue("DONEID")->setNull();
          }
@@ -854,6 +871,31 @@ int cEpgHttpd::storeTimerJob(json_t* jInData, json_t* response)
       getFieldFromJson(jInData, &timerRow, "DIRECTORY");
       getFieldFromJson(jInData, &timerRow, "TYPE");
 
+      // new timer without a fixed VDR, choose one if epgd distributes the timers. An existing timer never
+      //   changes its VDR here, a weekly timer without day can't be checked
+
+      if (timerid == na && *type != ttView && timerRow.hasValue("VDRUUID", "any") && (hasEvent || day != na))
+      {
+         cTccTimer timer;
+
+         timer.id = na;
+         timer.wakeupHours = timerRow.isNull("WAKEUPHOURS") ? (int)na : (int)timerRow.getIntValue("WAKEUPHOURS");
+         timer.channelId = timerRow.getStrValue("CHANNELID");
+
+         if (hasEvent)
+         {
+            timer.channelId = useeventsDb->getStrValue("CHANNELID");
+            timer.startTime = eventStartTime;
+            timer.endTime = eventEndTime;
+         }
+         else
+         {
+            setTimesByDay(timer, day, timerRow.getIntValue("STARTTIME"), timerRow.getIntValue("ENDTIME"));
+         }
+
+         timerRow.setValue("VDRUUID", search->vdrForNewTimer(timer).c_str());
+      }
+
       modifyCreateTimer(&timerRow);
    }
 
@@ -1024,16 +1066,7 @@ int cEpgHttpd::doCheckTimer(json_t* jInData, json_t* response)
    }
    else if (day != na)
    {
-      time_t eDay = day = midnightOf(day);
-
-      timer.begin = getIntFromJson(jInData, "starttime", 0);
-      timer.end = getIntFromJson(jInData, "endtime", 0);
-
-      if (timer.end < timer.begin)
-         eDay += tmeSecondsPerDay;
-
-      timer.startTime = day + timer.begin / 100 * tmeSecondsPerHour + timer.begin % 100 * tmeSecondsPerMinute;
-      timer.endTime = eDay + timer.end / 100 * tmeSecondsPerHour + timer.end % 100 * tmeSecondsPerMinute;
+      setTimesByDay(timer, midnightOf(day), getIntFromJson(jInData, "starttime", 0), getIntFromJson(jInData, "endtime", 0));
    }
    else if (getIntFromJson(jInData, "weekdays", 0))
    {
