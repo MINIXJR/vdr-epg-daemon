@@ -1,19 +1,41 @@
 #!/usr/bin/perl -w
 
-if (not defined $ARGV[0] or not defined $ARGV[1]) {die "No parameter given!\n"};
-
 use DBI;
 
-$db_user		= "epg2vdr";
-$db_password            = "epg";
+# usage: epgsearchdone.pl <file> loaddone|loaddump|writedump [<config-file>]
+#
+#  the access to the database is read from the configuration of epgd
 
-my $database_name	= "epg2vdr";
-my $location		= "localhost";
-my $port_num		= "3306";
-my $database		= "DBI:mysql:$database_name:$location:$port_num";
+if (not defined $ARGV[0] or not defined $ARGV[1]) {
+   die "Usage: $0 <file> loaddone|loaddump|writedump [<config-file>]\n";
+}
+
+my $config_file = $ARGV[2] // "/etc/epgd/epgd.conf";
+
+# defaults as in epgd, the names are case-insensitive there too
+
+my %config = (dbhost => "localhost", dbport => 3306, dbname => "epg2vdr", dbuser => "epg2vdr", dbpass => "epg");
+
+open(my $conf, "<", $config_file) or die "Can't open config file '$config_file': $!\n";
+
+while (my $line = <$conf>) {
+   # comments as in epgd: '#' up to the end of the line, '\#' is a masked one
+
+   if ($line =~ /^[^#]*\\#/) { $line =~ s/\\#/#/g; }
+   else                      { $line =~ s/#.*//; }
+
+   if ($line =~ /^\s*(\w+)\s*=\s*(.*?)\s*$/ and exists $config{lc($1)}) { $config{lc($1)} = $2; }
+}
+
+close($conf);
+
+$db_user     = $config{dbuser};
+$db_password = $config{dbpass};
+my $database = "DBI:mysql:database=$config{dbname};host=$config{dbhost};port=$config{dbport}";
 
 # Einloggen:
-$dbh = DBI->connect($database,$db_user,$db_password, { mysql_enable_utf8 => 1 });
+$dbh = DBI->connect($database,$db_user,$db_password, { mysql_enable_utf8 => 1 })
+   or die "Can't connect to database '$config{dbname}' at '$config{dbhost}'\n";
 
 if ( $ARGV[1] eq 'loaddone') {
 
