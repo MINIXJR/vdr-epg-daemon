@@ -539,6 +539,35 @@ std::vector<cTccMove> planMoves(cTccState state, time_t now)
 }
 
 //***************************************************************************
+// Eval Copy
+//***************************************************************************
+
+static cTccCopy evalCopy(const cTccTimer& old, const cTccTimer& copy, time_t now)
+{
+   cTccCopy c;
+
+   c.old = old;
+   c.copy = copy;
+
+   // the old timer isn't needed for the first check, due to its margin it may record already
+
+   if (copy.byEpgd && !copy.assumed && !copy.recording && copy.startTime < now + tccCheckInterval)
+      c.action = cTccCopy::caWithdraw;
+   else if (isRunning(copy, now))
+      c.action = cTccCopy::caWait;
+   else if (copy.byEpgd && !old.byEpgd)
+      c.action = cTccCopy::caWithdraw;
+   else if (isRunning(old, now))
+      c.action = cTccCopy::caWait;
+   else if (copy.byEpgd && old.wantedVdr == old.vdrUuid && copy.vdrUuid != old.vdrUuid && !old.vdrUuid.empty())
+      c.action = cTccCopy::caWithdraw;
+   else if (copy.assumed && old.assumed)
+      c.action = cTccCopy::caDeleteOld;
+
+   return c;
+}
+
+//***************************************************************************
 // Eval Copies
 //***************************************************************************
 
@@ -561,29 +590,23 @@ std::vector<cTccCopy> evalCopies(const cTccState& state, time_t now)
 
       std::sort(timers.begin(), timers.end(), [](const cTccTimer* a, const cTccTimer* b) { return a->id < b->id; });
 
-      const cTccTimer& old = *timers[timers.size()-2];
-      const cTccTimer& copy = *timers.back();
+      // the user has changed or moved one of them, it's the one to keep
 
-      // a copy changed by the user belongs to the user
+      auto user = std::find_if(timers.rbegin(), timers.rend(), [](const cTccTimer* t) { return !t->byEpgd; });
 
-      if (!copy.byEpgd || old.vdrUuid == copy.vdrUuid)
+      if (user == timers.rend())
+      {
+         if (timers[timers.size()-2]->vdrUuid != timers.back()->vdrUuid)
+            copies.push_back(evalCopy(*timers[timers.size()-2], *timers.back(), now));
+
          continue;
+      }
 
-      cTccCopy c;
-
-      c.old = old;
-      c.copy = copy;
-
-      if (isRunning(old, now) || isRunning(copy, now))
-         c.action = cTccCopy::caWait;
-      else if (!old.byEpgd)
-         c.action = cTccCopy::caWithdraw;
-      else if (copy.assumed)
-         c.action = old.assumed ? cTccCopy::caDeleteOld : cTccCopy::caWait;
-      else if (copy.startTime < now + tccCheckInterval)
-         c.action = cTccCopy::caWithdraw;
-
-      copies.push_back(c);
+      for (const cTccTimer* timer : timers)
+      {
+         if (timer->byEpgd)
+            copies.push_back(timer->id < (*user)->id && timer->assumed ? evalCopy(*timer, **user, now) : evalCopy(**user, *timer, now));
+      }
    }
 
    return copies;

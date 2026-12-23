@@ -303,6 +303,73 @@ move()
    driver distribute >/dev/null
    is "copy at C without conflict" "1APA 10CUC" "$(rows)"
 
+   echo "== not taken until the broadcast is over"
+   conflict
+   driver distribute >/dev/null
+   sql "update timers set state = 'F' where id = 1; update timers set evtstarttime = unix_timestamp() - 7200 where id in (1, 10);
+        update timersdone set state = 'R' where id = 101; delete from useevents where cnt_useid = 1"
+   driver distribute >/dev/null
+   is "copy withdrawn" "1AFA 10BDA" "$(rows | cut -d' ' -f1,3)"
+   is "done entry untouched" "R C" "$(dones)"
+
+   echo "== second copy after a refused one, old timer deleted by the user"
+   conflict
+   driver distribute >/dev/null
+   sql "update timers set state = 'E', action = 'F' where id = 10"
+   driver distribute >/dev/null
+   sql "update timers set source = 'webif', action = 'D' where id = 1"
+   driver distribute >/dev/null
+   is "copy withdrawn" "1APD 2APA 10BEF 11CDA" "$(rows)"
+   is "done entry deleted" "D C" "$(dones)"
+
+   echo "== old timer switched off by the user"
+   conflict
+   driver distribute >/dev/null
+   sql "update timers set source = 'webif', active = 0, action = 'M' where id = 1"
+   driver distribute >/dev/null
+   is "copy withdrawn" "1APM 2APA 10BDA" "$(rows)"
+   is "done entry untouched" "C C" "$(dones)"
+
+   echo "== old timer moved by the user while the copy is open"
+   conflict
+   driver distribute >/dev/null
+   timer 20 C 1 Ca 1 101 0 webif
+   sql "update timers set source = 'webif', action = 'D' where id = 1"
+   driver distribute >/dev/null
+   is "copy withdrawn" "1APD 2APA 10BDA 20CPA" "$(rows)"
+   is "done entry untouched" "C C" "$(dones)"
+
+   echo "== copy deleted by the user"
+   conflict
+   driver distribute >/dev/null; take 10
+   sql "update timers set source = 'webif', state = 'D' where id = 10"
+   driver distribute distribute >/dev/null
+   is "not moved again" "1APA 2APA 10BDA" "$(rows)"
+   is "done entry untouched" "C C" "$(dones)"
+
+   echo "== copy changed by the user"
+   conflict
+   driver distribute >/dev/null; take 10
+   sql "update timers set source = 'webif' where id = 10"
+   driver distribute >/dev/null
+   is "old one is deleted" "1APD 2APA 10BPA" "$(rows)"
+
+   echo "== search timer fixed to the VDR of the old timer"
+   conflict
+   driver distribute >/dev/null; take 10
+   sql "update searchtimers set vdruuid = 'uuidA' where id = 1"
+   driver distribute >/dev/null
+   is "copy is removed" "1APA 2APA 10BPD" "$(rows)"
+
+   echo "== refused, then a run of the search timers"
+   conflict
+   event 5 Cz first 600
+   sql "update useevents set sub_shorttext = 'done101', sub_compshorttext = 'DONE101', sub_comptitle = 't', sub_title = 'first' where cnt_useid = 5"
+   sql "insert into timers (id, vdruuid, eventid, doneid, autotimerid, source, type, state, action, active) values (10, 'uuidB', 1, 101, 1, 'epgd', 'R', 'E', 'F', 1);
+        update timersdone set state = 'f' where id = 101; update searchtimers set lastrun = 0, repeatfields = 2"
+   driver search >/dev/null
+   is "repeat isn't planned" "" "$(byEvent 5)"
+
    echo "== mail"
    conflict
    is "not reported while the move is fresh" "reported: 0" "$(driver distribute mail | grep reported)"
@@ -344,6 +411,10 @@ web()
    local id=$(sql "select id from timers where eventid = 1")
    save "{\"id\":100,\"eventid\":9,\"vdruuid\":\"uuidA\",\"type\":\"R\",\"active\":1}"
    is "saved again at A" "uuidA" "$(byEvent 9)"
+   timer 500 B 9 Cb 0 100 0; sql "update timers set action = 'C', state = 'U' where id = 500"
+   curl -s -H 'Content-Type: application/json' -d '{"delete":[100],"deletedone":1}' "$url/save-timer" >/dev/null
+   is "deleted with its done entry, the copy too" "100D 500A" "$(sql "select concat(id, action) from timers where id in (100, 500) order by id" | tr '\n' ' ' | sed 's/ $//')"
+   sql "delete from timers where id in (100, 500)"; timer 100 A 9 Cb 0 100 0 webif
    event 2 Ca switch 0
    save '{"eventid":2,"vdruuid":"any","type":"V","active":1}'
    is "switch timer stays 'any'" any "$(byEvent 2)"

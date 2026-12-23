@@ -12,6 +12,11 @@
 #include <list>
 #include <set>
 
+// INFO of timers deleted by epgd to move them (and of withdrawn copies), to distinguish them from the
+//   ones deleted by the user
+
+static const char* infoMoved = "moved automatically";
+
 //***************************************************************************
 //
 //***************************************************************************
@@ -351,22 +356,46 @@ int cSearchTimer::initDb()
 
    status += selectRefusedCopies->prepare();
 
-   // copies of timers which were deleted (by the user) or rejected (event no longer in the EPG) before
-   //   they were moved: the previous timer 'o' of the same done entry is deleted by the user or before
-   //   the copy 'c' was taken (to move it epgd deletes it only afterwards)
+   // timers deleted by the user, but not the ones deleted by epgd to move them (see infoMoved)
+   //
+   // select doneid from timers
+   //    where doneid > 0 and (state = 'D' or action = 'D') and ifnull(info, '') <> infoMoved
+
+   selectUserDeleted = new cDbStatement(timerDb);
+
+   selectUserDeleted->build("select ");
+   selectUserDeleted->bind("DONEID", cDBS::bndOut);
+   selectUserDeleted->build(" from %s where %s > 0 and (%s = '%c' or %s = '%c') and ifnull(%s, '') <> '%s'", timerDb->TableName(),
+                            timerDb->getField("DONEID")->getDbName(),
+                            timerDb->getField("STATE")->getDbName(), tsDeleted,
+                            timerDb->getField("ACTION")->getDbName(), taDelete,
+                            timerDb->getField("INFO")->getDbName(), infoMoved);
+
+   status += selectUserDeleted->prepare();
+
+   // copies 'c' whose timer is gone or switched off, no other timer of the done entry is left:
+   //   'o', the previous one, was deleted by the user, rejected (event no longer in the EPG) or switched
+   //   off, or the broadcast has started without that the VDR of the copy has taken it.
+   //   Skipped as 'o' are refused copies and the timers deleted by epgd to move them
    //
    // select c.id, c.vdruuid, c.doneid, c.action from timers c, timers o
-   //    where o.doneid = c.doneid and o.id = (select max(id) of the timers with this doneid before c)
+   //    where o.doneid = c.doneid
+   //      and o.id = (select max(x.id) from timers x where x.doneid = c.doneid and x.id < c.id
+   //                     and x.state <> 'E' and ifnull(x.info, '') <> infoMoved)
    //      and c.doneid > 0 and c.source = 'epgd' and c.active = 1
    //      and c.state in ('P','U') and c.action not in ('D','T')
-   //      and (o.state = 'D' or o.action in ('D','T')) and (o.source <> 'epgd' or c.action = 'C')
+   //      and ((c.action = 'C' and c.evtstarttime < unix_timestamp())
+   //           or ((o.state = 'D' or o.action in ('D','T') or o.active = 0)
+   //               and not exists (select 1 from timers l where l.doneid = c.doneid and l.id <> c.id
+   //                                  and l.active = 1 and l.state in ('P','R','U') and l.action not in ('D','T'))))
 
    {
+      const char* table = timerDb->TableName();
       const char* id = timerDb->getField("ID")->getDbName();
       const char* doneid = timerDb->getField("DONEID")->getDbName();
-      const char* source = timerDb->getField("SOURCE")->getDbName();
       const char* state = timerDb->getField("STATE")->getDbName();
       const char* action = timerDb->getField("ACTION")->getDbName();
+      const char* active = timerDb->getField("ACTIVE")->getDbName();
 
       selectCancelledCopies = new cDbStatement(timerDb);
 
@@ -377,14 +406,18 @@ int cSearchTimer::initDb()
       selectCancelledCopies->bind("DONEID", cDBS::bndOut, ", ");
       selectCancelledCopies->bind("ACTION", cDBS::bndOut, ", ");
       selectCancelledCopies->clrBindPrefix();
-      selectCancelledCopies->build(" from %s c, %s o where o.%s = c.%s", timerDb->TableName(), timerDb->TableName(), doneid, doneid);
-      selectCancelledCopies->build(" and o.%s = (select max(x.%s) from %s x where x.%s = c.%s and x.%s < c.%s)",
-                                   id, id, timerDb->TableName(), doneid, doneid, id, id);
-      selectCancelledCopies->build(" and c.%s > 0 and c.%s = 'epgd' and c.%s = 1", doneid, source,
-                                   timerDb->getField("ACTIVE")->getDbName());
+      selectCancelledCopies->build(" from %s c, %s o where o.%s = c.%s", table, table, doneid, doneid);
+      selectCancelledCopies->build(" and o.%s = (select max(x.%s) from %s x where x.%s = c.%s and x.%s < c.%s", id, id, table, doneid, doneid, id, id);
+      selectCancelledCopies->build(" and x.%s <> '%c' and ifnull(x.%s, '') <> '%s')", state, tsError,
+                                   timerDb->getField("INFO")->getDbName(), infoMoved);
+      selectCancelledCopies->build(" and c.%s > 0 and c.%s = 'epgd' and c.%s = 1", doneid,
+                                   timerDb->getField("SOURCE")->getDbName(), active);
       selectCancelledCopies->build(" and c.%s in ('P','U') and c.%s not in ('D','T')", state, action);
-      selectCancelledCopies->build(" and (o.%s = 'D' or o.%s in ('D','T')) and (o.%s <> 'epgd' or c.%s = 'C')",
-                                   state, action, source, action);
+      selectCancelledCopies->build(" and ((c.%s = 'C' and c.%s < unix_timestamp())", action,
+                                   timerDb->getField("EVTSTARTTIME")->getDbName());
+      selectCancelledCopies->build(" or ((o.%s = 'D' or o.%s in ('D','T') or o.%s = 0)", state, action, active);
+      selectCancelledCopies->build(" and not exists (select 1 from %s l where l.%s = c.%s and l.%s <> c.%s", table, doneid, doneid, id, id);
+      selectCancelledCopies->build(" and l.%s = 1 and l.%s in ('P','R','U') and l.%s not in ('D','T'))))", active, state, action);
 
       status += selectCancelledCopies->prepare();
    }
@@ -444,6 +477,7 @@ int cSearchTimer::exitDb()
       delete selectTimerByEventId;      selectTimerByEventId = 0;
       delete selectFailedTimerByEvent;  selectFailedTimerByEvent = 0;
       delete selectRefusedCopies;       selectRefusedCopies = 0;
+      delete selectUserDeleted;         selectUserDeleted = 0;
       delete selectCancelledCopies;     selectCancelledCopies = 0;
       delete selectSearchTimerByName;   selectSearchTimerByName = 0;
       delete selectSearchTimerById;     selectSearchTimerById = 0;
@@ -1311,6 +1345,7 @@ int cSearchTimer::updateSearchTimers(int force, const char* reason)
    // timers, VDRs and tuners to choose the VDR of new timers, loaded here since it uses the same tables
    //   as the loop below
 
+   restoreRefusedDones();       // a refused move must not lead to an additional timer for a repeat
    distribution.reset();
 
    if (isDistributionOn())
@@ -2612,11 +2647,16 @@ int cSearchTimer::distributeTimers()
       }
       else if (c.action == cTccCopy::caWithdraw)
       {
+         // without effect if the copy has another open request, then again with the next run
+
+         if (!(c.copy.assumed ? requestDelete(c.copy) : withdrawCopy(c.copy)))
+            continue;
+
          parent->message(1, 'I', "EPGD: Timer action", "Timer '%s' at %s isn't moved from '%s' to '%s', %s",
                          c.old.file.c_str(), l2pTime(c.old.startTime).c_str(), c.old.vdrName.c_str(), c.copy.vdrName.c_str(),
-                         c.old.byEpgd ? "it wasn't taken in time" : "it was changed by the user");
-
-         count += c.copy.assumed ? requestDelete(c.copy) : withdrawCopy(c.copy);
+                         !c.old.byEpgd ? "it was changed by the user" :
+                         c.old.wantedVdr == c.old.vdrUuid ? "this is the VDR of its search timer now" : "it wasn't taken in time");
+         count++;
       }
    }
 
@@ -2685,9 +2725,10 @@ int cSearchTimer::requestDelete(const cTccTimer& timer)
 {
    // only the action and only if there is no other request meanwhile
 
-   if (connection->query("update %s set %s = '%c' where %s = %ld and %s = '%s' and %s = '%c' and %s = '%c'",
+   if (connection->query("update %s set %s = '%c', %s = '%s' where %s = %ld and %s = '%s' and %s = '%c' and %s = '%c'",
                          timerDb->TableName(),
                          timerDb->getField("ACTION")->getDbName(), taDelete,
+                         timerDb->getField("INFO")->getDbName(), infoMoved,
                          timerDb->getField("ID")->getDbName(), timer.id,
                          timerDb->getField("VDRUUID")->getDbName(), connection->escapeSqlString(timer.vdrUuid.c_str()).c_str(),
                          timerDb->getField("ACTION")->getDbName(), taAssumed,
@@ -2704,10 +2745,11 @@ int cSearchTimer::requestDelete(const cTccTimer& timer)
 
 int cSearchTimer::withdrawCopy(const cTccTimer& copy)
 {
-   if (connection->query("update %s set %s = '%c', %s = '%c', %s = unix_timestamp() where %s = %ld and %s = '%s' and %s = '%c'",
+   if (connection->query("update %s set %s = '%c', %s = '%c', %s = '%s', %s = unix_timestamp() where %s = %ld and %s = '%s' and %s = '%c'",
                          timerDb->TableName(),
                          timerDb->getField("STATE")->getDbName(), tsDeleted,
                          timerDb->getField("ACTION")->getDbName(), taAssumed,
+                         timerDb->getField("INFO")->getDbName(), infoMoved,
                          timerDb->getField("UPDSP")->getDbName(),
                          timerDb->getField("ID")->getDbName(), copy.id,
                          timerDb->getField("VDRUUID")->getDbName(), connection->escapeSqlString(copy.vdrUuid.c_str()).c_str(),
@@ -2719,7 +2761,8 @@ int cSearchTimer::withdrawCopy(const cTccTimer& copy)
 
 //***************************************************************************
 // Withdraw Cancelled Copies
-//  - the timer was deleted by the user or rejected while it was moved -> delete the copy too
+//  - the timer was deleted or switched off while it was moved -> delete the copy too
+//  - copies which weren't taken until the broadcast has started
 //***************************************************************************
 
 int cSearchTimer::withdrawCancelledCopies()
@@ -2750,21 +2793,18 @@ int cSearchTimer::withdrawCancelledCopies()
          continue;
 
       count++;
-      tell(eloInfo, "Info: Timer was deleted while it was moved, removing its copy (%ld) too", c.timer.id);
+      tell(eloInfo, "Info: Removing copy (%ld), its timer was deleted while it was moved or the copy wasn't taken in time", c.timer.id);
 
-      // the VDR has kept the done entry since the copy used it
+      // the VDR has kept the done entry since the copy used it -> set it here if it isn't used any more
 
-      timersDoneDb->clear();
-      timersDoneDb->setValue("ID", c.timer.doneId);
-
-      if (timersDoneDb->find()
-          && (timersDoneDb->hasCharValue("STATE", tdsTimerCreated) || timersDoneDb->hasCharValue("STATE", tdsTimerRequested)))
-      {
-         timersDoneDb->setCharValue("STATE", tdsTimerDeleted);
-         timersDoneDb->update();
-      }
-
-      timersDoneDb->reset();
+      connection->query("update %s d set d.%s = '%c' where d.%s = %ld and d.%s in ('%c','%c')"
+                        " and not exists (select 1 from %s t where t.%s = d.%s and t.%s <> %ld and t.%s in ('P','R','U','F') and t.%s not in ('D','T'))",
+                        timersDoneDb->TableName(), timersDoneDb->getField("STATE")->getDbName(), tdsTimerDeleted,
+                        timersDoneDb->getField("ID")->getDbName(), c.timer.doneId,
+                        timersDoneDb->getField("STATE")->getDbName(), tdsTimerCreated, tdsTimerRequested,
+                        timerDb->TableName(), timerDb->getField("DONEID")->getDbName(), timersDoneDb->getField("ID")->getDbName(),
+                        timerDb->getField("ID")->getDbName(), c.timer.id,
+                        timerDb->getField("STATE")->getDbName(), timerDb->getField("ACTION")->getDbName());
    }
 
    return count;
@@ -2773,6 +2813,7 @@ int cSearchTimer::withdrawCancelledCopies()
 //***************************************************************************
 // Read Refused
 //  - the VDRs which couldn't create a copy (e.g. missing channel or event), don't try them again
+//  - all VDRs if the user has deleted the moved timer
 //***************************************************************************
 
 void cSearchTimer::readRefused(cTccState& state)
@@ -2785,6 +2826,16 @@ void cSearchTimer::readRefused(cTccState& state)
       refused[timerDb->getIntValue("DONEID")].insert(timerDb->getStrValue("VDRUUID"));
 
    selectRefusedCopies->freeResult();
+
+   // the user has deleted the moved timer and kept this one -> don't move it again
+
+   timerDb->clear();
+
+   for (int f = selectUserDeleted->find(); f; f = selectUserDeleted->fetch())
+      for (const auto& vdr : state.vdrs)
+         refused[timerDb->getIntValue("DONEID")].insert(vdr.first);
+
+   selectUserDeleted->freeResult();
 
    if (refused.empty())
       return;
@@ -2825,4 +2876,28 @@ int cSearchTimer::restoreRefusedDones()
                             timerDb->getField("STATE")->getDbName(), tsPending,
                             timerDb->getField("ACTION")->getDbName(), taAssumed,
                             timerDb->getField("ACTIVE")->getDbName());
+}
+
+//***************************************************************************
+// Remove Copies
+//  - the user deletes the timer 'timerid' together with its done entry, by which a copy is found
+//***************************************************************************
+
+int cSearchTimer::removeCopies(long doneid, long timerid)
+{
+   int count {0};
+   cTccState state;
+
+   readTccTimers(state.timers);
+
+   for (const auto& vdr : state.timers)
+   {
+      for (const auto& timer : vdr.second)
+      {
+         if (timer.doneId == doneid && timer.id != timerid && timer.byEpgd && !timer.recording)
+            count += timer.assumed ? requestDelete(timer) : withdrawCopy(timer);
+      }
+   }
+
+   return count;
 }

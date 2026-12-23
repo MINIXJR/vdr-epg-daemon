@@ -1100,7 +1100,23 @@ static void copyTests()
    expectCopy("copyByUser", a, b, "");
 
    b = pending; b.byEpgd = false;
-   expectCopy("copyChangedByUser", old, b, "");
+   expectCopy("copyChangedByUser", old, b, "1/7 wait ");
+   b.assumed = true;
+   expectCopy("copyChangedByUserTaken", old, b, "1/7 delete ");
+
+   // not taken by the target, the old one is already recording (starts earlier due to its margin)
+
+   expectCopy("copyLateOldRunning", running, pending, "1/7 withdraw ", at(1955));
+
+   // the search timer got the VDR of the old timer as fixed one
+
+   a = old; a.wantedVdr = a.vdrUuid = "uuidA";
+   b = copy; b.wantedVdr = "uuidA"; b.vdrUuid = "uuidB";
+   expectCopy("copyFixedAtOld", a, b, "1/7 withdraw ");
+   b.assumed = false;
+   expectCopy("copyFixedAtOldPending", a, b, "1/7 withdraw ");
+   a.wantedVdr = b.wantedVdr = "uuidB"; b.assumed = true;
+   expectCopy("copyFixedAtTarget", a, b, "1/7 delete ");
 }
 
 //***************************************************************************

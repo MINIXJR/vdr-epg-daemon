@@ -691,6 +691,8 @@ int cEpgHttpd::storeTimerJob(json_t* jInData, json_t* response)
 
          if (deleteDone && !timerDb->getValue("DONEID")->isNull())
          {
+            search->removeCopies(timerDb->getIntValue("DONEID"), timerid);     // of an automatic move just in progress
+
             timersDoneDb->deleteWhere("id = %ld", timerDb->getIntValue("DONEID"));
             timerDb->getValue("DONEID")->setNull();
          }

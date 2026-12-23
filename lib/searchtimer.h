@@ -67,6 +67,7 @@ class cSearchTimer
       bool isDistributionOn();
       std::string vdrForNewTimer(const cTccTimer& timer);
       int distributeTimers();
+      int removeCopies(long doneid, long timerid);
 
    private:
 
@@ -150,6 +151,7 @@ class cSearchTimer
       cDbStatement* selectVdrChannels {};
       cDbStatement* selectFailedTimerByEvent {};
       cDbStatement* selectRefusedCopies {};
+      cDbStatement* selectUserDeleted {};
       cDbStatement* selectCancelledCopies {};
       cDbStatement* selectEvent {};
       cDbStatement* selectEventByChannelTime {};
