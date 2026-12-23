@@ -2,6 +2,11 @@
  Übernehmen der 'erledigten Aufnahmen' von epgsearch aus epgsearchdone.data
 ----------------------------------------------------------------------------
 
+Das Skript braucht das Perl-Modul DBD::mysql (Debian/Ubuntu: libdbd-mysql-perl). In den Paketen heißt es
+import-epgsearchdone. Den Zugang zur Datenbank liest es aus /etc/epgd/epgd.conf, eine andere Datei kann als
+dritter Parameter angegeben werden.
+
+
 1.) epgsearchdone.data einlesen:
 
 epgsearchdone.pl epgsearchdone.data loaddone
