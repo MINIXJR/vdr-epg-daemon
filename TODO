@@ -69,6 +69,18 @@ Erste Spalte 'Backend', Zweite Spalte 'Frontend'
    Ursache: toRow() setzt TYPE nicht, modifyTimer() hält das für einen Wechsel des Typs
    Folge laut Code: eine laufende Aufnahme würde beim Speichern abgebrochen (nicht getestet)
 
+++ epgd-tool wieder anbieten: Hilfsskript von 3PO für die Datenbank, von horchi mit 1.4.9 entfernt (2026-12-23)
+   Konnte: Datenbank und Benutzer anlegen/löschen, Tabellen leeren, Anzahl der Events und Bilder, Versionen und letzter
+     Download je VDR, Größe der Tabellen, API-Key von themoviedb.org prüfen
+   Funktionierte zuletzt nicht mehr richtig, vor allem beachten:
+     - Zugang aus epgd.conf lesen statt Passwort 'epg' fest im Skript (wie scripts/epgsearchdone.pl)
+     - 'systemctl epgd start' ist falsch herum, upstart und init.d werden nicht mehr gebraucht
+     - Funktion epglv: scripts/epgd-import-epglv verwenden, epgd-dropall gibt es schon
+   Bis dahin: debian/NEWS (epgd und epg2vdr) empfiehlt noch 'epgd-tool -drop-all' -> Hinweis entfernen
+   Auch die Skripte epgd-show*, epgd-conflictsof und epgd-dropall nehmen ohne MYSQL_PWD das Passwort 'epg'
+     -> ebenfalls aus epgd.conf lesen
+   epgd-import-epglv meldet sich als root an, ohne MYSQL_PWD auch mit 'epg' -> ohne Vorgabe, damit die Anmeldung per Socket gilt
+
 ++ Wiki im epgd-Fork (MINIXJR/vdr-epg-daemon) als Nutzer-Doku für alle drei Forks (2026-12-21)
    Ein gemeinsames Wiki statt je Fork: Funktionen betreffen meist epgd, epg2vdr und scraper2vdr zugleich
    READMEs von epg2vdr und scraper2vdr verlinken dorthin, README-Tabelle bleibt die Übersicht der Branches
