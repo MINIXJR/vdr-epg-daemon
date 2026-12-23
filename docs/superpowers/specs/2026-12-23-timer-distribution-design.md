@@ -1,6 +1,6 @@
 # Timer-Verteilung Schritt 4: „Auto“-Timer automatisch auf die VDRs verteilen
 
-Stand: 2026-12-23, Entwurf, noch nicht freigegeben
+Stand: 2026-12-23, vom User freigegeben
 
 ## Wozu
 
@@ -169,7 +169,7 @@ stehen.
 - Am Test-VDR: Verschieben ohne Verlust der Auftragshistorie, neuer VDR lehnt ab, neuer VDR
   bleibt aus, Suchtimer von „Auto“ auf fest gestellt.
 
-## Eigene Festlegungen, vom User zu prüfen
+## Eigene Festlegungen, mit dem Entwurf freigegeben
 
 - Der Schalter ist nach der Installation aus.
 - 15 Minuten Mindestabstand bis zum Start, gleich dem Abstand der Prüfung. Der neue VDR muss
