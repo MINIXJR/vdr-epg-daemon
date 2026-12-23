@@ -376,3 +376,215 @@ std::vector<cTccConflict> findConflicts(cTccState& state)
 
    return conflicts;
 }
+
+//***************************************************************************
+// Can Move
+//  - by its own state, independent of the target
+//***************************************************************************
+
+static bool canMove(const cTccTimer& timer, const std::set<long>& copied, time_t now)
+{
+   return timer.byEpgd && timer.assumed && timer.doneId > 0 && !isRunning(timer, now)
+      && timer.startTime >= now + tccCheckInterval && !copied.count(timer.doneId);
+}
+
+static bool canWakeup(const cTccVdr& vdr, const cTccTimer& timer)
+{
+   return vdr.running || (vdr.hasMac && timer.wakeupHours > 0);
+}
+
+static void moveTimer(cTccState& state, const cTccTimer& timer, const std::string& toUuid)
+{
+   std::vector<cTccTimer>& from = state.timers[timer.vdrUuid];
+
+   from.erase(std::remove_if(from.begin(), from.end(), [&timer](const cTccTimer& t) { return t.id == timer.id; }),
+              from.end());
+   addTimer(state, toUuid, timer);
+}
+
+//***************************************************************************
+// Find Move
+//  - of one timer which solves 'conflict', false if there is none
+//***************************************************************************
+
+static bool findMove(cTccState& state, const cTccConflict& conflict, const std::set<long>& copied,
+                     time_t now, cTccMove& move)
+{
+   cTccCandidate best;
+   bool found {false};
+
+   for (const auto& timer : conflict.timers)
+   {
+      if (timer.wantedVdr != "any" || !canMove(timer, copied, now))
+         continue;
+
+      if (!solvesConflict(state.tuners[conflict.vdrUuid], conflict, state.timers[conflict.vdrUuid], timer.id))
+         continue;
+
+      cTccTimer t {timer};
+
+      if (t.wakeupHours == na)
+         t.wakeupHours = state.wakeupHours;
+
+      for (const auto& v : state.vdrs)
+      {
+         const cTccVdr& vdr = v.second;
+
+         if (v.first == conflict.vdrUuid || !vdr.target || timer.refusedBy.count(v.first))
+            continue;
+
+         cTccFit fit = evalMove(vdr, state.tuners[v.first], t, state.timers[v.first], now);
+
+         if (!fit.fits)
+            continue;
+
+         cTccCandidate candidate;
+
+         candidate.fromAny = true;
+         candidate.rank = vdrRank(state.order.c_str(), vdr.name.c_str());
+         candidate.running = vdr.running;
+         candidate.load = fit.load;
+
+         if (!found || proposalBefore(candidate, best))
+         {
+            found = true;
+            best = candidate;
+            move.timer = timer;
+            move.toUuid = v.first;
+            move.toFixed = false;
+         }
+      }
+   }
+
+   return found;
+}
+
+//***************************************************************************
+// Plan Moves
+//***************************************************************************
+
+std::vector<cTccMove> planMoves(cTccState state, time_t now)
+{
+   std::vector<cTccMove> moves;
+   std::map<long,int> usage;     // done id -> number of timers
+   std::set<long> copied;        // done ids of timers which have a copy, also the ones moved here
+
+   for (const auto& vdr : state.timers)
+      for (const auto& timer : vdr.second)
+         if (timer.doneId > 0 && ++usage[timer.doneId] > 1)
+            copied.insert(timer.doneId);
+
+   // the VDR of the search timer was changed from 'any' to a fixed one
+
+   for (const auto& vdr : state.timers)
+   {
+      for (const auto& timer : vdr.second)
+      {
+         if (timer.wantedVdr.empty() || timer.wantedVdr == "any" || timer.wantedVdr == vdr.first
+             || !canMove(timer, copied, now) || timer.refusedBy.count(timer.wantedVdr))
+            continue;
+
+         auto target = state.vdrs.find(timer.wantedVdr);
+         cTccTimer t {timer};
+
+         if (t.wakeupHours == na)
+            t.wakeupHours = state.wakeupHours;
+
+         if (target == state.vdrs.end() || !target->second.target || !canWakeup(target->second, t)
+             || !state.tuners[timer.wantedVdr].isKnown(timer.channelId))
+            continue;
+
+         cTccMove move;
+
+         move.timer = timer;
+         move.toUuid = timer.wantedVdr;
+         move.toFixed = true;
+         moves.push_back(move);
+         copied.insert(timer.doneId);
+      }
+   }
+
+   for (const auto& move : moves)
+      moveTimer(state, move.timer, move.toUuid);
+
+   // solve the conflicts one by one, a move may solve further ones. It ends since each timer is
+   //   moved only once
+
+   for (bool moved = true; moved; )
+   {
+      moved = false;
+
+      for (const auto& conflict : findConflicts(state))
+      {
+         cTccMove move;
+
+         // a move for this conflict is already in progress
+
+         if (std::any_of(conflict.timers.begin(), conflict.timers.end(),
+                         [&](const cTccTimer& t) { return usage[t.doneId] > 1 && t.doneId > 0; }))
+            continue;
+
+         if (findMove(state, conflict, copied, now, move))
+         {
+            moves.push_back(move);
+            copied.insert(move.timer.doneId);
+            moveTimer(state, move.timer, move.toUuid);
+            moved = true;
+            break;
+         }
+      }
+   }
+
+   return moves;
+}
+
+//***************************************************************************
+// Eval Copies
+//***************************************************************************
+
+std::vector<cTccCopy> evalCopies(const cTccState& state, time_t now)
+{
+   std::vector<cTccCopy> copies;
+   std::map<long,std::vector<const cTccTimer*>> byDone;
+
+   for (const auto& vdr : state.timers)
+      for (const auto& timer : vdr.second)
+         if (timer.doneId > 0)
+            byDone[timer.doneId].push_back(&timer);
+
+   for (auto& d : byDone)
+   {
+      std::vector<const cTccTimer*>& timers = d.second;
+
+      if (timers.size() < 2)
+         continue;
+
+      std::sort(timers.begin(), timers.end(), [](const cTccTimer* a, const cTccTimer* b) { return a->id < b->id; });
+
+      const cTccTimer& old = *timers[timers.size()-2];
+      const cTccTimer& copy = *timers.back();
+
+      // a copy changed by the user belongs to the user
+
+      if (!copy.byEpgd || old.vdrUuid == copy.vdrUuid)
+         continue;
+
+      cTccCopy c;
+
+      c.old = old;
+      c.copy = copy;
+
+      if (isRunning(old, now) || isRunning(copy, now))
+         c.action = cTccCopy::caWait;
+      else if (!old.byEpgd)
+         c.action = cTccCopy::caWithdraw;
+      else if (copy.assumed)
+         c.action = old.assumed ? cTccCopy::caDeleteOld : cTccCopy::caWait;
+      else if (copy.startTime < now + tccCheckInterval)
+         c.action = cTccCopy::caWithdraw;
+
+      copies.push_back(c);
+   }
+
+   return copies;
+}

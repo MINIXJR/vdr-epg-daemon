@@ -13,6 +13,7 @@
 
 #include <string>
 #include <map>
+#include <set>
 #include <vector>
 
 #include "common.h"
@@ -23,6 +24,11 @@
 //  - checks if a timer fits on a VDR and if moving one timer solves a
 //    conflict, without database access (the caller loads the data)
 //***************************************************************************
+
+// interval of the timer conflict check, a timer which starts earlier isn't moved anymore
+//   since the target VDR has to take it before the start [seconds]
+
+const int tccCheckInterval {15 * 60};
 
 struct cTccTimer
 {
@@ -39,6 +45,15 @@ struct cTccTimer
    int wakeupHours {na};         // hours to wake up the VDR before the start, na -> parameter, 0 -> never
    bool fromAny {false};         // created by a search timer with VDR 'any'
    bool recording {false};       // STATE 'R'
+
+   // needed to distribute the timers
+
+   long doneId {0};
+   std::string wantedVdr;        // VDR of the search timer ('any' or its UUID), empty without search timer
+   bool byEpgd {false};          // SOURCE 'epgd', neither created nor changed by the user
+   bool assumed {false};         // taken by its VDR (STATE 'P') and no request open (ACTION 'A')
+   time_t inserted {0};
+   std::set<std::string> refusedBy;   // VDRs which refused a copy of this timer
 };
 
 struct cTccConflict
@@ -105,6 +120,31 @@ struct cTccState
    long wakeupHours {0};                                   // parameter 'timerWakeupHours'
 };
 
+// a timer to be moved, first it's only copied to the VDR 'toUuid'
+
+struct cTccMove
+{
+   cTccTimer timer;
+   std::string toUuid;
+   bool toFixed {false};         // to the fixed VDR of its search timer, else to solve a conflict
+};
+
+// a moved timer and its copy at the target VDR, both exist until the target has taken the copy
+
+struct cTccCopy
+{
+   enum Action
+   {
+      caWait,
+      caDeleteOld,               // copy taken
+      caWithdraw                 // not taken in time or the user has changed the old timer
+   };
+
+   cTccTimer old;
+   cTccTimer copy;
+   int action {caWait};
+};
+
 // does 'timer' fit on 'vdr' (devices 'tuners') beside its timers 'vdrTimers' (without 'ignoreId'),
 //   the caller resolves 'timer.wakeupHours' na to the parameter 'timerWakeupHours'
 
@@ -159,6 +199,15 @@ std::string chooseVdr(cTccState& state, const cTccTimer& timer);
 //   which gets its device due to a higher priority stops another recording
 
 std::vector<cTccConflict> findConflicts(cTccState& state);
+
+// moves which solve conflicts, only timers of search timers with VDR 'any' which aren't changed by
+//   the user. And moves to the VDR of the search timer if it was changed from 'any' to a fixed one
+
+std::vector<cTccMove> planMoves(cTccState state, time_t now);
+
+// timers with a copy (same done entry, the copy has the higher id) and what to do with them
+
+std::vector<cTccCopy> evalCopies(const cTccState& state, time_t now);
 
 //***************************************************************************
 #endif // __TCCFIT_H
