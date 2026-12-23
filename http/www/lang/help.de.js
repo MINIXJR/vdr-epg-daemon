@@ -53,8 +53,8 @@ export const sections = [
             <li><b>Jetzt</b> – die aktuell laufenden Sendungen.</li>
             <li><b>nachfolgend</b> – die jeweils nächste Sendung pro Kanal.</li>
             <li><b>Datum/Zeit</b> – beliebigen Zeitpunkt innerhalb der vorhandenen EPG-Daten wählen.</li>
-            <li><b>Schnellzeiten</b> – eigene Zeiten (z.B. Primetime=20:15) oder gespeicherte Suchen (z.B. Tipps=@Tipps),
-                festgelegt unter <a href="#settings?tab=profile">Einstellungen › Profil</a>. Auf dem Handy erscheinen sie als Auswahlliste.</li>
+            <li><b>Schnellwahl</b> – Knöpfe für eigene Zeiten (z.B. Primetime=20:15) oder gespeicherte Suchen (z.B. Tipps=@Tipps),
+                festgelegt unter <a href="#settings?tab=profile">Einstellungen › Profil</a>. Auf dem Handy erscheint sie als Auswahlliste.</li>
             <li><b>Kanalgruppe</b> – zeigt nur die Sendungen einer Gruppe (z.B. HD+, ORF), gilt nicht für die Schnellwahl-Suchen. Die Auswahl bleibt im Browser gespeichert. Die Gruppen kommen aus der channels.conf des VDR.</li>
             <li><b>Live</b> – der Knopf auf den Kacheln laufender Sendungen spielt den Sender im Browser ab
                 (siehe <a href="#help?t=streaming">Streaming im Browser</a>).</li>
@@ -74,7 +74,7 @@ export const sections = [
          Die Höhe einer Sendung entspricht ihrer Dauer, deshalb liegen die Sendungen verschiedener Kanäle zeitlich exakt nebeneinander.</p>
          <ul>
             <li>Scrollen in beide Richtungen; Kanalköpfe und Zeitachse bleiben dabei stehen.</li>
-            <li>Die rote Linie markiert die aktuelle Uhrzeit, Tageswechsel und Schnellzeiten sind als Linien eingezeichnet.</li>
+            <li>Die rote Linie markiert die aktuelle Uhrzeit, Tageswechsel und die Uhrzeiten der Schnellwahl sind als Linien eingezeichnet.</li>
             <li><b>−1 Tag / Jetzt / +1 Tag</b>, Datum/Zeit und die Kanalauswahl springen direkt an die gewünschte Stelle.</li>
             <li><b>Kanalgruppe</b> – zeigt nur die Kanäle einer Gruppe (z.B. HD+, ORF). Die Auswahl bleibt im Browser gespeichert. Die Gruppen kommen aus der channels.conf des VDR.</li>
             <li>Sehr kurze Sendungen werden kompakt dargestellt; am Desktop zeigt das Überfahren mit der Maus den ganzen Eintrag.</li>
@@ -88,8 +88,8 @@ export const sections = [
          Die Breite einer Sendung entspricht ihrer Dauer.</p>
          <ul>
             <li>Scrollen in beide Richtungen; Kanalspalte und Zeitachse bleiben dabei stehen.</li>
-            <li>Die rote Linie markiert die aktuelle Uhrzeit, Tageswechsel und Schnellzeiten sind als Linien eingezeichnet.</li>
-            <li><b>−1 Tag / Jetzt / +1 Tag</b>, Datum/Zeit, Kanalauswahl und Schnellzeiten springen direkt an die gewünschte Stelle.</li>
+            <li>Die rote Linie markiert die aktuelle Uhrzeit, Tageswechsel und die Uhrzeiten der Schnellwahl sind als Linien eingezeichnet.</li>
+            <li><b>−1 Tag / Jetzt / +1 Tag</b>, Datum/Zeit, Kanalauswahl und Schnellwahl springen direkt an die gewünschte Stelle.</li>
             <li><b>Kanalgruppe</b> – zeigt nur die Kanäle einer Gruppe (z.B. HD+, ORF). Die Auswahl bleibt im Browser gespeichert. Die Gruppen kommen aus der channels.conf des VDR. Ohne Filter steht vor jeder Gruppe eine Überschrift,
                 jeweils dort, wo die Gruppe in der Kanal-Reihenfolge wechselt.</li>
             <li>Schmale Sendungen zeigen nur den Titel; der Tooltip bzw. das Überfahren mit der Maus zeigt den ganzen Eintrag.</li>
@@ -249,7 +249,7 @@ export const sections = [
             <li><b>Timer</b> – alle Timer, die auf ihre Ausführung warten oder gerade aufnehmen. Über die Auswahl im Spaltenkopf
                 <i>Status</i> zeigst du mit <i>Konflikt</i> nur Timer, die sich mit anderen Timern nicht gleichzeitig aufnehmen lassen.</li>
             <li><b>Suchtimer</b> – gespeicherte Suchkriterien, aus deren Treffern regelmäßig automatisch Timer erzeugt werden.
-                Unterschieden werden Aufnahme-, Umschalt-Suchtimer und <i>gespeicherte Suchen</i> (nur für die Suche bzw. Schnellzeiten).
+                Unterschieden werden Aufnahme-, Umschalt-Suchtimer und <i>gespeicherte Suchen</i> (nur für die Suche bzw. die Schnellwahl).
                 Über ⌄ siehst du die erzeugten Timer bzw. die Treffer.</li>
             <li><b>kürzliche Aufträge</b> – kürzlich ausgeführte Timer, auch gelöschte oder fehlgeschlagene.</li>
             <li><b>Auftragshistorie</b> – alle jemals aufgenommenen Timer. Neue Treffer von Suchtimern werden damit verglichen
@@ -303,7 +303,7 @@ export const sections = [
       id: 'search', title: 'Suche',
       html: `
          <p>Gezielte Suche im EPG. Unter <b>Optionen</b> stehen dieselben Kriterien wie bei Suchtimern zur Verfügung.
-         Eine Suche kann gespeichert und über <i>Gespeicherte Suchen</i> wieder aufgerufen oder als Schnellzeit (@Name) verwendet werden.
+         Eine Suche kann gespeichert und über <i>Gespeicherte Suchen</i> wieder aufgerufen oder in der Schnellwahl (@Name) verwendet werden.
          <i>Als Suchtimer anlegen</i> macht daraus einen Aufnahme-Suchtimer.</p>
          <div id="h_sExpr">
             <h4>Suchausdruck und Suchmodus</h4>
@@ -341,7 +341,7 @@ export const sections = [
       id: 'options', title: 'Einstellungen',
       html: `
          <ul>
-            <li><b>Profil</b> – persönliche Einstellungen: Startseite, Schnellzeiten, Standardwerte für Timer, E-Mail-Benachrichtigungen u.a.
+            <li><b>Profil</b> – persönliche Einstellungen: Startseite, Schnellwahl, Standardwerte für Timer, E-Mail-Benachrichtigungen u.a.
                 Gespeichert werden nur geänderte Werte.</li>
             <li><b>Kanäle</b> – Reihenfolge und Sichtbarkeit der Kanäle in der Weboberfläche (Details unten).</li>
             <li><b>Benutzer</b> – Benutzer der Weboberfläche mit ihren Rechten. Ein Recht schließt seine Unterrechte ein.</li>
@@ -448,9 +448,9 @@ export const sections = [
             abgespielt. Ohne Angabe ist es der erste VDR der Liste. Die Auswahl oben rechts kann jederzeit geändert werden.</p>
          </div>
          <div id="h_p_quickTimes" class="help-param">
-            <h5>Schnellzeiten</h5>
+            <h5>Schnellwahl</h5>
             <p>Eigene Zeitpunkte und Suchen für die Knöpfe in <a href="#help?t=now">Programm</a>, Magazin und Zeitleiste,
-            eine pro Zeile im Format <code>Bezeichnung=Wert</code>:</p>
+            ein Eintrag pro Zeile im Format <code>Bezeichnung=Wert</code>:</p>
             <ul>
                <li><code>Primetime=20:15</code> – eine Uhrzeit; im Magazin und in der Zeitleiste wird sie als Linie
                    eingezeichnet, mit <code>!</code> davor (<code>Spät=!23:00</code>) ohne Linie.</li>
