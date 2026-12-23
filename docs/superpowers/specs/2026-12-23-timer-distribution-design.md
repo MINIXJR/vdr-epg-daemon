@@ -108,6 +108,10 @@ Installation ändert sich nichts, bis der User ihn einschaltet. Aus = Verhalten 
   2. Erst wenn der neue VDR die Kopie übernommen hat, löscht epgd den alten Timer.
   Lehnt der neue VDR ab (Status E), bleibt alles beim Alten. Hat er 15 Minuten vor dem Start
   noch nicht übernommen, z. B. weil er aus ist, zieht epgd die Kopie zurück.
+  Lehnt der neue VDR ab, setzt epg2vdr den gemeinsamen Eintrag der Auftragshistorie auf „f“.
+  epgd stellt ihn wieder auf „C“, sonst würde eine Wiederholung zusätzlich geplant.
+  Zurückgezogen wird eine nicht übernommene Kopie direkt in der Datenbank (Status D), ohne
+  Auftrag an den VDR, damit der gemeinsame Eintrag unberührt bleibt.
   Gelingt die Verschiebung nicht, besteht der Konflikt weiter: Schlimmstenfalls wird eine der
   beteiligten Sendungen nicht oder unvollständig aufgenommen, wie heute ohne Verteilung.
 - Hat der neue VDR die Kopie bis zur nächsten Prüfung (15 Minuten) nicht übernommen oder lehnt er
