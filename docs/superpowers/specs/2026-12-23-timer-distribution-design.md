@@ -107,8 +107,11 @@ Installation ändert sich nichts, bis der User ihn einschaltet. Aus = Verhalten 
      Timer bleibt bestehen.
   2. Erst wenn der neue VDR die Kopie übernommen hat, löscht epgd den alten Timer.
   Lehnt der neue VDR ab (Status E), bleibt alles beim Alten. Hat er 15 Minuten vor dem Start
-  noch nicht übernommen, z. B. weil er aus ist, zieht epgd die Kopie zurück. Schlimmstenfalls
-  wird also doppelt aufgenommen.
+  noch nicht übernommen, z. B. weil er aus ist, zieht epgd die Kopie zurück.
+  Gelingt die Verschiebung nicht, besteht der Konflikt weiter: Schlimmstenfalls wird eine der
+  beteiligten Sendungen nicht oder unvollständig aufgenommen, wie heute ohne Verteilung.
+- Hat der neue VDR die Kopie bis zur nächsten Prüfung (15 Minuten) nicht übernommen oder lehnt er
+  ab, meldet epgd den Konflikt wie bisher. So bleibt Zeit, ihn von Hand zu lösen.
 - Zusammengehörige Timer erkennt epgd an gleicher `DONEID` und `SOURCE` = `epgd`, eine neue
   Spalte ist nicht nötig. Timer ohne `DONEID` werden nicht verschoben.
 - Das Verschieben in `cSearchTimer::modifyCreateTimer()` ist dafür nicht verwendbar: Es sucht den
