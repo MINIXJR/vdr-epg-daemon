@@ -10,7 +10,7 @@ Einige Themen brauchen passende Änderungen in epg2vdr ([MINIXJR/vdr-plugin-epg2
 
 | Branch | Inhalt | baut auf | passt zu epg2vdr |
 |---|---|---|---|
-| `all-fixes` | alles zusammen, so wie ich es installiere | – | `fix/eventid-no-writeback` |
+| `MINIXJR` | alles zusammen, mein letzter Stand (gleich `all-fixes`) | – | `MINIXJR` |
 | `pr/vdr-tables` | neue Tabellen für die Empfangsgeräte der VDRs, ihren Empfang je Kanal und ihre Aufnahmeordner | – | `pr/tuner-capabilities` |
 | `pr/timer-conflict-check` | Timerkonflikte anhand der tatsächlichen Geräte prüfen (Tuner an einem Satkabel, IPTV), statt nur Transponder und Geräte zu zählen | `pr/vdr-tables` | `pr/tuner-capabilities` |
 | `pr/webif-timer-conflicts` | Konflikte im WebIf: als Status der Timer, als Filter der Timerliste und in der Übersicht; Link in der Konflikt-Mail korrigiert | `pr/timer-conflict-check` | `pr/tuner-capabilities` |
@@ -19,6 +19,8 @@ Einige Themen brauchen passende Änderungen in epg2vdr ([MINIXJR/vdr-plugin-epg2
 | `pr/common-recordings` | gemeinsame Aufnahmeordner (NAS): ein Eintrag je Aufnahme, Abspielen, Umbenennen und Löschen über jeden VDR mit Zugriff | `pr/vdr-tables`, `pr/recording-errors`, `pr/overview-recordings-once` | `pr/common-recordings` |
 | `pr/timer-distribution` | Timer ohne festen VDR automatisch so auf die VDRs verteilen, dass möglichst keine Konflikte entstehen, auch nachträglich (abschaltbar) | `all-fixes` | `fix/eventid-no-writeback` |
 | `pr/webif-timer-defaults` | Vorgaben für Priorität, Lebensdauer und Weckzeit neuer Timer | – | – |
+| `pr/webif-quick-select` | WebIf: einheitlich „Schnellwahl“ statt „Schnellzeiten“ | – | – |
+| `pr/import-epgsearchdone-config` | `epgsearchdone.pl` liest den Zugang zur Datenbank aus der `epgd.conf` | – | – |
 
 `pr/webif-timer-defaults` liegt bei horchi als PR #34.
 
