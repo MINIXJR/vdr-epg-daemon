@@ -206,7 +206,7 @@ function profileTab($body) {
       const initial = Object.fromEntries(Object.entries(controls).map(([k, g]) => [k, g()]));
 
       const labels = {
-         startPage: 'Startseite', logoPage: 'Seite hinter dem Logo', quickTimes: 'Schnellzeiten', maxListEntries: 'Max. Einträge',
+         startPage: 'Startseite', logoPage: 'Seite hinter dem Logo', quickTimes: 'Schnellwahl', maxListEntries: 'Max. Einträge',
          mailReceiver: trp.mailReceiver, chFormat: trt.chFormat,
          timerDefaultPriority: trt.prio, timerDefaultLifetime: trt.lifetime
       };
@@ -217,7 +217,7 @@ function profileTab($body) {
             hfield('Startseite', $start, 'p_startPage'),
             hfield('Seite hinter dem Logo', $logoPage, 'p_logoPage'),
             hfield('Standard-VDR', $defVdr, 'p_defaultVDRuuid'),
-            hfield('Schnellzeiten (eine pro Zeile)', $('<div class="stack">').append($quick,
+            hfield('Schnellwahl (ein Eintrag pro Zeile)', $('<div class="stack">').append($quick,
                $('<p class="dim small">').text('Bezeichnung=hh:mm, z.B. Primetime=20:15 – mit „!“ (Primetime=!20:15) keine Linie im Magazin. '
                   + 'Jetzt=@Now, Danach=@Next, gespeicherte Suche=@Name')), 'p_quickTimes'),
             hfield(stripHtml(trp.maxListEntries), $maxList, 'p_maxListEntries'),
