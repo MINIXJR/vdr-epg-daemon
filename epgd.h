@@ -318,6 +318,7 @@ class cEpgd : public cFrame, public cSystemNotification
       cDbStatement* selectRules {};
       cDbStatement* selectRuleEvents {};
       cDbStatement* updateRuleEvent {};
+      cDbStatement* updateDoneOfEvent {};
 
       cDbTable* donesDb {};
       cDbTable* doneRulesDb {};

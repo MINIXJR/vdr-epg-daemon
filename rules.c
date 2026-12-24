@@ -9,6 +9,7 @@
 #include "lib/epgrulerow.h"
 
 const int ruleDonesPerRun {2000};           // entries read at once, they contain long texts
+const int minDescription {50};              // characters, shorter ones don't identify a programme
 const int ruleDonesLookBack {100};          // already checked entries, checked again
 
 //***************************************************************************
@@ -90,6 +91,25 @@ int cEpgd::initRulesDb()
 
    status += updateRuleEvent->prepare();
 
+   // update timersdone d inner join timers t .. inner join events e ..
+   //   set d.comptitle = ?, d.compshorttext = ?, d.complongdescription = ?, d.updsp = unix_timestamp()
+   //   where d.state in ('Q','C','D') and d.comptitle = e.comptitle and e.eventid = ? and e.channelid = ?
+
+   updateDoneOfEvent = new cDbStatement(eventsDb);
+
+   updateDoneOfEvent->build("update timersdone d"
+                            " inner join timers t on t.doneid = d.id"
+                            " inner join %s e on e.masterid = t.eventid and e.channelid = t.channelid"
+                            " set ", eventsDb->TableName());
+   updateDoneOfEvent->bindCmp("d", "COMPTITLE", 0, "=");
+   updateDoneOfEvent->bindCmp("d", "COMPSHORTTEXT", 0, "=", ", ");
+   updateDoneOfEvent->bindCmp("d", "COMPLONGDESCRIPTION", 0, "=", ", ");
+   updateDoneOfEvent->build(", d.updsp = unix_timestamp() where d.state in ('Q','C','D') and d.comptitle = e.comptitle");
+   updateDoneOfEvent->bindCmp("e", "EVENTID", 0, "=", " and ");
+   updateDoneOfEvent->bindCmp("e", "CHANNELID", 0, "=", " and ");
+
+   status += updateDoneOfEvent->prepare();
+
    // select id, channelid, title, shorttext, longdescription, comptitle, compshorttext from timersdone
    //   where id > ? order by id limit 2000
 
@@ -128,6 +148,7 @@ int cEpgd::exitRulesDb()
    delete selectRules;        selectRules = nullptr;
    delete selectRuleEvents;   selectRuleEvents = nullptr;
    delete updateRuleEvent;    updateRuleEvent = nullptr;
+   delete updateDoneOfEvent;  updateDoneOfEvent = nullptr;
    delete selectRuleDones;    selectRuleDones = nullptr;
    delete doneRulesDb;        doneRulesDb = nullptr;
    delete donesDb;            donesDb = nullptr;
@@ -236,8 +257,14 @@ int cEpgd::checkEpgRules(bool updateFollows)
    tell(eloInfo, "Applied the changed EPG rules to the loaded events, %d changed (%s)", changed,
         ms2Dur(cMyTimeMs::Now()-start).c_str());
 
-   if (!changed || updateFollows)
+   if (updateFollows)
       return changed;
+
+   if (!changed)
+   {
+      updateDonesOfRules();           // the VDR may have stored events with the new rules already
+      return changed;
+   }
 
    evaluateEpisodes();
 
@@ -307,6 +334,16 @@ int cEpgd::reapplyEpgRules()
    getParameter("epgd", "epgRulesDonesSince", donesSince);
 
    connection->startTransaction();
+
+   // updateDonesOfRules() needs it also if this run is aborted. The VDR uses the new rules as soon as they
+   //   are stored, the version is the time of this
+
+   if (!donesSince && setParameter("epgd", "epgRulesDonesSince", std::min(epgRulesVersion, (long)time(0))) != success)
+   {
+      connection->rollback();
+      return fail;
+   }
+
    eventsDb->clear();
 
    if (selectRuleEvents->execute() != success)
@@ -329,6 +366,8 @@ int cEpgd::reapplyEpgRules()
       if (before == after)
          continue;
 
+      bool compChanged {false};
+
       if (before[0] != after[0] || before[1] != after[1] || before[2] != after[2])
       {
          std::string title = eventsDb->getStrValue("COMPTITLE");
@@ -344,6 +383,7 @@ int cEpgd::reapplyEpgRules()
             eventsDb->getValue("EPISODECOMPSHORTNAME")->setNull();
             eventsDb->getValue("EPISODECOMPPARTNAME")->setNull();
             eventsDb->getValue("EPISODELANG")->setNull();
+            compChanged = true;
          }
       }
 
@@ -354,9 +394,9 @@ int cEpgd::reapplyEpgRules()
 
       eventsDb->setValue("UPDSP", time(0));
 
-      // stored together with the first events, updateDonesOfRules() needs it also if this run is aborted
+      // the done entries of its timers, as long as the stored event has the old text to recognize them
 
-      if (!donesSince && (status = setParameter("epgd", "epgRulesDonesSince", donesSince = time(0))) != success)
+      if (compChanged && (status = updateDoneOfEvent->execute()) != success)
          break;
 
       if ((status = updateRuleEvent->execute()) != success)
@@ -395,6 +435,8 @@ int cEpgd::reapplyEpgRules()
 // Update Dones Of Rules
 //  - The done entries of planned timers (and of the ones deleted by the user) have to match the events changed by checkEpgRules(),
 //    else the search timers don't recognize the repeats.
+//  - An event of the VDR may contain an other programme than at the creation of the timer, take the
+//    texts only if it's the same one (title or description)
 //  - after the merge, it may contain own procedures which change the events again. Not done
 //    yet due to a restart -> done after the next merge
 //***************************************************************************
@@ -415,7 +457,10 @@ int cEpgd::updateDonesOfRules()
                          " inner join events e on e.masterid = t.eventid and e.channelid = t.channelid"
                          " set d.comptitle = e.comptitle, d.compshorttext = e.compshorttext,"
                          "  d.complongdescription = e.complongdescription, d.updsp = unix_timestamp()"
-                         " where d.state in ('Q','C','D') and e.updsp >= %ld", since) != success)
+                         " where d.state in ('Q','C','D') and e.updsp >= %ld"
+                         "  and (d.comptitle = e.comptitle or d.title in (e.title, e.origtitle)"
+                         "   or (char_length(d.longdescription) >= %d and d.longdescription in (e.longdescription, e.origlongdescription)))",
+                         since, minDescription) != success)
    {
       connection->rollback();
       return fail;

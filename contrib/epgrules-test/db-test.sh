@@ -423,6 +423,32 @@ dvb()
    sql "drop trigger vdr_test"
    is "isn't overwritten" "Panda,Neu" "$(sql "select group_concat(title order by eventid) from events where source = 'vdr'")"
    is "applied" 1 "$(sql "select count(*) from parameters a, parameters b where a.name = 'epgRulesVersion' and b.name = 'epgRulesApplied' and a.value = b.value")"
+
+   echo "== other programme in the event of a deleted timer"
+   reset
+   long='Eine Beschreibung, die lang genug ist, um die Sendung wiederzuerkennen'
+   event() { sql "insert into events (eventid, channelid, source, updflg, version, tableid, useid, masterid, title, comptitle, shorttext, compshorttext, longdescription, starttime, duration, updsp)
+           values ($1, 'Cv', 'vdr', 'P', 1, 78, $1, $1, '$2', '$3', 'Folge 12', 'FOLGE12', $4, $DAY + $1 * 3600, 3600, 1000)"; }
+   planned() { sql "insert into timersdone (id, state, source, title, comptitle, shorttext, compshorttext, longdescription, timerid, starttime)
+           values ($1, '$2', 'epgd', '$3', '$4', 'Folge 12', 'FOLGE12', $5, $1, $DAY);
+        insert into timers (id, vdruuid, eventid, channelid, evtstarttime, source, type, state, action, active, day, starttime, endtime, file, doneid, weekdays, inssp)
+           values ($1, 'uuidA', $1, 'Cv', $DAY, 'epgd', 'R', if('$2' = 'D', 'D', 'P'), 'A', 1, unix_timestamp(from_unixtime($DAY, '%Y-%m-%d')), 1155, 1310, 'x', $1, 0, unix_timestamp())"; }
+   done_of() { sql "select comptitle from timersdone where id = $1"; }
+   event 20 'Zoo (12)' ZOO12 null; planned 20 D Sandmann SANDMANN null
+   rule 1 title '\\s*\\(\\d+\\)\$' 1 '' '' '' vdr; driver check >/dev/null
+   is "event changed" Zoo "$(row 20 title)"
+   is "done entry keeps its texts" SANDMANN "$(done_of 20)"
+
+   echo "== rule removed, without description"
+   event 21 'Panda' PANDA null; sql "update events set origtitle = 'Panda (358)', ruleflg = 1 where eventid = 21"; planned 21 C Panda PANDA null
+   sql "delete from epgrules"; release; driver check >/dev/null
+   is "done entry" PANDA358 "$(done_of 21)"
+
+   echo "== rule removed, the VDR has stored the event before the epgd"
+   event 22 'Panda (359)' PANDA359 "'$long'"; planned 22 C Panda PANDA "'$long'"
+   sql "update events set updsp = unix_timestamp() - 2 where eventid = 22"
+   changed=$(($(date +%s) - 1005)); release; driver check >/dev/null
+   is "done entry" PANDA359 "$(done_of 22)"
 }
 
 : >"$WORK/log"
