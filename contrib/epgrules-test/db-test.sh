@@ -308,6 +308,20 @@ reapply()
         update events set title = 'Panda (358)', origtitle = null, ruleflg = null"
    driver check >/dev/null
    is "a timer for the repeat without done entry" 2 "$(sql "select count(*) from timers")"
+
+   echo "== rule stored right before a run of the search timers"
+   sql "delete from epgrules; delete from timers; delete from timersdone; delete from timersdonerules;
+        update events set title = 'Panda (358)', comptitle = 'PANDA358', origtitle = null, ruleflg = null; update searchtimers set lastrun = 0;
+        insert into timersdone (id, state, source, title, comptitle, shorttext, compshorttext, starttime)
+           values (20, 'R', 'epgd', 'Panda', 'PANDA', 'Folge 358', 'XFolge 358', $DAY)"
+   number; driver search >/dev/null
+   is "rule is applied" "Panda" "$(row 1 title)"
+   is "no timer for the recorded episode" 0 "$(sql "select count(*) from timers")"
+
+   # the same without the done entry, to be sure that the search timer finds the episode
+
+   sql "delete from timersdone"; driver search >/dev/null
+   is "a timer without the recorded episode" 1 "$(sql "select count(*) from timers")"
 }
 
 # ------------------------------------------

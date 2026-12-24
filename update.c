@@ -2004,6 +2004,12 @@ int cEpgd::updateSearchTimers(int force, const char* reason)
 {
    int hits {0};
 
+   // rules changed meanwhile: with the old texts the search timers would create timers for already recorded episodes.
+   //   If events are changed it's called again from there
+
+   if (checkEpgRules() > 0)
+      return done;
+
    updateRuleDones();
 
    // check existing, pending timers against updated epg

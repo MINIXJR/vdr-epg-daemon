@@ -410,8 +410,9 @@ export const sections = [
                <li>Nach dem Speichern wendet der epgd die Regeln auch auf die schon geladenen Sendungen an. Die Texte des Anbieters
                    bleiben erhalten: Wird eine Regel gelöscht oder abgeschaltet, stehen sie wieder da.</li>
                <li><b>Text ersetzen</b>: Der Treffer des Musters wird durch den Ersatztext ersetzt, ein leerer Ersatztext löscht ihn.
-                   <code>$1</code> steht für die erste Klammer des Musters.</li>
-               <li><b>Benannte Gruppen übernehmen</b>: Teile des Textes gehen in andere Felder, z.B.
+                   <code>$1</code> steht für die erste Klammer des Musters. Sind mehrere Felder angekreuzt, wird in jedem für sich
+                   ersetzt.</li>
+               <li><b>Benannte Gruppen übernehmen</b>: Teile eines Feldes gehen in andere Felder, z.B.
                    <code>^(?&lt;title&gt;Tatort): (?&lt;shorttext&gt;.*)$</code>. Möglich sind <code>title</code>,
                    <code>shorttext</code> und <code>description</code>. Mit <code>a</code> davor wird angehängt, mit <code>p</code>
                    davor vorangestellt (<code>ashorttext</code>, <code>pdescription</code>).</li>
@@ -429,7 +430,8 @@ export const sections = [
                    zweiter Timer entstehen.</li>
                <li><b>Vorschau</b> zeigt, was sich gegenüber den gespeicherten Regeln ändert. Sie speichert nichts.</li>
                <li><b>Importieren …</b> liest Regeln aus einer <code>regexp.conf</code> des VDR-Plugins epgfixer. Die übernommenen Regeln
-                   sind zuerst ausgeschaltet.</li>
+                   sind zuerst ausgeschaltet. Der Name ist der Kommentar über der Regel. Steht dieselbe Ersetzung für mehrere Felder
+                   direkt untereinander, wird daraus eine Regel.</li>
                <li>Die Muster sind reguläre Ausdrücke (PCRE2). Eine Regel, die für eine Sendung zu aufwendig ist, wird dort
                    übersprungen, der epgd schreibt eine Warnung ins Log.</li>
             </ul>
