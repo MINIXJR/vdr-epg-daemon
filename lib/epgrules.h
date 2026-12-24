@@ -78,6 +78,7 @@ class cEpgRules
       int apply(cEpgRuleEvent& event, std::set<long>* used = nullptr);
 
       bool empty() const { return rules.empty(); }
+      bool hasSource(const std::string& source) const;       // is there an active rule for it?
 
       // problems while applying the rules, one per rule until the next set()
 

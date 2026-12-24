@@ -248,7 +248,7 @@ class cEpgHttpd : public cFrame, public cWebTools, public cSystemNotification
       int exitRulesDb();
       std::vector<cEpgRule> loadEpgRules();
       int rulesOfRequest(json_t* jInData, std::vector<cEpgRule>& rules, json_t* response);
-      int forEachRuleEvent(std::function<void(const cEpgRuleEvent& event)> call);
+      int forEachRuleEvent(bool withDvb, std::function<void(const cEpgRuleEvent& event)> call);
 
       int doUsers(MHD_Connection* connection, json_t* obj);
       int doProxy(MHD_Connection* tcp, json_t* obj, MemoryStruct* data);
@@ -400,6 +400,7 @@ class cEpgHttpd : public cFrame, public cWebTools, public cSystemNotification
       cDbStatement* selectChannelList {};
       cDbStatement* selectRules {};
       cDbStatement* selectRuleEvents {};
+      cDbValue ruleSkipSource;
       cDbStatement* selectListById {};
       cDbStatement* updateMapByList {};
       cDbStatement* selectRecordingDirs {};

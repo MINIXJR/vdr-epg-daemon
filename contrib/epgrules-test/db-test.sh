@@ -6,7 +6,7 @@
 #   each with an own database <DB_NAME>_<group>, which are created if missing. The functions epglv and epglvr
 #   (mariadb-plugin-epglv) have to be installed at the server
 #
-#   db-test.sh [store|reapply ...]      default all
+#   db-test.sh [store|reapply|history|dvb ...]      default all
 #
 
 DB_HOST=${DB_HOST:-127.0.0.1}
@@ -21,7 +21,7 @@ if [ "$DB_PORT" = 3306 ] || [ "$DB_NAME" = epg2vdr ]; then
    exit 2
 fi
 
-GROUPS_ALL="store reapply history"
+GROUPS_ALL="store reapply history dvb"
 
 # without a group (internal: GROUP) build the driver and start all groups
 
@@ -373,6 +373,56 @@ history()
    is "channel" 20 "$(sql "select group_concat(doneid) from timersdonerules")"
    sql "delete from epgrules"; release; driver check >/dev/null
    is "rules removed" 0 "$(sql "select count(*) from timersdonerules")"
+}
+
+# ------------------------------------------
+# events of the broadcaster, stored by the VDR plugin epg2vdr
+
+dvb()
+{
+   reset
+   driver parse sngtv Ca 1 "$(xml 'Panda (358)' 'Folge 358' 'Text')"
+   sql "insert into events (eventid, channelid, source, updflg, version, tableid, useid, masterid, title, comptitle, shorttext, compshorttext, starttime, duration)
+           values (9, 'Cv', 'vdr', 'P', 1, 78, 9, 9, 'Panda (358)', 'PANDA358', 'Folge 358', 'FOLGE358', $DAY, 3600),
+                  (10, 'Cv', 'vdr', 'P', 1, 78, 10, 10, 'Panda (359)', 'PANDA359', 'Folge 359', 'FOLGE359', $DAY + 3600, 3600);
+        update events set updsp = 1000"
+   org=$(sums)
+   sql "insert into timersdone (id, state, source, title, comptitle, shorttext, compshorttext, timerid, starttime)
+           values (10, 'C', 'epgd', 'Panda (358)', 'PANDA358', 'Folge 358', 'FOLGE358', 100, $DAY);
+        insert into timers (id, vdruuid, eventid, channelid, evtstarttime, source, type, state, action, active, day, starttime, endtime, file, doneid, weekdays, inssp)
+           values (100, 'uuidA', 9, 'Cv', $DAY, 'epgd', 'R', 'P', 'A', 1, unix_timestamp(from_unixtime($DAY, '%Y-%m-%d')), 1155, 1310, 'Panda', 10, 0, unix_timestamp())"
+
+   echo "== rule for DVB only"
+   rule 1 title '\\s*\\(\\d+\\)\$' 1 '' '' '' vdr
+   is "changed" "changed: 2" "$(driver check | grep changed)"
+   is "DVB, external event untouched" "Panda (358),Panda,Panda" "$(sql "select group_concat(title order by eventid) from events")"
+   is "original" "1 Panda (358) PANDA" "$(row 9 "concat_ws(' ', ruleflg, origtitle, comptitle)")"
+   is "useevents" Panda "$(sql "select sub_title from useevents where cnt_eventid = 9")"
+   is "done entry of the planned timer" "C PANDA Panda (358)" "$(sql "select concat_ws(' ', state, comptitle, title) from timersdone where id = 10")"
+
+   echo "== for all"
+   sql "update epgrules set sources = 'extern,vdr'"; release
+   is "changed" "changed: 1" "$(driver check | grep changed)"
+
+   echo "== rule for external sources only"
+   sql "update epgrules set sources = 'extern'"; release
+   is "DVB restored" "changed: 2" "$(driver check | grep changed)"
+   is "titles" "Panda,Panda (358),Panda (359)" "$(sql "select group_concat(title order by eventid) from events")"
+
+   echo "== rule removed"
+   sql "delete from epgrules"; release; driver check >/dev/null
+   is "all data as before" "$org" "$(sums)"
+
+   echo "== event stored by the VDR meanwhile"
+   sql "update parameters set value = 0 where name = 'epgRulesDonesSince'; update events set updsp = 1000"
+   rule 1 title '\\s*\\(\\d+\\)\$' 1 '' '' '' vdr
+   sql "delimiter //
+        create trigger vdr_test after update on parameters for each row begin
+           if new.name = 'epgRulesDonesSince' then update events set title = 'Neu', updsp = 2000 where eventid = 10; end if; end//"
+   driver check >/dev/null
+   sql "drop trigger vdr_test"
+   is "isn't overwritten" "Panda,Neu" "$(sql "select group_concat(title order by eventid) from events where source = 'vdr'")"
+   is "applied" 1 "$(sql "select count(*) from parameters a, parameters b where a.name = 'epgRulesVersion' and b.name = 'epgRulesApplied' and a.value = b.value")"
 }
 
 : >"$WORK/log"

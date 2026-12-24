@@ -306,8 +306,6 @@ class cEpgd : public cFrame, public cSystemNotification
       int exitRulesDb();
       int loadEpgRules();
       int applyEpgRules(cDbRow* event);
-      void restoreOriginals(cDbRow* event);
-      void setCompFields(cDbRow* event);
       int checkEpgRules(bool updateFollows = false);
       int reapplyEpgRules();
       int updateDonesOfRules();
@@ -325,5 +323,6 @@ class cEpgd : public cFrame, public cSystemNotification
       cDbTable* doneRulesDb {};
       cDbStatement* selectRuleDones {};
       cDbValue firstDoneId;
+      cDbValue readUpdSp;
       long lastRuleDoneId {na};             // checked up to this one, na -> check all
 };

@@ -20,6 +20,7 @@
 #include "lib/wol.h"
 
 #include "epgd.h"
+#include "lib/epgrulerow.h"
 
 //***************************************************************************
 // Class cEpgd

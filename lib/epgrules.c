@@ -71,6 +71,9 @@ struct cEpgRules::Compiled
    bool off {false};
    uint64_t time {0};            // [µs]
    uint64_t events {0};
+
+   bool isFor(const std::string& source) const           // 'extern': all but the events of the broadcasters
+   { return sources.count(source) || (source != "vdr" && sources.count("extern")); }
 };
 
 //***************************************************************************
@@ -383,6 +386,21 @@ int cEpgRules::set(const std::vector<cEpgRule>& list, std::vector<std::string>& 
 }
 
 //***************************************************************************
+// Has Source
+//***************************************************************************
+
+bool cEpgRules::hasSource(const std::string& source) const
+{
+   for (const auto& rule : rules)
+   {
+      if (rule->isFor(source))
+         return true;
+   }
+
+   return false;
+}
+
+//***************************************************************************
 // Failed - note the first problem of each rule
 //***************************************************************************
 
@@ -421,7 +439,7 @@ int cEpgRules::apply(cEpgRuleEvent& event, std::set<long>* used)
 
    for (auto& rule : rules)
    {
-      if (!event.source.empty() && !rule->sources.count(event.source) && (event.source == "vdr" || !rule->sources.count("extern")))
+      if (!event.source.empty() && !rule->isFor(event.source))
          continue;
 
       if (!rule->channels.empty() && !rule->channels.count(event.channelId))
