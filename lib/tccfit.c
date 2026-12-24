@@ -611,3 +611,27 @@ std::vector<cTccCopy> evalCopies(const cTccState& state, time_t now)
 
    return copies;
 }
+
+//***************************************************************************
+// Is Moving
+//***************************************************************************
+
+bool isMoving(const cTccState& state, const cTccCopy& c, time_t now)
+{
+   if (c.action == cTccCopy::caDeleteOld)
+      return true;
+
+   if (c.action != cTccCopy::caWait)
+      return false;
+
+   // the copy is taken when the VDR runs, epgd wakes it up 'wakeupHours' before the start at the latest
+
+   time_t since = c.copy.inserted;
+   auto vdr = state.vdrs.find(c.copy.vdrUuid);
+   long hours = c.copy.wakeupHours == na ? state.wakeupHours : c.copy.wakeupHours;
+
+   if (hours > 0 && vdr != state.vdrs.end() && vdr->second.hasMac)
+      since = std::max(since, (time_t)(c.copy.startTime - hours * tmeSecondsPerHour));
+
+   return now < since + tccTakeTime;
+}

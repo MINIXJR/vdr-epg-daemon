@@ -2205,7 +2205,6 @@ int cSearchTimer::checkTimerConflicts(std::string& mailBody)
 {
    int count = 0;
    cTccState state;
-   std::set<long> moving;     // done ids of the timers which are just moved
 
    tell(eloSearch, "TCC: Starting timer conflict check");
    mailBody = "";
@@ -2213,18 +2212,24 @@ int cSearchTimer::checkTimerConflicts(std::string& mailBody)
    if (loadTccState(state) != success)
       return fail;
 
-   for (const auto& c : evalCopies(state, time(0)))
-      if (c.action == cTccCopy::caDeleteOld || (c.action == cTccCopy::caWait && c.copy.inserted > time(0) - tccCheckInterval))
-         moving.insert(c.old.doneId);
+   time_t now = time(0);
+
+   // check without the timers which are just moved, if the target VDR doesn't take the copy
+   //   a later check reports the conflict
+
+   for (const auto& c : evalCopies(state, now))
+   {
+      if (!isMoving(state, c, now))
+         continue;
+
+      std::vector<cTccTimer>& timers = state.timers[c.old.vdrUuid];
+
+      timers.erase(std::remove_if(timers.begin(), timers.end(),
+                                  [&c](const cTccTimer& t) { return t.id == c.old.id; }), timers.end());
+   }
 
    for (const auto& conflict : findConflicts(state))
    {
-      // wait until the target VDR has taken the timer, if it doesn't the next check reports the conflict
-
-      if (std::any_of(conflict.timers.begin(), conflict.timers.end(),
-                      [&moving](const cTccTimer& t) { return moving.count(t.doneId); }))
-         continue;
-
       if (std::all_of(conflict.timers.begin(), conflict.timers.end(), [](const cTccTimer& t) { return t.reported; }))
          continue;
 
