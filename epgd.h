@@ -20,6 +20,7 @@
 #include "lib/epgservice.h"
 #include "lib/configuration.h"
 #include "lib/searchtimer.h"
+#include "lib/epgrules.h"
 
 #include "epgdconfig.h"
 #include "series.h"
@@ -297,4 +298,24 @@ class cEpgd : public cFrame, public cSystemNotification
       static bool searchTimerTrigger;
       static bool recTableFixTrigger;
       static bool eloquenceTrigger;
+
+      // EPG rules, see rules.c
+      //  - append new members only at the end, already installed plugins access the ones above
+
+      int initRulesDb();
+      int exitRulesDb();
+      int loadEpgRules();
+      int applyEpgRules(cDbRow* event);
+      void restoreOriginals(cDbRow* event);
+      void setCompFields(cDbRow* event);
+      int checkEpgRules(bool updateFollows = false);
+      int reapplyEpgRules();
+
+      cEpgRules epgRules;
+      long epgRulesVersion {na};            // of the loaded rules
+
+      cDbTable* rulesDb {};
+      cDbStatement* selectRules {};
+      cDbStatement* selectRuleEvents {};
+      cDbStatement* updateRuleEvent {};
 };

@@ -925,6 +925,8 @@ int cEpgd::initDb()
    if (loadChannelmap() == success)
       applyChannelmapChanges();
 
+   status += initRulesDb();
+
    initPluginDb();
 
    // --------------------------
@@ -1073,6 +1075,7 @@ int cEpgd::exitDb()
 {
    exitPluginDb();
    exitScrapers();
+   exitRulesDb();
 
    search->exitDb();
    cParameters::exitDb();
@@ -1598,6 +1601,7 @@ void cEpgd::loop()
    time_t lastWakeupCheckAt {0};
    time_t lastDistributionAt {0};
    time_t lastChannelListCheckAt {0};
+   bool checkRules {true};
 
    shutdown = false;
 
@@ -1649,7 +1653,7 @@ void cEpgd::loop()
          if (!dbConnected())
             continue;
 
-         // eloquence, cache path or channelmap changed by the webif
+         // eloquence, cache path, channelmap or EPG rules changed by the webif
 
          if (eloquenceTrigger)
          {
@@ -1657,6 +1661,17 @@ void cEpgd::loop()
             loadEloquence();
             loadCachePath();
             reloadChannelmap();
+            checkRules = true;
+         }
+
+         // apply the EPG rules if changed, also after the start
+
+         if (checkRules)
+         {
+            checkRules = false;
+            setState(Es::esBusyMatch, 0, no);
+            checkEpgRules();
+            setState(Es::esStandby, 0, no);
          }
 
          // distribute the timers, before the conflict check to report only the remaining conflicts
@@ -1821,8 +1836,14 @@ void cEpgd::loop()
             continue;
 
       if (!doShutDown())
+         checkEpgRules(true);                   // rules changed meanwhile
+
+      if (!doShutDown())
          if (update() != success)               // update epg data
             continue;
+
+      if (!doShutDown())
+         checkEpgRules(true);                   // rules changed during the update
 
       if (!doShutDown())
          updateEpisodes();                      // update constabel episodes
@@ -2149,9 +2170,12 @@ int cEpgd::parseEvent(cDbRow* event, xmlNode* node)
    char* images {};
    char* imagetype {};
    int imgCnt  {0};
-   std::string comp;
 
    cSystemNotification::check();
+
+   // fields which are not delivered (again) keep the value of the provider, not the corrected one
+
+   restoreOriginals(event);
 
    for (xmlNodePtr n = node->xmlChildrenNode; n; n = n->next)
    {
@@ -2184,28 +2208,10 @@ int cEpgd::parseEvent(cDbRow* event, xmlNode* node)
       xmlFree(content);
    }
 
-   // compressed
+   // correct the data by the rules of the user
 
-   if (!eventsDb->isNull("TITLE"))
-   {
-      comp = eventsDb->getStrValue("TITLE");
-      prepareCompressed(comp);
-      eventsDb->setValue("COMPTITLE", comp.c_str());
-   }
-
-   if (!eventsDb->isNull("SHORTTEXT"))
-   {
-      comp = eventsDb->getStrValue("SHORTTEXT");
-      prepareCompressed(comp);
-      eventsDb->setValue("COMPSHORTTEXT", comp.c_str());
-   }
-
-   if (!eventsDb->isNull("LONGDESCRIPTION"))
-   {
-      comp = eventsDb->getStrValue("LONGDESCRIPTION");
-      prepareCompressed(comp);
-      eventsDb->setValue("COMPLONGDESCRIPTION", comp.c_str());
-   }
+   applyEpgRules(event);
+   setCompFields(event);
 
    // image references
 

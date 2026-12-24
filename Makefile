@@ -45,7 +45,7 @@ endif
 
 # object files
 
-OBJS += main.o update.o plugin.o epgdconfig.o channelmap.o channelmapfile.o series.o svdrpclient.o episode.o
+OBJS += main.o update.o rules.o plugin.o epgdconfig.o channelmap.o channelmapfile.o series.o svdrpclient.o episode.o
 OBJS += tvdbmanager.o moviedbmanager.o
 
 OBJS += lib/fuzzy.o scraper/tvdbscraper/tvdbscraper.o scraper/tvdbscraper/tvdbv4.o
@@ -161,6 +161,7 @@ main.o			 :  main.c        	 $(HEADER)
 series.o		    :  series.c      	 $(HEADER) series.h
 svdrpclient.o   :  svdrpclient.c 	 $(HEADER) svdrpclient.h
 update.o        :  update.c      	 $(HEADER)
+rules.o         :  rules.c       	 $(HEADER)
 plugin.o        :  plugin.c      	 $(HEADER)
 epgdconfig.o    :  epgdconfig.c  	 $(HEADER) epgdconfig.h Make.config
 httpd.o         :  httpd.c       	 $(HEADER) httpd.h channelmapfile.h
