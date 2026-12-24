@@ -22,6 +22,7 @@ Die Dokumentation für epgd, epg2vdr und scraper2vdr steht im [Wiki](https://git
 | `pr/timer-distribution` | Timer ohne festen VDR automatisch so auf die VDRs verteilen, dass möglichst keine Konflikte entstehen, auch nachträglich (abschaltbar) | `all-fixes` | `fix/eventid-no-writeback` |
 | `pr/webif-timer-defaults` | Vorgaben für Priorität, Lebensdauer und Weckzeit neuer Timer | – | – |
 | `pr/webif-quick-select` | WebIf: einheitlich „Schnellwahl“ statt „Schnellzeiten“ | – | – |
+| `pr/channelmap-rename-vdr` | Änderungen der `channelmap.conf`: Timer wandern nicht mehr auf einen falschen Kanal, wenn Kanäle zugleich entfernt und angelegt werden | – | – |
 | `pr/import-epgsearchdone-config` | `epgsearchdone.pl` liest den Zugang zur Datenbank aus der `epgd.conf` | – | – |
 
 `pr/webif-timer-defaults` liegt bei horchi als PR #34.

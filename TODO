@@ -64,16 +64,6 @@ Erste Spalte 'Backend', Zweite Spalte 'Frontend'
      -> ebenfalls aus epgd.conf lesen
    epgd-import-epglv meldet sich als root an, ohne MYSQL_PWD auch mit 'epg' -> ohne Vorgabe, damit die Anmeldung per Socket gilt
 
-++ Wiki im epgd-Fork (MINIXJR/vdr-epg-daemon) als Nutzer-Doku für alle drei Forks (2026-12-21)
-   Ein gemeinsames Wiki statt je Fork: Funktionen betreffen meist epgd, epg2vdr und scraper2vdr zugleich
-   READMEs von epg2vdr und scraper2vdr verlinken dorthin, README-Tabelle bleibt die Übersicht der Branches
-   Seiten nach Funktion, nicht nach Branch: was sie tut, Einstellungen, Installationsreihenfolge, Grenzen, zugehörige Branches
-     z.B. Gemeinsame Aufnahmeordner, Konfliktprüfung, Fehlerzähler, Installation und Reihenfolge
-   Sprache Deutsch
-   Vor dem ersten Eintrag: Settings -> Features -> Wikis -> 'Restrict editing to collaborators only' setzen
-   Hilfetexte im WebIf (help.de.js) bleiben im Code, das Wiki ersetzt sie nicht
-   Achtung: Wiki ist ein eigenes Repository, wandert nicht mit den Branches mit
-
 ++ Doppelte Titel einer Serie teilen sich eine Zeile in 'episodes' (gefunden 2026-12-10)
    Ursache: Primärschlüssel compname + comppartname + lang, Staffel/Folge/Nummer gehören nicht dazu
      -> storeToTable() findet beim zweiten gleichen Titel die Zeile des ersten und überschreibt sie,
@@ -106,6 +96,11 @@ Erste Spalte 'Backend', Zweite Spalte 'Frontend'
  Fertig:
 -----------------------------------
 
+== Timer entfernter Kanäle wanderten auf einen falschen Kanal (pr/channelmap-rename-vdr, 2026-12-24)
+   -> Kanäle ohne Anbieter haben alle dieselbe externe ID, daran ist eine geänderte Kanal-ID nicht zu erkennen
+      Kandidat für die monatliche Bugfix-Liste (Code von horchi)
+== Wiki im epgd-Fork (MINIXJR/vdr-epg-daemon) als Nutzer-Doku für alle drei Forks (2026-12-24)
+   -> Achtung: eigenes Repository, wandert nicht mit den Branches mit; bei Änderungen an Funktionen nachziehen
 == Timer automatisch auf die VDRs verteilen (pr/timer-distribution, Parameter timerDistribution im Tab System, 2026-12-24)
    -> neue Timer ohne festen VDR bekommen einen VDR ohne Konflikt, spätere Konflikte löst epgd durch Verschieben
       Entwurf: docs/superpowers/specs/2026-12-23-timer-distribution-design.md
