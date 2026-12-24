@@ -12,17 +12,9 @@ Erste Spalte 'Backend', Zweite Spalte 'Frontend'
  TODOs
 -----------------------------------
 
-++ channelmap (Zuordnung der EPG Quellen zu den Kanälen, bisher nur /etc/epgd/channelmap.conf) im WEBIF bearbeiten
-    - je Kanal der zentralen Kanalliste die Quellen mit externer ID, Merge und VPS ändern, hinzufügen und entfernen
-    - Kanäle ohne Zuordnung kennzeichnen, z.B. nach einem Import von channelpedia
-    - auch Kanäle ohne Zuordnung mit Namen und Logo anzeigen (epghttpd sucht den Logo-Namen bisher nur in der channelmap)
-    -> klären: Datei oder DB als Original (loadChannelmap() löscht Zeilen, die nicht in der Datei stehen), Kommentare der Datei
-       erhalten, epgd nach dem Speichern zum Neuladen anstoßen
-    -> klären: Auswahl pro User ermöglichen
-
 ++ WEBIF Seite zum bearbeiten der Aufnahmen (Name, Genre, Category, Serien-Titel, User-ScrapIDs)
    Bearbeitung auch in Gruppen also mit einem Dialog für alle ausgewählten, für ganze Folgen einer Serie oder Staffel
-    -> klären, wie wird das zu den Aufzeichnungen auf der Platte asugerollt
+    -> klären, wie man das zu den Aufzeichnungen auf der Platte ausrollt
 ++ Dialog zur Scrap-Zuordnung einer Aufnahme im WEBIF (Film/Serie/Episode suchen bzw. ID eingeben)
    epghttpd setzt SCRINFOMOVIEID/SCRINFOSERIESID/SCRINFOEPISODEID und SCRNEW = 1 in recordinglist, epgd scrapt neu
    -> ersetzt die scrapinfo Dateien (bisher nur über scraper2vdr eingelesen)
@@ -55,15 +47,6 @@ Erste Spalte 'Backend', Zweite Spalte 'Frontend'
      -> immer aktuell, keine neuen Tabellen; Adresse und Zugangsschlüssel liegen in parameters (webifUrl, vdrToken)
    Entwurf: docs/superpowers/specs/2026-12-22-timer-conflict-osd-design.md
    Installiert auf allen VDRs, Seite am Fernseher getestet; offen: Meldung am Fernseher noch nicht gesehen
-
--- Timer automatisch auf die VDRs verteilen (2026-12-23)
-   Branch pr/timer-distribution, Parameter timerDistribution (Tab System), aus nach der Installation
-   Neue Timer ohne festen VDR bekommen einen VDR ohne Konflikt, spätere Konflikte löst epgd durch Verschieben
-   Entwurf: docs/superpowers/specs/2026-12-23-timer-distribution-design.md
-   Braucht epg2vdr mit pr/delete-last-timer: sonst trägt ein VDR seinen einzigen Timer wieder ein, statt ihn zu löschen
-   Offen: installieren, einschalten, Suchtimer mit unnötig festem VDR auf 'Auto' stellen
-   Bekannt: löscht der User eine Kopie und der Konflikt besteht nach 2 Tagen noch (epg2vdr hat die Zeile dann entfernt),
-     wird noch einmal verschoben; entfällt eine Sendung während der Verschiebung, kann 'kein Ersatz gefunden' zu viel gemeldet werden
 
 ++ Timerdialog im OSD von epg2vdr: Speichern löscht den Timer immer und legt ihn neu an, auch ohne VDR-Wechsel (2026-12-22)
    Ursache: toRow() setzt TYPE nicht, modifyTimer() hält das für einen Wechsel des Typs
@@ -119,17 +102,16 @@ Erste Spalte 'Backend', Zweite Spalte 'Frontend'
      - Namenssuche grep -i "'Name'" ohne Anker und ohne Escaping ('.', '+'), kann mehrere Zeilen treffen
      - Temp-Datei unter /tmp, 'echo -e' unter /bin/sh
 
---------------------------------------------------------
-Braucht man dass wirklich?
---------------------------------------------------------
-
-++ Titel (Namen des Aufzeichnung) im Timer-Dialog bearbeitbar machen
-    -> http://www.vdr-portal.de/board1-news/board2-vdr-news/p1269286-announce-easteregg-epgd-epghttpd-1-0-0-beta1-jetzt-mit-web-serientimer-unterst%C3%BCtzung/#post1269286
-
 -----------------------------------
  Fertig:
 -----------------------------------
 
+== Timer automatisch auf die VDRs verteilen (pr/timer-distribution, Parameter timerDistribution im Tab System, 2026-12-24)
+   -> neue Timer ohne festen VDR bekommen einen VDR ohne Konflikt, spätere Konflikte löst epgd durch Verschieben
+      Entwurf: docs/superpowers/specs/2026-12-23-timer-distribution-design.md
+      Braucht epg2vdr mit pr/delete-last-timer: sonst trägt ein VDR seinen einzigen Timer wieder ein, statt ihn zu löschen
+      Bekannt: löscht der User eine Kopie und der Konflikt besteht nach 2 Tagen noch (epg2vdr hat die Zeile dann entfernt),
+        wird noch einmal verschoben; entfällt eine Sendung während der Verschiebung, kann 'kein Ersatz gefunden' zu viel gemeldet werden
 == Massen-Rescrap von Aufnahmen blockierte die Timer-Aufträge von epg2vdr stundenlang (gefunden 2026-12-10)
    -> nur noch vorhandene Aufnahmen bekannter VDRs werden neu markiert (2026-12-21: 1937 statt 18867)
    -> Scraping in Etappen von etwa 60 s mit Commit, dazwischen mindestens 30 s Pause für die VDRs (pr/recording-rescrap, 2026-12-21)
@@ -143,6 +125,8 @@ Braucht man dass wirklich?
    -> gelöst mit der epg2vdr Option UseCommonRecFolder = 'automatisch (Netzlaufwerke)' (pr/common-recordings, 2026-12-21)
       Aufnahmen im Video-Verzeichnis eines anderen VDR listet nur dieser, erkannt am Mount (host:/verzeichnis)
       bei 'nein' und 'ja' bleibt es beim bisherigen Verhalten
+== channelmap (Zuordnung der EPG Quellen zu den Kanälen) im WEBIF auf der Kanäle-Seite bearbeiten
+    - Original bleibt /etc/epgd/channelmap.conf, epghttpd ändert nur die betroffenen Zeilen, epgd lädt sie danach neu (SIGURG)
 == Halbautomatischer Abgleich mit yavdr channel Quelle (Import von channelpedia auf der Kanäle-Seite)
 == Kanalliste zentral pflegen und per epg2vdr an die VDRs ausrollen (Plugin-API, nicht SVDRP/channels.conf)
    Datenmodell (epg.dat, DB_API erhöhen):

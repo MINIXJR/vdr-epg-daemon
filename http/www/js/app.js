@@ -1,11 +1,12 @@
 // EPGd web interface – entry point (layout, menu, hash routing)
 
 import { state, rights, hasRight } from './state.js';
-import { log } from './api.js';
+import { get, log } from './api.js';
 import { loadProfile, loadChannels, loadVdrs, selectVdr } from './data.js';
 import { ensureLogin, logout, showLoginForm } from './session.js';
 import { busy, toastError, confirmBox } from './ui.js';
 import { icon } from './icons.js';
+import { epgdInfo, shortVersion } from './vdrstate.js';
 import { apply as applyTheme, getTheme, cycleMode } from './theme.js';
 import * as pageOverview from './pages/overview.js';
 import * as pageNow from './pages/now.js';
@@ -52,6 +53,11 @@ function buildLayout() {
    ).appendTo(document.body);
 
    $content = $('<main class="content" id="content">').appendTo(document.body);
+
+   $('<footer class="statusbar">').append(
+      $('<span class="ov-dot">').hide(),
+      $('<span class="sb-text">'),
+      $('<span class="sb-version">')).appendTo(document.body);
 
    $(document).on('click', '.nav a', () => $('body').removeClass('nav-open'));
 
@@ -119,6 +125,41 @@ function renderVdrs() {
 
    $sel.val(state.currentVdr?.uuid || '');
    $('.vdr-select').toggle(Object.keys(state.vdrs).length > 0);
+}
+
+// ---------------------------------------------------------------------------
+// status bar – state of the epgd (left) and its version (right)
+
+const EPGD_REFRESH = 30;      // seconds
+
+async function updateStatusbar() {
+   const $bar = $('.statusbar');
+   let cls = 'vs-off';
+   let text = 'epgd: Status nicht verfügbar';
+   let version = '';
+   let fullVersion = '';
+
+   if (state.login.rights) {
+      try {
+         const v = (await get('data/vdrs?all=1')).vdrs?.epgd;
+
+         if (v) {
+            const st = epgdInfo(v);
+            cls = st.cls;
+            text = [v.name, st.status, st.wait].filter(Boolean).join(' · ');
+            version = shortVersion(v);
+            fullVersion = v.version || '';
+         }
+      }
+      catch (e) { /* shown as not available */ }
+   }
+
+   if (!state.login.rights)                  // not logged in (or logged out meanwhile)
+      text = version = fullVersion = '';
+
+   $bar.find('.ov-dot').attr('class', 'ov-dot ' + cls).toggle(!!text);
+   $bar.find('.sb-text').text(text).attr('title', text);          // may be cut on small displays
+   $bar.find('.sb-version').text(version).attr('title', fullVersion);
 }
 
 // ---------------------------------------------------------------------------
@@ -202,6 +243,7 @@ async function init() {
 
    $(window)
       .on('hashchange', route)
+      .on('login:changed', updateStatusbar)
       .on('login:changed', () => {
          $('dialog.dlg-event').each(function () { this.close(); });
          state.login.rights ? busy(reloadUserData()).catch(toastError) : (renderMenu(), renderVdrs(), route(), ensureLogin());
@@ -221,6 +263,9 @@ async function init() {
    catch (e) {
       toastError(e);
    }
+
+   setInterval(() => { if (!document.hidden) updateStatusbar(); }, EPGD_REFRESH * 1000);
+   $(document).on('visibilitychange', () => { if (!document.hidden) updateStatusbar(); });
 
    setInterval(() => loadProfile().catch(() => {}), 3600000);
 }

@@ -26,8 +26,12 @@
 #include "lib/searchtimer.h"
 
 #include <atomic>
+#include <map>
+#include <set>
 #include <string>
 #include <vector>
+
+#include "channelmapfile.h"
 
 //***************************************************************************
 // Host Probe
@@ -158,6 +162,7 @@ class cEpgHttpd : public cFrame, public cWebTools, public cSystemNotification
       MHD_Result serveRemote(MHD_Connection* tcp, const char* url);
       static void stopRemoteTunnels();
       static void hlsHousekeeping(int all = 0);
+      void loadHlsPath();
       static json_t* streamParameterOptions(const char* name);
       void initLiveStreamUrl();
       int doHitKey(MHD_Connection* tcp, json_t* obj);
@@ -169,6 +174,17 @@ class cEpgHttpd : public cFrame, public cWebTools, public cSystemNotification
       int deleteVdrs(json_t* jInData, json_t* response);
       int saveVdr(json_t* jInData, json_t* response);
       int saveChannelList(json_t* jInData, json_t* response);
+      int saveChannelMap(json_t* jInData, json_t* response);
+
+      struct ChannelMapChanges
+      {
+         std::map<std::string,std::vector<cChannelMapFile::Source>> channels;   // new sources by channel
+         std::set<std::string> disable;                                         // comment out
+         std::set<std::string> enable;                                          // activate, if commented out
+      };
+
+      int checkChannelMap(json_t* jMap, cChannelMapFile& file, ChannelMapChanges& changes, json_t* response);
+      int storeChannelMap(cChannelMapFile& file, const ChannelMapChanges& changes, json_t* response, std::string& error);
       int initChannelList(json_t* jInData, json_t* response);
       int storeDoneTimers(json_t* jInData, json_t* response);
       int storeTimerJob(json_t* jobj, json_t* obj);
@@ -208,6 +224,8 @@ class cEpgHttpd : public cFrame, public cWebTools, public cSystemNotification
       int doImage(MHD_Connection* connection, json_t* obj, MemoryStruct* data);
       int doEpgImage(MemoryStruct* data, int useId, int lfn = 0);
       int doRecImage(MemoryStruct* data, const char* imgKey, int lfn = 0);
+      std::string getLogoDir();
+      std::string getChannelName(const char* id);
       int doChannelLogo(MHD_Connection* connection, json_t* obj, MemoryStruct* data);
       int doChannelLogoInfo(MHD_Connection* connection, json_t* obj);
       int doMovieMedia(MHD_Connection* connection, json_t* obj, MemoryStruct* data);
@@ -218,6 +236,7 @@ class cEpgHttpd : public cFrame, public cWebTools, public cSystemNotification
       int doChannels(MHD_Connection* connection, json_t* obj);
       int doVdrs(MHD_Connection* connection, json_t* obj);
       int doChannelList(MHD_Connection* tcp, json_t* obj);
+      int doChannelMap(MHD_Connection* tcp, json_t* obj);
       int doUsers(MHD_Connection* connection, json_t* obj);
       int doProxy(MHD_Connection* tcp, json_t* obj, MemoryStruct* data);
       int doLog(MHD_Connection* tcp, json_t* obj);
@@ -361,6 +380,7 @@ class cEpgHttpd : public cFrame, public cWebTools, public cSystemNotification
       cDbStatement* selectActiveVdrs {};
       cDbStatement* selectMasterVdr {};
       cDbStatement* selectChannelList {};
+      cDbStatement* selectListById {};
       cDbStatement* updateMapByList {};
       cDbStatement* selectRecordingDirs {};
       cDbStatement* selectRecordingByPath {};

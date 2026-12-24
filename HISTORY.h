@@ -4,8 +4,8 @@
  * -----------------------------------
  */
 
-#define _VERSION     "1.4.33"
-#define VERSION_DATE "22.12.2026"
+#define _VERSION     "1.4.38"
+#define VERSION_DATE "24.12.2026"
 #define DB_API       9
 
 #ifdef GIT_REV
@@ -16,6 +16,26 @@
 
 /*
  * ------------------------------------
+
+2026-12-24: version 1.4.38 (horchi)
+   - Added: webif, edit the EPG sources of the channels (channelmap.conf)
+   - Change: epgd, reload of the channelmap without restart
+   - Bugfix: channel mappings got lost on syntax errors in the channelmap.conf
+   - Bugfix: timers moved to another channel if its EPG source was assigned to that channel
+
+2026-12-24: version 1.4.37 (horchi)
+   - Added: webif, settings for the paths of channel logos, cache and browser streams
+   - Added: epghttpd, option -w for the path of the web files
+
+2026-12-23: version 1.4.36 (horchi)
+   - Change: webif, state of the epgd moved to a new status bar, with version
+
+2026-12-23: version 1.4.35 (horchi)
+   - Added: webif, state of the epgd in the menu bar
+
+2026-12-22: version 1.4.34 (horchi)
+   - Change: channelmap, new channels take the order of the central channel list
+   - Change: updated project links in README
 
 2026-12-22: version 1.4.33 (horchi)
    - Added: webif, central channel list with groups for all VDRs (needs epg2vdr >= 1.2.29)

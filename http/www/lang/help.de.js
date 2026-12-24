@@ -14,6 +14,7 @@ export const sections = [
          </ul>
          <h4>Bedienung</h4>
          <ul>
+            <li>Die <b>Statusleiste</b> unten zeigt links den Status des <b>epgd</b> (grün: bereit, gelb: beschäftigt, grau: nicht verbunden) und rechts seine Version.</li>
             <li>Oben rechts wählst du den <b>VDR</b>, auf dem umgeschaltet bzw. abgespielt wird.</li>
             <li>Ein Klick auf eine Sendung öffnet die <b>Detailansicht</b> – in der Zeitleiste je nach Einstellung das <b>Infofeld</b>.</li>
             <li>Ein Klick auf das Sender-Logo in der Programm-Ansicht springt ins Magazin zu diesem Sender,
@@ -358,6 +359,14 @@ export const sections = [
                    des OSD, er wird hier nur angezeigt.</li>
                <li>Rechts stehen die Quellen des Kanals mit ihrem Merge-Wert aus der channelmap
                    (0 kein Merge, 1 führend, 2 Fallback, 3 Fallback + Bilder, siehe <i>EPG Merge</i>).</li>
+               <li><b>EPG-Quellen</b>: Das Stift-Symbol eines Kanals ordnet ihm die Quellen zu, mit der ID des Kanals beim Anbieter,
+                   Merge und VPS. Für tvm und sngtv holt der epgd täglich deren Kanallisten: das ID-Feld sucht darin nach Name
+                   oder ID, die besten Treffer für den Kanal stehen oben. Kanäle ohne Zuordnung sind markiert, <i>Ohne EPG-Quelle</i> zeigt nur diese. Beim Speichern
+                   werden nur die betroffenen Zeilen der <code>channelmap.conf</code> geändert, die vorherige Fassung bleibt als
+                   <code>channelmap.conf.bak</code> erhalten. Der epgd lädt die Sendungen der geänderten Quellen danach neu.</li>
+               <li>Wird ein Kanal aus der Liste entfernt, werden seine Zeilen in der <code>channelmap.conf</code> mit
+                   <code>//-</code> auskommentiert und bei seiner Rückkehr wieder aktiviert. Bei Kanälen unter <i>Nicht in der
+                   Kanalliste</i> geht das über das Papierkorb-Symbol.</li>
                <li>Ein Klick auf das Logo zeigt, wie es gesucht wird (Schlüssel, Verzeichnis, Datei).</li>
                <li>Filter und die Aktionen <i>Alle sichtbar</i> / <i>Alle ausblenden</i> wirken auf die gefilterten Kanäle.</li>
             </ul>
@@ -376,7 +385,7 @@ export const sections = [
                    vorhandener Kanäle bleibt erhalten. Kanäle, die schon in der Liste sind, sind als <i>vorhanden</i> markiert.
                    Radio, verschlüsselte und vorhandene Kanäle lassen sich ein- und ausblenden. Der Filter ist ein regulärer
                    Ausdruck für Name oder Gruppe (z.B. <code>^sat|hd$</code>). Übernommen wird erst mit dem Speichern. EPG vom
-                   epgd bekommen neue Kanäle nur, wenn sie in der <code>channelmap.conf</code> einer Quelle zugeordnet sind.</li>
+                   epgd bekommen neue Kanäle nur, wenn ihnen eine EPG-Quelle zugeordnet ist.</li>
                <li>Das Papierkorb-Symbol entfernt einen Kanal beim nächsten Speichern aus der Liste, bis dahin lässt es sich
                    zurücknehmen. Auf den VDRs wird er nur gelöscht, wenn das dort eingeschaltet ist.</li>
                <li><b>Vom VDR übernehmen</b> ersetzt die Liste durch die des Master-VDR, inkl. dessen Reihenfolge und Gruppen.</li>
@@ -607,11 +616,21 @@ export const sections = [
          </div>
          <div id="h_p_logo" class="help-param">
             <h5>Kanallogos</h5>
-            <p>Die Logos liegen im Verzeichnis <code>channellogos</code> der Weboberfläche. Der Dateiname ist der
+            <p>Die Logos liegen im angegebenen <i>Verzeichnis</i> auf dem epgd-Host (absoluter Pfad), ohne Angabe im
+            Verzeichnis <code>channellogos</code> der Weboberfläche. Der Dateiname ist der
             Kanalname, bzw. mit <i>über die Kanal-ID</i> die Kanal-ID (z.B. <code>s19.2e-1-1019-10301.png</code>), in Klein-
             oder – eingeschaltet – Großbuchstaben, dazu die <i>Dateiendung</i> (Standard <code>png</code>; bei <code>svg</code>
             wird ersatzweise auch <code>png</code> gesucht). <i>Kanalname neben dem Logo</i> zeigt zusätzlich den Namen an.
             Unter <i>Kanäle</i> zeigt ein Klick auf ein Logo, wie es gesucht wird.</p>
+         </div>
+         <div id="h_p_cachePath" class="help-param">
+            <h5>Cache-Verzeichnis und Verzeichnis für Browser-Streams</h5>
+            <p>Absolute Pfade auf dem epgd-Host, fehlt das Verzeichnis wird es angelegt (das übergeordnete muss existieren).
+            Im <i>Cache-Verzeichnis</i> legen epgd und seine Plugins heruntergeladene Dateien ab. Leer gilt <code>CachePath</code>
+            der <code>epgd.conf</code> (Standard <code>/var/cache/epgd</code>). Vorhandene Dateien werden bei einer Änderung
+            nicht verschoben. Im <i>Verzeichnis für Browser-Streams</i> liegen die Segmente laufender Aufnahmen und des
+            Live-TV (Standard <code>/var/tmp/epghttpd-hls</code>), sie werden nach dem Abspielen gelöscht. Eine Änderung gilt
+            ab dem nächsten Stream.</p>
          </div>
          <div id="h_p_mailScript" class="help-param">
             <h5>Skript für den Mailversand</h5>
@@ -651,7 +670,7 @@ export const sections = [
                 externen Anbieter kommen (z. B. weiter als 72 Stunden in der Zukunft).</li>
          </ul>
          <h4>Rolle eines Anbieters je Kanal (channelmap.conf)</h4>
-         <p>Das Verhalten wird in der <i>channelmap.conf</i> über den <b>merge</b>-Wert jeder Zeile festgelegt. Er bestimmt
+         <p>Das Verhalten wird in der <i>channelmap.conf</i> (oder unter <i>Einstellungen › Kanäle</i>) über den <b>merge</b>-Wert jeder Zeile festgelegt. Er bestimmt
          die Rolle des Anbieters auf diesem Kanal – er ist kein Kürzel für einen Anbieter, jeder Anbieter kann auf jedem
          Kanal jede Rolle haben.</p>
          <table class="help-table">

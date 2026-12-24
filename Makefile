@@ -45,7 +45,7 @@ endif
 
 # object files
 
-OBJS += main.o update.o plugin.o epgdconfig.o channelmap.o series.o svdrpclient.o episode.o
+OBJS += main.o update.o plugin.o epgdconfig.o channelmap.o channelmapfile.o series.o svdrpclient.o episode.o
 OBJS += tvdbmanager.o moviedbmanager.o
 
 OBJS += lib/fuzzy.o scraper/tvdbscraper/tvdbscraper.o scraper/tvdbscraper/tvdbv4.o
@@ -53,7 +53,7 @@ OBJS += scraper/tvdbscraper/tvdbseries.o
 OBJS += scraper/moviedbscraper/themoviedbscraper.o scraper/moviedbscraper/moviedbmovie.o
 OBJS += scraper/moviedbscraper/moviedbactor.o
 
-HTTPOBJS += epgdconfig.o webstore.o webdo.o webstream.o webremote.o webauth.o webtools.o httpd.o svdrpclient.o
+HTTPOBJS += epgdconfig.o channelmapfile.o webstore.o webdo.o webstream.o webremote.o webauth.o webtools.o httpd.o svdrpclient.o
 
 # rules:
 
@@ -153,7 +153,8 @@ HEADER = lib/db.h lib/common.h lib/config.h epgd.h series.h svdrpclient.h lib/cu
 
 HEADER += lib/searchtimer.h lib/tccfit.h lib/tunercheck.h
 
-channelmap.o	 :  channelmap.c  	 $(HEADER)
+channelmap.o	 :  channelmap.c  	 $(HEADER) channelmapfile.h
+channelmapfile.o : channelmapfile.c channelmapfile.h lib/common.h
 episode.o		 :  episode.c     	 $(HEADER)
 
 main.o			 :  main.c        	 $(HEADER)
@@ -161,14 +162,14 @@ series.o		    :  series.c      	 $(HEADER) series.h
 svdrpclient.o   :  svdrpclient.c 	 $(HEADER) svdrpclient.h
 update.o        :  update.c      	 $(HEADER)
 plugin.o        :  plugin.c      	 $(HEADER)
-epgdconfig.o    :  epgdconfig.c  	 $(HEADER) epgdconfig.h
-httpd.o         :  httpd.c       	 $(HEADER) httpd.h
-webstore.o      :  webstore.c    	 $(HEADER) httpd.h
-webdo.o         :  webdo.c       	 $(HEADER) httpd.h
-webauth.o       :  webauth.c       	 $(HEADER) httpd.h
-webtools.o      :  webtools.c    	 $(HEADER) httpd.h
-webstream.o     :  webstream.c   	 $(HEADER) httpd.h
-webremote.o     :  webremote.c   	 $(HEADER) httpd.h
+epgdconfig.o    :  epgdconfig.c  	 $(HEADER) epgdconfig.h Make.config
+httpd.o         :  httpd.c       	 $(HEADER) httpd.h channelmapfile.h
+webstore.o      :  webstore.c    	 $(HEADER) httpd.h channelmapfile.h
+webdo.o         :  webdo.c       	 $(HEADER) httpd.h channelmapfile.h
+webauth.o       :  webauth.c       	 $(HEADER) httpd.h channelmapfile.h
+webtools.o      :  webtools.c    	 $(HEADER) httpd.h channelmapfile.h
+webstream.o     :  webstream.c   	 $(HEADER) httpd.h channelmapfile.h
+webremote.o     :  webremote.c   	 $(HEADER) httpd.h channelmapfile.h
 
 SCRHEADER = lib/curl.h
 
@@ -184,14 +185,15 @@ lib/fuzzy.o                                   : lib/fuzzy.h lib/fuzzy.c
 
 # ------------------------------------------------------
 # Plugins
+#   rename the folder to <name>.bak to exclude a plugin from build and install
 # ------------------------------------------------------
 
 plugins:
-	@find $(PLGSRCDIR) -maxdepth 1 -type d -name "[a-z0-9]*" -exec \
+	@find $(PLGSRCDIR) -maxdepth 1 -type d -name "[a-z0-9]*" ! -name "*.bak" -exec \
 	    $(MAKE) \-\-no-print-directory -C {} \;
 
 clean-plugins:
-	@find $(PLGSRCDIR) -maxdepth 1 -type d -name "[a-z0-9]*" -exec \
+	@find $(PLGSRCDIR) -maxdepth 1 -type d -name "[a-z0-9]*" ! -name "*.bak" -exec \
 	    $(MAKE) \-\-no-print-directory -C {} clean \;
 
 install-plugins: plugins
@@ -199,6 +201,7 @@ install-plugins: plugins
 	for i in ${PLGSRCDIR}/*/Makefile; do\
        grep -q "PLUGIN.*=" "$$i" || continue;\
 	    i=`dirname $$i`;\
+	    case "$$i" in *.bak) continue;; esac;\
 	    (cd "$$i" && $(MAKE) install);\
 	done;
 
@@ -263,7 +266,24 @@ push: vcheck
 	git tag $(VERSION)
 	git push --tags
 
-commit: vcheck
+# local files which are not in git (forgotten 'git add'?), 'git commit -a' doesn't take them
+
+.PHONY: untracked
+
+untracked:
+	@files=$$(git ls-files --others --exclude-standard); \
+	if test -n "$$files"; then \
+		echo "Warning: these files are not added to git:"; \
+		echo "$$files" | sed -e 's/^/   /'; \
+		printf "Commit without them? [y/N] "; \
+		read -r answer || echo; \
+		case "$$answer" in \
+			[yYjJ]*) ;; \
+			*) echo "Aborting! Use 'git add <file>' or .gitignore"; exit 1;; \
+		esac; \
+	fi
+
+commit: untracked vcheck
 	git commit -m "$(LASTCOMMENT)" -a
 
 git: commit push

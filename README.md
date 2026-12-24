@@ -36,8 +36,8 @@ This daemon is used to download EPG data from the internet and manage it in a Ma
 | SQL/Procedures | Christian Kaiser |
 | Documentation | Ingo Prochaska |
 
-- Homepage: http://projects.vdr-developer.org/projects/vdr-epg-daemon
-- Source code: http://projects.vdr-developer.org/git/vdr-epg-daemon.git
+- Homepage: https://github.com/horchi/vdr-epg-daemon
+- Source code: https://github.com/horchi/vdr-epg-daemon.git
 
 This software is released under the GPL, version 2 (see [COPYING](COPYING)).
 Additionally, compiling, linking, and/or using the OpenSSL toolkit in
@@ -107,7 +107,7 @@ xyz:373:3 = S19.2E-1-1019-10301   // fall-back + picture donor
 Get the source - probably done, when you are reading this locally:
 
 ```sh
-git clone git://projects.vdr-developer.org/vdr-epg-daemon.git
+git clone https://github.com/horchi/vdr-epg-daemon.git
 ```
 
 Update the source:
@@ -245,7 +245,7 @@ it's not a bad idea to learn something about your Linux's init system and init s
 - Unpack
 - Modify `Make.config` (`BINDEST`, `PLGDEST` and `INIT_SYSTEM`) to meet your local system's requirements
 - Call `make`
-- Call `make plugins`
+- Call `make plugins` (to exclude a plugin rename its folder in `./PLUGINS` to `<name>.bak`)
 - Call `make install`
 - Call `make install-plugins`
 - Create directory `/etc/epgd`
@@ -323,7 +323,7 @@ have been put to `./contrib`, hopefully serving your needs (or at least giving y
 | `HttpDevice` | all devices | epghttpd listens on this device |
 | `MaxImagesPerEvent` | | how many pictures per event should be downloaded |
 | `EpgImageSize` | | 0 = 174x130, 1 = 329x245, 2 = 525x400 |
-| `CachePath` | /var/cache/epgd | path to the cache of the XML files if `XmlStoreToFs` or `SeriesStoreToFs` is enabled |
+| `CachePath` | /var/cache/epgd | path to the cache of the XML files if `XmlStoreToFs` or `SeriesStoreToFs` is enabled, overwritten by the parameter `cachePath` of the web interface (*Einstellungen → System*) if set there |
 | `SeriesEnabled` | 1 | get series from eplists.constabel.net |
 | `SeriesPort` | 2006 | |
 | `SeriesStoreToFs` | 0 | |
@@ -339,6 +339,10 @@ have been put to `./contrib`, hopefully serving your needs (or at least giving y
 | `UserName` | | username of your proxy |
 | `Password` | | password of your proxy |
 
+The web files are installed to `HTTPDEST` (see `Make.config`, default `/var/epgd/www`), epghttpd looks for them there by
+default. Start it with `-w <www-dir>` to use another directory. The directory of the channel logos is set in the web
+interface (*Einstellungen → System*), by default it is `channellogos` below the web files.
+
 If you are using some kind of pattern driven logfile parsing software like logchecker you may want to use
 `./contrib/epgd.ignore`.
 
@@ -351,7 +355,12 @@ the epg2vdr plugin, there is no need to edit the `channels.conf` of each VDR.
 - The list is taken once from the master VDR (the one with the active EPG handler), from then on the list in the
   database is the original.
 - New channels and changed tuning data can be imported from [channelpedia](https://channelpedia.yavdr.com). To get
-  EPG by epgd new channels have to be added to the `channelmap.conf`.
+  EPG by epgd assign the EPG sources to new channels.
+- The EPG sources of the channels (`channelmap.conf`) can be edited there too, channels without a source are marked. Only
+  the lines of the changed channels are touched, the previous version is kept as `channelmap.conf.bak`. The epgd reloads
+  the file and the events of the changed sources immediately.
+- The lines of channels removed from the list are commented out with `//- ` in the `channelmap.conf` and activated again
+  when the channel comes back.
 - Saving releases the list. What a VDR does with it is selected per VDR (*Einstellungen → VDRs*), by default nothing:
   - add missing channels and update existing ones (only channels of a source the VDR can receive; names, PIDs and
     transponders are not touched as far as VDR maintains them itself, see the VDR setup option *Update channels*)
@@ -366,7 +375,7 @@ the epg2vdr plugin, there is no need to edit the `channels.conf` of each VDR.
 ## Streaming in the browser (recordings and live TV)
 
 The web interface (epghttpd) plays recordings and live TV in the browser, also on iPhone / iPad.
-ffmpeg on the epgd host converts the video to HLS (segments below `/var/tmp/epghttpd-hls`),
+ffmpeg on the epgd host converts the video to HLS (segments below `/var/tmp/epghttpd-hls`, see `hlsPath`),
 the browsers play it with hls.js or natively (Safari / iOS).
 
 - **Recordings:** button *Im Browser abspielen* in the event details of a recording.
@@ -413,6 +422,9 @@ two cores.
 - **`streamX264Preset`** (default `veryfast`)\
   `ultrafast`, `superfast`, `veryfast`, `faster`, `fast` or `medium` (libx264 only),
   a faster preset needs less CPU at a higher bitrate
+
+- **`hlsPath`** (default empty = `/var/tmp/epghttpd-hls`)\
+  directory for the segments of the running streams
 
 - **`streamMaxHeight`** (default 0 = keep)\
   scale the encoded video down to this height (1080, 720, 576, 540, 480 or 360),

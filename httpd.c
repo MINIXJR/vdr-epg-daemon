@@ -99,12 +99,14 @@ cEpgHttpd::UserRight cEpgHttpd::userrights[] =
 
    { "/data/users",             umConfig                 },
    { "/data/channellist",       umConfigEdit             },
+   { "/data/channelmap",        umConfigEdit             },
 
    // data store
 
    { "/data/sendmail",          umAll                    },
    { "/data/save-channels",     umConfigEdit             },
    { "/data/save-channellist",  umConfigEdit             },
+   { "/data/save-channelmap",   umConfigEdit             },
    { "/data/init-channellist",  umConfigEdit             },
    { "/data/save-vdr",          umConfigEdit             },
    { "/data/delete-timerjobs",  umTimerEdit              },
@@ -466,6 +468,8 @@ int cEpgHttpd::initDb()
    }
 
    tell(eloAlways, "Info: Eloquence set to '%s' => 0x%04x", elo, EpgdConfig.eloquence);
+
+   loadHlsPath();
 
    // ----------
    // select *
@@ -1114,6 +1118,17 @@ int cEpgHttpd::initDb()
 
    status += selectChannelList->prepare();
 
+   // select name from channellist where channelid = ?
+
+   selectListById = new cDbStatement(channelListDb);
+
+   selectListById->build("select ");
+   selectListById->bind("NAME", cDBS::bndOut);
+   selectListById->build(" from %s where ", channelListDb->TableName());
+   selectListById->bind("CHANNELID", cDBS::bndIn | cDBS::bndSet);
+
+   status += selectListById->prepare();
+
    // select name, ip, svdrp from vdrs
    //    where state = 'attached' and svdrp > 0 and master = 'Y'
 
@@ -1377,6 +1392,7 @@ int cEpgHttpd::exitDb()
    delete updateMap;                 updateMap = 0;
    delete updateMapByList;           updateMapByList = 0;
    delete selectChannelList;         selectChannelList = 0;
+   delete selectListById;            selectListById = 0;
    delete selectMasterVdr;           selectMasterVdr = 0;
    delete updateTimerAName;          updateTimerAName = 0;
    delete updateDoneAName;           updateDoneAName = 0;
@@ -1800,6 +1816,8 @@ int cEpgHttpd::performDataRequest(MHD_Connection* tcp, const char* url, MemorySt
          statusCode = doVdrs(tcp, response);
       else if (strcmp(method, "channellist") == 0)
          statusCode = doChannelList(tcp, response);
+      else if (strcmp(method, "channelmap") == 0)
+         statusCode = doChannelMap(tcp, response);
       else if (strcmp(method, "users") == 0)
          statusCode = doUsers(tcp, response);
       else if (strcmp(method, "updatesearchtimer") == 0)
@@ -1991,6 +2009,8 @@ int cEpgHttpd::performPostData(const char* url, MemoryStruct* data)
          statusCode = saveVdr(jInData, response);
       else if (strcmp(url, "/data/save-channellist") == 0)
          statusCode = saveChannelList(jInData, response);
+      else if (strcmp(url, "/data/save-channelmap") == 0)
+         statusCode = saveChannelMap(jInData, response);
       else if (strcmp(url, "/data/init-channellist") == 0)
          statusCode = initChannelList(jInData, response);
       else if (strcmp(url, "/data/login") == 0)
@@ -2312,7 +2332,7 @@ int cEpgHttpd::triggerEpgd(int signal)
       }
 
       tell(eloInfo, "Triggered %s at %s", signal == SIGHUP ? "EPG update"
-           : signal == SIGURG ? "eloquence reload" : "searchtimer update", EPGDNAME);
+           : signal == SIGURG ? "settings reload" : "searchtimer update", EPGDNAME);
    }
 
    return success;
@@ -2900,13 +2920,14 @@ int cEpgHttpd::atConfigItem(const char* Name, const char* Value)
 
 void showUsage()
 {
-   printf("Usage: epghttpd [-n][-c <config-dir>][-l <log-level>][-t]\n");
+   printf("Usage: epghttpd [-n][-c <config-dir>][-l <log-level>][-t][-w <www-dir>]\n");
    printf("    -v              show version and exit\n");
    printf("    -n              don't daemonize\n");
    printf("    -t              log to stdout\n");
    printf("    -c <config-dir> use config in <config-dir>\n");
    printf("    -l <eloquence>  set eloquence\n");
    printf("    -i <pidfile>\n");
+   printf("    -w <www-dir>    use web files in <www-dir> (default %s)\n", HTTPDIR);
 }
 
 //***************************************************************************
@@ -2942,6 +2963,7 @@ int main(int argc, char** argv)
          case 'n': nofork = true;                             break;
          case 'l': if (argv[i+1]) _eloquence = (Eloquence)atoi(argv[i+1]); break;
          case 'c': if (argv[i+1]) confDir = argv[++i];        break;
+         case 'w': if (argv[i+1]) sstrcpy(EpgdConfig.httpPath, argv[++i], sizeof(EpgdConfig.httpPath)); break;
          case 'i':
          {
             if (argv[i+1])

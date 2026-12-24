@@ -301,12 +301,21 @@ function channelsTab($body) {
          catch (e) { error = e.message; }
       }
 
+      // EPG sources, not editable if the channelmap.conf can't be read
+
+      let map = null;
+
+      if (!stopped && list?.entries?.length) {
+         try { map = await busy(get('data/channelmap')); }
+         catch (e) { if (e.status !== 404) toastError(e); }
+      }
+
       if (stopped)
          return;
 
       cleanup?.();
       $body.empty();
-      cleanup = list?.entries?.length ? channelListTab($body, list, build) : channelOrderTab($body, error, build);
+      cleanup = list?.entries?.length ? channelListTab($body, list, map, build) : channelOrderTab($body, error, build);
    }
 
    build();
@@ -418,7 +427,7 @@ function channelOrderTab($body, error, retry) {
       const $item = $(this).closest('.ch-item').addClass('dragging');
       const scroller = setInterval(() => {
          if (lastY < 70) window.scrollBy(0, -12);
-         else if (lastY > window.innerHeight - 50) window.scrollBy(0, 12);
+         else if (lastY > window.innerHeight - 76) window.scrollBy(0, 12);
       }, 30);
       let lastY = ev.clientY;
 
@@ -896,8 +905,9 @@ const ptNum = 0, ptTime = 1, ptBool = 2, ptAscii = 3, ptBitMask = 4;
 // parameters sharing one help text
 
 const helpAlias = {
+   hlsPath: 'cachePath',
    recCompleteMinPctVps: 'recCompleteMinPct',
-   logoSuffix: 'logo', logoById: 'logo', logoUpperCase: 'logo', logoShowName: 'logo'
+   logoPath: 'logo', logoSuffix: 'logo', logoById: 'logo', logoUpperCase: 'logo', logoShowName: 'logo'
 };
 
 // what a valid value of the parameter looks like
