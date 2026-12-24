@@ -1862,6 +1862,7 @@ void cEpgd::loop()
          cSystemNotification::startNotifyThread(5*tmeSecondsPerMinute);
          procMergeEpg->call();
          cSystemNotification::stopNotifyThread();
+         updateDonesOfRules();
       }
 
       lastUpdateAt = time(0);

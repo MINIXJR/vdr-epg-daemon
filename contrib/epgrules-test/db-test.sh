@@ -260,6 +260,15 @@ reapply()
    is "no second timer for the repeat" "100" "$(sql "select group_concat(id) from timers")"
    is "no other done entries" 2 "$(sql "select count(*) from timersdone")"
 
+   echo "== own procedure of the user changes the compare fields with the merge"
+   sql "update timersdone set comptitle = 'OLD', compshorttext = 'OLD' where id = 10; update parameters set value = 0 where name = 'epgRulesApplied';
+        update events set title = 'Panda (358)', origtitle = null, ruleflg = null"
+   sed -i "s/^DECLARE lastrun INT;/&\nupdate events set compshorttext = concat('X', shorttext) where source = 'sngtv';/" "$WORK/conf/mergeepg.sql"
+   driver check >/dev/null
+   is "done entry like the useevents" "$(sql "select concat_ws(' ', sub_comptitle, sub_compshorttext) from useevents where cnt_channelid = 'Ca'")" \
+      "$(sql "select concat_ws(' ', comptitle, compshorttext) from timersdone where id = 10")"
+   is "no second timer for the repeat" "100" "$(sql "select group_concat(id) from timers")"
+
    # the same without the done entry, to be sure that the search timer finds the repeat
 
    sql "delete from timersdone where id = 10; update parameters set value = 0 where name = 'epgRulesApplied';

@@ -100,6 +100,7 @@ cEpgHttpd::UserRight cEpgHttpd::userrights[] =
    { "/data/users",             umConfig                 },
    { "/data/channellist",       umConfigEdit             },
    { "/data/channelmap",        umConfigEdit             },
+   { "/data/epgrules",          umConfigEdit             },
 
    // data store
 
@@ -107,6 +108,9 @@ cEpgHttpd::UserRight cEpgHttpd::userrights[] =
    { "/data/save-channels",     umConfigEdit             },
    { "/data/save-channellist",  umConfigEdit             },
    { "/data/save-channelmap",   umConfigEdit             },
+   { "/data/save-epgrules",     umConfigEdit             },
+   { "/data/check-epgrules",    umConfigEdit             },
+   { "/data/import-epgrules",   umConfigEdit             },
    { "/data/init-channellist",  umConfigEdit             },
    { "/data/save-vdr",          umConfigEdit             },
    { "/data/delete-timerjobs",  umTimerEdit              },
@@ -394,6 +398,8 @@ int cEpgHttpd::initDb()
 
    channelListDb = new cDbTable(connection, "channellist");
    if (channelListDb->open() != success) return fail;
+
+   if (initRulesDb() != success) return fail;
 
    imageDb = new cDbTable(connection, "images");
    if (imageDb->open() != success) return fail;
@@ -1426,6 +1432,8 @@ int cEpgHttpd::exitDb()
    delete useeventsDb;               useeventsDb = 0;
    delete mapDb;                     mapDb = 0;
    delete channelListDb;             channelListDb = 0;
+
+   exitRulesDb();
    delete imageDb;                   imageDb = 0;
    delete imageRefDb;                imageRefDb = 0;
    delete movieDb;                   movieDb = 0;
@@ -1818,6 +1826,8 @@ int cEpgHttpd::performDataRequest(MHD_Connection* tcp, const char* url, MemorySt
          statusCode = doChannelList(tcp, response);
       else if (strcmp(method, "channelmap") == 0)
          statusCode = doChannelMap(tcp, response);
+      else if (strcmp(method, "epgrules") == 0)
+         statusCode = doEpgRules(tcp, response);
       else if (strcmp(method, "users") == 0)
          statusCode = doUsers(tcp, response);
       else if (strcmp(method, "updatesearchtimer") == 0)
@@ -2011,6 +2021,12 @@ int cEpgHttpd::performPostData(const char* url, MemoryStruct* data)
          statusCode = saveChannelList(jInData, response);
       else if (strcmp(url, "/data/save-channelmap") == 0)
          statusCode = saveChannelMap(jInData, response);
+      else if (strcmp(url, "/data/save-epgrules") == 0)
+         statusCode = saveEpgRules(jInData, response);
+      else if (strcmp(url, "/data/check-epgrules") == 0)
+         statusCode = checkEpgRules(jInData, response);
+      else if (strcmp(url, "/data/import-epgrules") == 0)
+         statusCode = importEpgRules(jInData, response);
       else if (strcmp(url, "/data/init-channellist") == 0)
          statusCode = initChannelList(jInData, response);
       else if (strcmp(url, "/data/login") == 0)

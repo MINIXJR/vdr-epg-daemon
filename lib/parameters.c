@@ -57,6 +57,7 @@ cParameters::Parameter cParameters::parameters[] =
    { "epgd",     "channelListVersion",             ptTime,    "0",                        "^[0-9]{1,20}$",        yes,   no  },
    { "epgd",     "epgRulesVersion",                ptTime,    "0",                        "^[0-9]{1,20}$",        yes,   no  },
    { "epgd",     "epgRulesApplied",                ptTime,    "0",                        "^[0-9]{1,20}$",        yes,   no  },
+   { "epgd",     "epgRulesDonesSince",             ptTime,    "0",                        "^[0-9]{1,20}$",        yes,   no  },
    { "epgd",     "lastScrRefUpdate",               ptTime,    "0",                        "^[0-9]{1,20}$",        yes,   no  },
    { "epgd",     "lastEpisodeRun",                 ptTime,    "0",                        "^[0-9]{1,20}$",        yes,   no  },
    { "epgd",     "lastEpisodeFullRun",             ptTime,    "0",                        "^[0-9]{1,20}$",        yes,   no  },

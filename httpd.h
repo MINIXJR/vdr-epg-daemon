@@ -26,12 +26,14 @@
 #include "lib/searchtimer.h"
 
 #include <atomic>
+#include <functional>
 #include <map>
 #include <set>
 #include <string>
 #include <vector>
 
 #include "channelmapfile.h"
+#include "lib/epgrules.h"
 
 //***************************************************************************
 // Host Probe
@@ -237,6 +239,17 @@ class cEpgHttpd : public cFrame, public cWebTools, public cSystemNotification
       int doVdrs(MHD_Connection* connection, json_t* obj);
       int doChannelList(MHD_Connection* tcp, json_t* obj);
       int doChannelMap(MHD_Connection* tcp, json_t* obj);
+      int doEpgRules(MHD_Connection* tcp, json_t* obj);
+      int saveEpgRules(json_t* jInData, json_t* response);
+      int checkEpgRules(json_t* jInData, json_t* response);
+      int importEpgRules(json_t* jInData, json_t* response);
+
+      int initRulesDb();
+      int exitRulesDb();
+      std::vector<cEpgRule> loadEpgRules();
+      int rulesOfRequest(json_t* jInData, std::vector<cEpgRule>& rules, json_t* response);
+      int forEachRuleEvent(std::function<void(const cEpgRuleEvent& event)> call);
+
       int doUsers(MHD_Connection* connection, json_t* obj);
       int doProxy(MHD_Connection* tcp, json_t* obj, MemoryStruct* data);
       int doLog(MHD_Connection* tcp, json_t* obj);
@@ -327,6 +340,8 @@ class cEpgHttpd : public cFrame, public cWebTools, public cSystemNotification
       cDbTable* useeventsDb {};
       cDbTable* mapDb {};
       cDbTable* channelListDb {};
+      cDbTable* rulesDb {};
+      cDbTable* ruleEventsDb {};
       cDbTable* imageDb {};
       cDbTable* imageRefDb {};
       cDbTable* vdrDb {};
@@ -380,6 +395,8 @@ class cEpgHttpd : public cFrame, public cWebTools, public cSystemNotification
       cDbStatement* selectActiveVdrs {};
       cDbStatement* selectMasterVdr {};
       cDbStatement* selectChannelList {};
+      cDbStatement* selectRules {};
+      cDbStatement* selectRuleEvents {};
       cDbStatement* selectListById {};
       cDbStatement* updateMapByList {};
       cDbStatement* selectRecordingDirs {};

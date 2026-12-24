@@ -6,6 +6,7 @@
  */
 
 #include "epgd.h"
+#include "epgrulerow.h"
 
 //***************************************************************************
 // Init / Exit
@@ -121,22 +122,7 @@ int cEpgd::loadEpgRules()
 
    for (int f = selectRules->find(); f; f = selectRules->fetch())
    {
-      cEpgRule r;
-
-      r.id = rulesDb->getIntValue("ID");
-      r.pos = rulesDb->getIntValue("POS");
-      r.active = rulesDb->getIntValue("ACTIVE");
-      r.name = rulesDb->getStrValue("NAME");
-      r.sources = rulesDb->getStrValue("SOURCES");
-      r.channels = rulesDb->getStrValue("CHANNELS");
-      r.condField = rulesDb->getStrValue("CONDFIELD");
-      r.condPattern = rulesDb->getStrValue("CONDPATTERN");
-      r.condFlags = rulesDb->getStrValue("CONDFLAGS");
-      r.field = rulesDb->getStrValue("FIELD");
-      r.pattern = rulesDb->getStrValue("PATTERN");
-      r.flags = rulesDb->getStrValue("FLAGS");
-      r.substitute = rulesDb->getIntValue("SUBSTITUTE");
-      r.replacement = rulesDb->getStrValue("REPLACEMENT");
+      const cEpgRule r = ruleOfRow(rulesDb->getRow());
 
       active += r.active;
       rules.push_back(r);
@@ -174,22 +160,11 @@ static void setText(cDbRow* row, const char* field, const std::string& value)
 
 int cEpgd::applyEpgRules(cDbRow* event)
 {
-   cEpgRuleEvent e;
    int mask {0};
 
    if (!epgRules.empty())
    {
-      e.source = event->getStrValue("SOURCE");
-      e.channelId = event->getStrValue("CHANNELID");
-      e.title = event->getStrValue("TITLE");
-      e.shortText = event->getStrValue("SHORTTEXT");
-      e.description = event->getStrValue("LONGDESCRIPTION");
-      e.genre = event->getStrValue("GENRE");
-      e.country = event->getStrValue("COUNTRY");
-      e.year = event->getStrValue("YEAR");
-      e.contents = event->getStrValue("CONTENTS");
-      e.rating = event->isNull("PARENTALRATING") ? (int)na : (int)event->getIntValue("PARENTALRATING");
-
+      cEpgRuleEvent e = ruleEventOfRow(event);
       const cEpgRuleEvent org = e;
 
       mask = epgRules.apply(e);
@@ -284,6 +259,7 @@ int cEpgd::checkEpgRules(bool updateFollows)
 {
    long int version {0};
    long int applied {0};
+   long int donesSince {0};
 
    if (!rulesDb || !dbConnected())
       return 0;
@@ -297,11 +273,17 @@ int cEpgd::checkEpgRules(bool updateFollows)
    if (loadEpgRules() != success)
       return fail;
 
+   const long startedAt = time(0);
    uint64_t start = cMyTimeMs::Now();
    int changed = reapplyEpgRules();
 
    if (changed < 0)
       return fail;                    // retry with the next check
+
+   getParameter("epgd", "epgRulesDonesSince", donesSince);
+
+   if (changed && !donesSince)
+      setParameter("epgd", "epgRulesDonesSince", startedAt);
 
    setParameter("epgd", "epgRulesApplied", epgRulesVersion);
 
@@ -322,6 +304,7 @@ int cEpgd::checkEpgRules(bool updateFollows)
    lastMergeAt = time(0);
    setParameter("epgd", "lastMergeAt", lastMergeAt);
 
+   updateDonesOfRules();
    updateSearchTimers(yes, "epg rules changed");
 
    return changed;
@@ -335,7 +318,6 @@ int cEpgd::checkEpgRules(bool updateFollows)
 int cEpgd::reapplyEpgRules()
 {
    const int commitAfter {500};
-   const time_t startedAt = time(0);
    int status {success};
    int changed {0};
    int pending {0};
@@ -359,20 +341,8 @@ int cEpgd::reapplyEpgRules()
       }
    };
 
-   // The done entries of planned timers have to match the changed events, else the search
-   //   timers don't recognize the repeats. Part of the same transaction as the events.
-
    auto commit = [&]() -> int
    {
-      if (connection->query("update timersdone d"
-                            " inner join timers t on t.doneid = d.id"
-                            " inner join events e on e.masterid = t.eventid and e.channelid = t.channelid"
-                            " set d.comptitle = e.comptitle, d.compshorttext = e.compshorttext,"
-                            "  d.complongdescription = e.complongdescription, d.updsp = unix_timestamp()"
-                            " where d.state in ('Q','C') and e.source != 'vdr' and e.updsp >= %ld",
-                            (long)startedAt) != success)
-         return fail;
-
       pending = 0;
       return connection->commit();
    };
@@ -443,4 +413,39 @@ int cEpgd::reapplyEpgRules()
    }
 
    return changed;
+}
+
+//***************************************************************************
+// Update Dones Of Rules
+//  - The done entries of planned timers have to match the events changed by checkEpgRules(),
+//    else the search timers don't recognize the repeats.
+//  - after the merge, it may contain own procedures which change the events again. Not done
+//    yet due to a restart -> done after the next merge
+//***************************************************************************
+
+int cEpgd::updateDonesOfRules()
+{
+   long int since {0};
+
+   getParameter("epgd", "epgRulesDonesSince", since);
+
+   if (!since)
+      return done;
+
+   connection->startTransaction();
+
+   if (connection->query("update timersdone d"
+                         " inner join timers t on t.doneid = d.id"
+                         " inner join events e on e.masterid = t.eventid and e.channelid = t.channelid"
+                         " set d.comptitle = e.comptitle, d.compshorttext = e.compshorttext,"
+                         "  d.complongdescription = e.complongdescription, d.updsp = unix_timestamp()"
+                         " where d.state in ('Q','C') and e.source != 'vdr' and e.updsp >= %ld", since) != success)
+   {
+      connection->rollback();
+      return fail;
+   }
+
+   setParameter("epgd", "epgRulesDonesSince", 0L);
+
+   return connection->commit();
 }

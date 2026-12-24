@@ -53,7 +53,7 @@ OBJS += scraper/tvdbscraper/tvdbseries.o
 OBJS += scraper/moviedbscraper/themoviedbscraper.o scraper/moviedbscraper/moviedbmovie.o
 OBJS += scraper/moviedbscraper/moviedbactor.o
 
-HTTPOBJS += epgdconfig.o channelmapfile.o webstore.o webdo.o webstream.o webremote.o webauth.o webtools.o httpd.o svdrpclient.o
+HTTPOBJS += epgdconfig.o channelmapfile.o webstore.o webdo.o webstream.o webremote.o webrules.o webauth.o webtools.o httpd.o svdrpclient.o
 
 # rules:
 
@@ -161,7 +161,7 @@ main.o			 :  main.c        	 $(HEADER)
 series.o		    :  series.c      	 $(HEADER) series.h
 svdrpclient.o   :  svdrpclient.c 	 $(HEADER) svdrpclient.h
 update.o        :  update.c      	 $(HEADER)
-rules.o         :  rules.c       	 $(HEADER)
+rules.o         :  rules.c       	 $(HEADER) epgrulerow.h
 plugin.o        :  plugin.c      	 $(HEADER)
 epgdconfig.o    :  epgdconfig.c  	 $(HEADER) epgdconfig.h Make.config
 httpd.o         :  httpd.c       	 $(HEADER) httpd.h channelmapfile.h
@@ -171,6 +171,7 @@ webauth.o       :  webauth.c       	 $(HEADER) httpd.h channelmapfile.h
 webtools.o      :  webtools.c    	 $(HEADER) httpd.h channelmapfile.h
 webstream.o     :  webstream.c   	 $(HEADER) httpd.h channelmapfile.h
 webremote.o     :  webremote.c   	 $(HEADER) httpd.h channelmapfile.h
+webrules.o      :  webrules.c    	 $(HEADER) httpd.h channelmapfile.h epgrulerow.h
 
 SCRHEADER = lib/curl.h
 

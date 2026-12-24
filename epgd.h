@@ -310,6 +310,7 @@ class cEpgd : public cFrame, public cSystemNotification
       void setCompFields(cDbRow* event);
       int checkEpgRules(bool updateFollows = false);
       int reapplyEpgRules();
+      int updateDonesOfRules();
 
       cEpgRules epgRules;
       long epgRulesVersion {na};            // of the loaded rules
