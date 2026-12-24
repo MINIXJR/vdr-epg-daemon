@@ -14,6 +14,7 @@ import tr from '../../lang/de.js';
 import { helpLink, helpButton, hasHelp } from './help.js';
 import { logoButton, sourceBadges } from '../channelrow.js';
 import { channelListTab, requestChannelList } from './channellist.js';
+import { epgRulesTab } from './epgrules.js';
 
 const trp = tr.pages.profile;
 const trt = tr.pages.timerList;
@@ -23,6 +24,7 @@ const tabs = {
    profile:  { label: 'Profil', build: profileTab },
    vdrs:     { label: 'VDRs', right: rights.configEdit, build: vdrsTab },
    channels: { label: tr.pages.options.editChannels.replace(' bearbeiten', ''), right: rights.configEdit, build: channelsTab },
+   rules:    { label: 'EPG-Regeln', right: rights.configEdit, build: epgRulesTab },
    users:    { label: tr.pages.editUser.user, right: rights.configUsers, build: usersTab },
    system:   { label: 'System', right: rights.configEdit, build: systemTab }
 };

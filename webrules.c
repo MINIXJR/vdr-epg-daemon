@@ -445,7 +445,8 @@ int cEpgHttpd::checkEpgRules(json_t* jInData, json_t* response)
    selectTimers.build("select ");
    selectTimers.bind("EVENTID", cDBS::bndOut);
    selectTimers.bind("CHANNELID", cDBS::bndOut, ", ");
-   selectTimers.build(" from %s where %s = 'P' and %s = 1 and %s > 0", timerDb->TableName(), timerDb->getField("STATE")->getDbName(),
+   selectTimers.build(" from %s where ifnull(%s, 'P') in ('P','U') and %s = 1 and %s > 0",      // 'U': change isn't taken by the VDR yet
+                      timerDb->TableName(), timerDb->getField("STATE")->getDbName(),
                       timerDb->getField("ACTIVE")->getDbName(), timerDb->getField("EVENTID")->getDbName());
 
    timerDb->clear();

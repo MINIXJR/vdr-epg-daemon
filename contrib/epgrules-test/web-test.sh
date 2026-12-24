@@ -47,7 +47,6 @@ scrapRecordings = 0
 NetDevice = $NET_DEVICE
 HttpDevice = $NET_DEVICE
 HttpPort = $HTTP_PORT
-HttpPath = $PWD/http/www
 EOF
 
 mariadb --no-defaults -h"$DB_HOST" -P"$DB_PORT" -u"$DB_USER" -p"$DB_PASS" \
@@ -86,9 +85,12 @@ driver parse sngtv Ca 1 "$(xml 'Panda (358)' 'Folge 358' Text 0)" sngtv Ca 2 "$(
              sngtv Cb 3 "$(xml 'Andere (2)' Folge "$(printf 'Ä%.0s' {1..400})Ende" 0)" xmltv Cx 4 "$(xml 'Panda (359)' 'Folge 359' Text 0)"
 sql "insert into vdrs (uuid, name, state, svdrp) values ('uuidA', 'A', 'attached', 0);
      insert into timers (id, vdruuid, eventid, channelid, type, state, action, active) values (100, 'uuidA', (select masterid from events where eventid = 1), 'Ca', 'R', 'P', 'A', 1),
-        (101, 'uuidA', (select masterid from events where eventid = 1), 'Ca', 'R', 'D', 'A', 1)"
+        (101, 'uuidA', (select masterid from events where eventid = 1), 'Ca', 'R', 'D', 'A', 1),
+        (102, 'uuidA', (select masterid from events where eventid = 3), 'Cb', 'R', 'u', 'M', 1),
+        (103, 'uuidA', (select masterid from events where eventid = 3), 'Cb', 'R', 'P', 'A', 0),
+        (104, 'uuidA', (select masterid from events where eventid = 3), 'Cb', 'R', null, 'C', 1)"
 
-LANG=de_DE.UTF-8 ./epghttpd -n -t -c "$W/conf" -l 7 -i "$W/pid" >"$W/httpd.log" 2>&1 </dev/null &
+LANG=de_DE.UTF-8 ./epghttpd -n -t -c "$W/conf" -w "$PWD/http/www" -l 7 -i "$W/pid" >"$W/httpd.log" 2>&1 </dev/null &
 HTTPD=$!
 trap '[ -n "$KEEP" ] || { kill $HTTPD; wait $HTTPD; } 2>/dev/null' EXIT
 for i in {1..60}; do curl -s -o /dev/null "$URL/" && break; sleep 0.3; done
@@ -99,6 +101,9 @@ list() { local v=$1; shift; local IFS=,; echo "{\"version\":$v,\"rules\":[$*]}";
 with() { jq -c "$2" <<<"$1"; }
 tables() { sql "checksum table epgrules, events, useevents, timers, timersdone, parameters" | md5sum; }
 
+echo "== files"
+is "page of the rules" 200 "$(curl -s -o "$W/out.json" -w '%{http_code}' "$URL/js/pages/epgrules.js")"
+
 echo "== empty"
 is "status" 200 "$(get epgrules)"
 is "no rules, sources" "0 0 sngtv,xmltv" "$(out '"\(.version) \(.rules | length) \(.sources | join(","))"')"
@@ -106,7 +111,7 @@ is "no rules, sources" "0 0 sngtv,xmltv" "$(out '"\(.version) \(.rules | length)
 echo "== preview"
 before=$(tables)
 is "status" 200 "$(post check-epgrules "$(list 0 "$R" "$G")")"
-is "counts" "4 4 1" "$(out '"\(.events) \(.changed) \(.timers)"')"
+is "counts" "4 4 3" "$(out '"\(.events) \(.changed) \(.timers)"')"
 is "example" "Panda (358)|Panda" "$(out '[.examples[] | select(.channel == "Ca" and .field == "title")][0] | "\(.before)|\(.after)"')"
 is "from the title to the shorttext" "|Über Bord" "$(out '.examples[] | select(.field == "shorttext") | "\(.before)|\(.after)"')"
 is "long text is shortened around the change" 200 "$(post check-epgrules "$(list 0 "$(with "$R" '.field="description" | .condfield="" | .condpattern="" | .pattern="Ende$"')")")"
