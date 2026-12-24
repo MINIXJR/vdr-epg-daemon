@@ -363,26 +363,53 @@ int cEpgd::applyChannelmapChanges()
    {
       std::string oldChannelId = mapDb->getStrValue("CHANNELID");
 
+      // all channels without provider share the same extid and source, any new one of them would match
+
+      if (mapDb->hasValue("SOURCE", "vdr"))
+         continue;
+
       // channel still in use, only its source was changed -> nothing to rename
 
       if (isKnownChannel(oldChannelId))
          continue;
 
+      // the new channel must not be an existing one which only got this source
+
+      std::string newChannelId;
+
       mapDb->setValue("UPDFLG", "I");
 
-      if (selectMapByExt->find())
+      for (int found = selectMapByExt->find(); found && newChannelId.empty(); found = selectMapByExt->fetch())
       {
-         std::string newChannelId = mapDb->getStrValue("CHANNELID");
+         int count {0};
+         std::string id = mapDb->getStrValue("CHANNELID");
+         std::string where = "channelid = '" + connection->escapeSqlString(id.c_str()) + "' and updflg <> 'I'";
 
+         if (mapDb->countWhere(where.c_str(), count) == success && !count)
+            newChannelId = id;
+      }
+
+      selectMapByExt->freeResult();
+
+      if (!newChannelId.empty())
+      {
          tell(eloInfo, "channelid '%s' was changed to '%s'", oldChannelId.c_str(), newChannelId.c_str());
 
-         // change the 'I'nserted row and remove the 'D'eleted row -> no further action is necessary later on
+         // change the 'I'nserted rows and remove the 'D'eleted rows of all sources both channels have in common
+         //  -> no further action is necessary later on
 
-         mapDb->find();
-         mapDb->setValue("UPDFLG", "S");
-         mapDb->update();
-         mapDb->deleteWhere("channelid = '%s' and extid = '%s' and source = '%s'",
-                            oldChannelId.c_str(), mapDb->getStrValue("EXTERNALID"), mapDb->getStrValue("SOURCE"));
+         std::string oldId = connection->escapeSqlString(oldChannelId.c_str());
+         std::string newId = connection->escapeSqlString(newChannelId.c_str());
+
+         connection->query("update channelmap n inner join channelmap o "
+                           "on (o.source = n.source and (o.extid = n.extid or o.source = 'vdr')) "
+                           "set n.updflg = 'S' "
+                           "where n.channelid = '%s' and n.updflg = 'I' and o.channelid = '%s' and o.updflg = 'D'",
+                           newId.c_str(), oldId.c_str());
+         connection->query("delete o from channelmap o inner join channelmap n "
+                           "on (o.source = n.source and (o.extid = n.extid or o.source = 'vdr')) "
+                           "where n.channelid = '%s' and n.updflg = 'S' and o.channelid = '%s' and o.updflg = 'D'",
+                           newId.c_str(), oldId.c_str());
 
          // now patch tables with channelid field
 
