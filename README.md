@@ -6,6 +6,8 @@ Meine Änderungen entstehen mit Unterstützung von KI (Claude). Ich prüfe und t
 
 Einige Themen brauchen passende Änderungen in epg2vdr ([MINIXJR/vdr-plugin-epg2vdr](https://github.com/MINIXJR/vdr-plugin-epg2vdr)). Dann zuerst epgd installieren, danach epg2vdr: Neue Tabellen und Spalten legt nur epgd an.
 
+Die Dokumentation für epgd, epg2vdr und scraper2vdr steht im [Wiki](https://github.com/MINIXJR/vdr-epg-daemon/wiki).
+
 ## Branches
 
 | Branch | Inhalt | baut auf | passt zu epg2vdr |
