@@ -345,7 +345,7 @@ export const sections = [
             <li><b>Profil</b> – persönliche Einstellungen: Startseite, Schnellwahl, Standardwerte für Timer, E-Mail-Benachrichtigungen u.a.
                 Gespeichert werden nur geänderte Werte.</li>
             <li><b>Kanäle</b> – Reihenfolge und Sichtbarkeit der Kanäle in der Weboberfläche (Details unten).</li>
-            <li><b>EPG-Regeln</b> – Korrektur der EPG-Daten externer Quellen durch eigene Regeln (Details unten).</li>
+            <li><b>EPG-Regeln</b> – Korrektur der EPG-Daten durch eigene Regeln (Details unten).</li>
             <li><b>Benutzer</b> – Benutzer der Weboberfläche mit ihren Rechten. Ein Recht schließt seine Unterrechte ein.</li>
             <li><b>System</b> – Login-Pflicht und alle Parameter des epgd-Backends, darunter die Einstellungen für das
                 <a href="#help?t=streaming">Streaming im Browser</a>.
@@ -398,9 +398,13 @@ export const sections = [
          </div>
          <div id="h_optRules">
             <h4>EPG-Regeln</h4>
-            <p>Die Regeln korrigieren Titel, Untertitel und Beschreibung der Sendungen aus externen Quellen (z.B. sngtv, tvm, xmltv).
-            Für das EPG der Sender (DVB) gelten sie nicht.</p>
+            <p>Die Regeln korrigieren Titel, Untertitel und Beschreibung der Sendungen, bevor sie gespeichert werden.</p>
             <ul>
+               <li><b>Quellen</b>: Jede Regel gilt für die gewählten Quellen, einzeln (z.B. sngtv), für <i>Alle externen Quellen</i>
+                   oder für <i>DVB (Sender)</i>, das EPG aus dem Empfang der VDRs. Für DVB braucht der VDR, der es in die Datenbank
+                   schreibt, ein epg2vdr mit Unterstützung der EPG-Regeln.</li>
+               <li>Korrigiert auf diesem VDR auch das Plugin epgfixer die Sendungen, dort dieselben Regeln ausschalten. Sonst wird
+                   manche Korrektur doppelt ausgeführt.</li>
                <li>Die Regeln werden <b>von oben nach unten</b> angewendet, jede arbeitet mit dem Ergebnis der vorherigen. Am Griff
                    lassen sie sich verschieben.</li>
                <li>Nach dem Speichern wendet der epgd die Regeln auch auf die schon geladenen Sendungen an. Die Texte des Anbieters
@@ -420,8 +424,9 @@ export const sections = [
                    Ohne Nummer hält der Suchtimer sie für dieselbe Folge.</li>
                <li>Suchtimer erkennen auch Folgen wieder, die vor der Regel aufgenommen wurden: Sie vergleichen mit dem damaligen und
                    dem korrigierten Text. Die Historie selbst ändert sich nicht. Folgen, die mit einer Regel aufgenommen wurden,
-                   erkennt der Suchtimer nach deren Löschen eventuell nicht mehr. Steht eine Folge auch im EPG der Sender (DVB) mit
-                   Nummer im Titel, kann dafür ein zweiter Timer entstehen, denn dort gelten die Regeln nicht.</li>
+                   erkennt der Suchtimer nach deren Löschen eventuell nicht mehr. Gilt eine Regel nur für
+                   einen Teil der Quellen oder Kanäle, kann für eine Folge, die auf einem anderen noch mit Nummer im Titel steht, ein
+                   zweiter Timer entstehen.</li>
                <li><b>Vorschau</b> zeigt, was sich gegenüber den gespeicherten Regeln ändert. Sie speichert nichts.</li>
                <li><b>Importieren …</b> liest Regeln aus einer <code>regexp.conf</code> des VDR-Plugins epgfixer. Die übernommenen Regeln
                    sind zuerst ausgeschaltet.</li>

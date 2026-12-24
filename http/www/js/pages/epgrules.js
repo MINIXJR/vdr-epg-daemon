@@ -1,4 +1,4 @@
-// Tab "EPG-Regeln" of the settings: rules to correct the data of the external events (table epgrules).
+// Tab "EPG-Regeln" of the settings: rules to correct the data of the events (table epgrules).
 //   The list is changed here only, 'Speichern' stores it as a whole and the epgd applies it
 
 import { state } from '../state.js';
@@ -23,6 +23,15 @@ const fieldLabels = Object.assign(Object.fromEntries(fields.map((f) => [f.value,
 
 const newRule = () => ({ active: true, name: '', sources: 'extern', channels: '', condfield: '', condpattern: '', condflags: '',
    field: 'title', pattern: '', flags: 'u', substitute: true, replacement: '' });
+
+// source 'vdr': the EPG of the broadcasters, it's corrected by the epg2vdr
+
+const sourceLabels = { extern: 'Alle externen Quellen', vdr: 'DVB (Sender)' };
+const sourceOptions = Object.entries(sourceLabels).map(([value, label]) => ({ value, label }));
+
+// 'extern' includes the single external sources
+
+const joinSources = (list) => (list.includes('extern') ? list.filter((s) => s === 'extern' || s === 'vdr') : list).join(',');
 
 const split = (s) => (s || '').split(',').filter(Boolean);
 const plural = (n, one, many) => n + ' ' + (n === 1 ? one : many);
@@ -158,7 +167,8 @@ function rulesList($body, data, reload) {
       const $def = $('<span class="rule-def">').append(document.createTextNode((fieldLabels[r.field] || r.field) + ' '), $('<code>').text(r.pattern),
          r.substitute ? document.createTextNode(r.replacement ? ' → ' : ' löschen') : null, r.substitute && r.replacement ? $('<code>').text(r.replacement) : null);
 
-      const sources = split(r.sources).map((s) => s === 'extern' ? 'alle Quellen' : s);
+      const list = split(r.sources);
+      const sources = list.includes('extern') && list.includes('vdr') ? ['alle Quellen'] : list.map((s) => ({ extern: 'extern', vdr: 'DVB' }[s] || s));
       const channels = split(r.channels);
 
       return $li.append(
@@ -245,7 +255,7 @@ function rulesList($body, data, reload) {
 
       const $name = text(r.name, 100, '');
       const active = checkbox('Aktiv', r.active);
-      const sources = chipPicker({ options: [{ value: 'extern', label: 'Alle externen Quellen' }, ...data.sources], values: split(r.sources), placeholder: 'Quelle …' });
+      const sources = chipPicker({ options: [...sourceOptions, ...data.sources], values: split(r.sources), placeholder: 'Quelle …' });
       const channels = chipPicker({
          options: state.channelOrder.map((id) => ({ value: id, label: channelName(id) })), values: split(r.channels), placeholder: 'alle Kanäle'
       });
@@ -288,7 +298,7 @@ function rulesList($body, data, reload) {
          const cond = $condField.val();
 
          return {
-            active: active.$cb.prop('checked'), name: $name.val().trim(), sources: sources.get().includes('extern') ? 'extern' : sources.get().join(','), channels: channels.get().join(','),
+            active: active.$cb.prop('checked'), name: $name.val().trim(), sources: joinSources(sources.get()), channels: channels.get().join(','),
             condfield: cond, condpattern: cond ? $condPattern.val() : '', condflags: cond ? (condIgnoreCase.$cb.prop('checked') ? 'i' : '') + condOthers : '',
             field: $field.val(), pattern: $pattern.val(),
             flags: (ignoreCase.$cb.prop('checked') ? 'i' : '') + (substitute && all.$cb.prop('checked') ? 'g' : '') + others,
@@ -404,6 +414,7 @@ function rulesList($body, data, reload) {
             check();
          }
       });
+      const sources = chipPicker({ options: [...sourceOptions, ...data.sources], values: ['extern', 'vdr'], placeholder: 'Quelle …' });
       const $result = $('<div>');
       let found = null;
 
@@ -429,7 +440,8 @@ function rulesList($body, data, reload) {
          title: 'Regeln importieren', cls: 'dlg-wide dlg-form rule-dlg',
          content: $('<div class="form">').append(
             $('<p class="dim small">').text('Die Regeln kommen ausgeschaltet ans Ende der Liste. Danach die gewünschten einschalten, die Vorschau ansehen und speichern.'),
-            field('Datei', $file), field('oder Text', $text), $result),
+            field('Datei', $file), field('oder Text', $text),
+            $('<div class="field">').append($('<span class="field-label">').text('Quellen'), sources.$el), $result),
          buttons: [
             { text: tr.cancel },
             { text: 'Prüfen', click: () => { check(); return false; } },
@@ -439,12 +451,17 @@ function rulesList($body, data, reload) {
                   return false;
                }
 
+               if (!sources.get().length) {
+                  toast('Bitte mindestens eine Quelle wählen', { error: true });
+                  return false;
+               }
+
                if (!found.length) {
                   toast('Keine verwendbare Regel', { error: true });
                   return false;
                }
 
-               rules = rules.concat(found.map(({ id, ...r }) => r));
+               rules = rules.concat(found.map(({ id, ...r }) => ({ ...r, sources: joinSources(sources.get()) })));
                changed();
                toast(plural(found.length, 'Regel', 'Regeln') + ' übernommen – noch nicht gespeichert');
             } }]
