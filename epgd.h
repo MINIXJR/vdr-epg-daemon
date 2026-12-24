@@ -326,4 +326,11 @@ class cEpgd : public cFrame, public cSystemNotification
       cDbValue firstDoneId;
       cDbValue readUpdSp;
       long lastRuleDoneId {na};             // checked up to this one, na -> check all
+
+      int applyChangedRules(long version, long applied, bool updateFollows, bool& merged);
+
+      static constexpr time_t maxRulesDelay {15 * tmeSecondsPerMinute};   // of the search timers if applying fails
+      time_t rulesRetryAt {0};              // applying failed, repeat it at this time
+      time_t rulesFailedAt {0};             // first one of the failures in a row
+      cEpgdState::State actualState {cEpgdState::esUnknown};
 };

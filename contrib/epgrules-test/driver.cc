@@ -8,6 +8,9 @@
  *   check                                         apply changed rules, prints the number of changed events
  *   update                                        like the main loop before the next import
  *   search                                        run all search timers
+ *   search-late                                   the same, the rules can't be applied for a long time
+ *   search-standby                                the same, the VDRs are in standby
+ *   retry                                         the same three times, the wait time is over before the last one
  *   late <sql>                                    the same, twice with the statement in between
  *   import <regexp.conf>                          replace all rules by the ones of the file
  *
@@ -104,6 +107,37 @@ int main(int argc, char** argv)
 
    else if (cmd == "search")
       epgd.updateSearchTimers(yes, "test");
+
+   else if (cmd == "search-late")
+   {
+      epgd.rulesFailedAt = time(0) - tmeSecondsPerDay;
+      epgd.updateSearchTimers(yes, "test");
+   }
+
+   else if (cmd == "search-standby")
+   {
+      epgd.setState(cEpgdState::esStandby);
+      epgd.updateSearchTimers(yes, "test");
+   }
+
+   else if (cmd == "retry")
+   {
+      for (int i = 0; i < 3; i++)
+      {
+         if (i == 2)
+            epgd.rulesRetryAt = time(0);
+
+         epgd.updateSearchTimers(yes, "test");
+         epgd.connection->query("%s", "select if(max(lastrun) > 0, 1, 0) from searchtimers");
+
+         if (MYSQL_RES* res = mysql_store_result(epgd.connection->getMySql()))
+         {
+            MYSQL_ROW r = mysql_fetch_row(res);
+            printf("lastrun %s\n", r ? r[0] : "?");
+            mysql_free_result(res);
+         }
+      }
+   }
 
    else if (cmd == "import" && argc > 3)
    {

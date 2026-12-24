@@ -218,53 +218,109 @@ int cEpgd::applyEpgRules(cDbRow* event)
 
 //***************************************************************************
 // Check EPG Rules
-//  - apply the rules to the loaded events if they were changed since the last run
+//  - apply the rules to the loaded events if they were changed since the last run, merge them and
+//    update the search timers
 //  - updateFollows: the caller updates the episodes, useevents and the search timers
+//  - returns 0 if there was nothing to do, fail (< 0) on errors, rulesRetryAt is the time of the retry then
 //***************************************************************************
 
 int cEpgd::checkEpgRules(bool updateFollows)
 {
    long int version {0};
    long int applied {0};
+   long int donesSince {0};
+   bool merged {false};
 
    if (!rulesDb || !dbConnected())
       return 0;
 
    getParameter("epgd", "epgRulesVersion", version);
    getParameter("epgd", "epgRulesApplied", applied);
+   getParameter("epgd", "epgRulesDonesSince", donesSince);      // set until the changed events are merged
 
-   if (version == applied)
+   if (version == applied && (!donesSince || updateFollows))
+   {
+      if (!donesSince)
+         rulesRetryAt = rulesFailedAt = 0;
+
       return 0;
+   }
 
-   if (loadEpgRules() != success)
-      return fail;
+   // the VDRs must not store events meanwhile
 
-   uint64_t start = cMyTimeMs::Now();
+   const cEpgdState::State stateBefore = actualState;
+   const bool pause = stateBefore == cEpgdState::esStandby || stateBefore == cEpgdState::esBusyImages;
 
-   // the texts to compare with the already recorded ones, before the first event is changed:
-   //  a failure repeats all steps with the next check
+   if (pause)
+      setState(cEpgdState::esBusyMatch, 0, no);
 
-   if (updateRuleDones(yes) != success)
-      return fail;
-
-   int changed = reapplyEpgRules();
+   int changed = applyChangedRules(version, applied, updateFollows, merged);
 
    if (changed < 0)
-      return fail;                    // retry with the next check
+   {
+      rulesRetryAt = time(0) + tmeSecondsPerMinute;
 
-   setParameter("epgd", "epgRulesApplied", epgRulesVersion);
+      if (!rulesFailedAt)
+         rulesFailedAt = time(0);
+   }
+   else
+   {
+      rulesRetryAt = rulesFailedAt = 0;
 
-   tell(eloInfo, "Applied the changed EPG rules to the loaded events, %d changed (%s)", changed,
-        ms2Dur(cMyTimeMs::Now()-start).c_str());
+      if (merged)
+      {
+         updateSearchTimers(yes, "epg rules changed");
+         changed = std::max(changed, 1);               // the rest of an aborted run may be the merge only
+      }
+   }
+
+   if (pause)
+      setState(stateBefore, 0, no);
+
+   return changed;
+}
+
+//***************************************************************************
+// Apply Changed Rules
+//  - returns the number of changed events, fail (< 0) on errors. A repeated call continues then
+//***************************************************************************
+
+int cEpgd::applyChangedRules(long version, long applied, bool updateFollows, bool& merged)
+{
+   int changed {0};
+   long int donesSince {0};
+
+   getParameter("epgd", "epgRulesDonesSince", donesSince);      // set -> an earlier run wasn't completed
+
+   if (version != applied)
+   {
+      if (loadEpgRules() != success)
+         return fail;
+
+      uint64_t start = cMyTimeMs::Now();
+
+      // the texts to compare with the already recorded ones, before the first event is changed:
+      //  a failure repeats all steps with the next check
+
+      if (updateRuleDones(yes) != success)
+         return fail;
+
+      changed = reapplyEpgRules();
+
+      if (changed < 0)
+         return fail;
+
+      setParameter("epgd", "epgRulesApplied", epgRulesVersion);
+
+      tell(eloInfo, "Applied the changed EPG rules to the loaded events, %d changed (%s)", changed,
+           ms2Dur(cMyTimeMs::Now()-start).c_str());
+   }
 
    if (updateFollows)
       return changed;
 
-   if (!changed)
-   {
-      updateDonesOfRules();           // the VDR may have stored events with the new rules already
-      return changed;
-   }
+   if (!changed && !donesSince)
+      return updateDonesOfRules() == success ? 0 : fail;        // the VDR may have stored events with the new rules already
 
    evaluateEpisodes();
 
@@ -276,8 +332,8 @@ int cEpgd::checkEpgRules(bool updateFollows)
    if (status != success)
    {
       connection->rollback();
-      tell("Error: The merge after applying the EPG rules failed, the timers are updated after the next one");
-      return changed;
+      tell("Error: The merge after applying the EPG rules failed, it will be repeated");
+      return fail;
    }
 
    connection->commit();
@@ -285,8 +341,10 @@ int cEpgd::checkEpgRules(bool updateFollows)
    lastMergeAt = time(0);
    setParameter("epgd", "lastMergeAt", lastMergeAt);
 
-   updateDonesOfRules();
-   updateSearchTimers(yes, "epg rules changed");
+   if (updateDonesOfRules() != success)
+      return fail;
+
+   merged = true;
 
    return changed;
 }
@@ -466,7 +524,11 @@ int cEpgd::updateDonesOfRules()
       return fail;
    }
 
-   setParameter("epgd", "epgRulesDonesSince", 0L);
+   if (setParameter("epgd", "epgRulesDonesSince", 0L) != success)
+   {
+      connection->rollback();
+      return fail;
+   }
 
    return connection->commit();
 }

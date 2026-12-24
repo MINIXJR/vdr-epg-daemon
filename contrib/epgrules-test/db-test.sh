@@ -6,7 +6,7 @@
 #   each with an own database <DB_NAME>_<group>, which are created if missing. The functions epglv and epglvr
 #   (mariadb-plugin-epglv) have to be installed at the server
 #
-#   db-test.sh [store|reapply|history|dvb ...]      default all
+#   db-test.sh [store|reapply|failure|history|dvb ...]      default all
 #
 
 DB_HOST=${DB_HOST:-127.0.0.1}
@@ -21,7 +21,7 @@ if [ "$DB_PORT" = 3306 ] || [ "$DB_NAME" = epg2vdr ]; then
    exit 2
 fi
 
-GROUPS_ALL="store reapply history dvb"
+GROUPS_ALL="store reapply failure history dvb"
 
 # without a group (internal: GROUP) build the driver and start all groups
 
@@ -463,6 +463,101 @@ dvb()
    sql "update events set updsp = unix_timestamp() - 2 where eventid = 22"
    changed=$(($(date +%s) - 1005)); release; driver check >/dev/null
    is "done entry" PANDA359 "$(done_of 22)"
+}
+
+# the search timers must not run with the old texts if the rules can't be applied
+
+failure()
+{
+   # the events are processed in descending order, these two are stored with the first part
+
+   reset
+   driver parse sngtv Ca 2001 "$(xml 'Panda (358)' 'Folge 358' '')" sngtv Cb 2002 "$(xml 'Panda (358)' 'Folge 358' '' 600)"
+   sql "update events set useid = masterid"
+   master=$(row 2001 masterid)
+   sql "insert into vdrs (uuid, name, state, shareinweb, svdrp, mac) values ('uuidA', 'A', 'attached', 1, 0, '00:00:00:00:00:00');
+        insert into searchtimers (id, name, active, expression, searchmode, searchfields, repeatfields, state, vdruuid, type, namingmode, modsp, lastrun)
+           values (1, 'Panda', 1, 'Panda', 2, 1, 3, '', 'uuidA', 'R', 0, unix_timestamp(), 0);
+        insert into events (eventid, channelid, source, updflg, version, tableid, useid, title, comptitle, shorttext, starttime, duration)
+           select 1000 + seq, 'Cx', 'xmltv', 'A', 1, 78, 0, 'Serie (1)', 'SERIE1', 'x', $DAY + 86400 + seq * 60, 3600 from seq_1_to_700"
+
+   again() # planned timer for the first event, everything with the old texts. The merge without rules fills the useevents
+   {
+      sql "delete from epgrules; delete from timers; delete from timersdone; delete from timersdonerules; update searchtimers set active = 0, lastrun = 0;
+           delete from parameters where name in ('epgRulesVersion', 'epgRulesApplied', 'epgRulesDonesSince')"
+      number; driver check >/dev/null
+      sql "delete from epgrules"; release; driver check >/dev/null
+      sql "update searchtimers set active = 1, lastrun = 0;
+           insert into timersdone (id, state, source, title, comptitle, shorttext, compshorttext, autotimerid, timerid, starttime)
+              select 10, 'C', 'epgd', title, comptitle, shorttext, compshorttext, 1, 100, $DAY from events where eventid = 2001;
+           insert into timers (id, vdruuid, eventid, channelid, evtstarttime, source, type, state, action, active, day, starttime, endtime, file, autotimerid, doneid, weekdays, inssp)
+              values (100, 'uuidA', $master, 'Ca', $DAY, 'epgd', 'R', 'P', 'A', 1, unix_timestamp(from_unixtime($DAY, '%Y-%m-%d')), 1155, 1310, 'Panda', 1, 10, 0, unix_timestamp())"
+      number
+   }
+   timers() { sql "select group_concat(id order by id) from timers"; }
+   title()  { sql "select sub_title from useevents where sub_eventid = 2001"; }
+
+   echo "== rules can't be applied completely"
+   again
+   is "old texts" "Panda (358)" "$(title)"
+   sql "delimiter //
+        create trigger stop_test before update on events for each row begin if old.eventid = 1010 then signal sqlstate '45000' set message_text = 'stopped'; end if; end//"
+   driver search >/dev/null
+   is "first part stored" "Panda" "$(row 2001 title)"
+   is "search timers didn't run" "0 100" "$(sql "select lastrun from searchtimers") $(timers)"
+
+   echo "== ... for a long time"
+   driver search-late >/dev/null
+   is "search timers run nevertheless" 1 "$(sql "select lastrun > 0 from searchtimers")"
+
+   echo "== ... and repeated"
+   sql "drop trigger stop_test"
+   again
+   sql "delimiter //
+        create trigger stop_test before update on events for each row begin if old.eventid = 1010 then signal sqlstate '45000' set message_text = 'stopped'; end if; end//"
+   driver search >/dev/null
+   sql "drop trigger stop_test"
+   driver search >/dev/null
+   is "no second timer for the repeat" "Panda 100 PANDA" "$(title) $(timers) $(sql "select comptitle from timersdone where id = 10")"
+   is "search timers were running" 1 "$(sql "select lastrun > 0 from searchtimers")"
+
+   echo "== merge failed"
+   again
+   sql "delimiter //
+        create trigger merge_test before insert on useevents for each row begin signal sqlstate '45000' set message_text = 'stopped'; end//"
+   driver search >/dev/null
+   is "rules applied, not merged" "Panda Panda (358)" "$(row 2001 title) $(title)"
+   is "search timers didn't run" "0 100" "$(sql "select lastrun from searchtimers") $(timers)"
+   driver search >/dev/null
+   is "nor with the next check" "0 100" "$(sql "select lastrun from searchtimers") $(timers)"
+   sql "drop trigger merge_test"
+   driver search >/dev/null
+   is "merged later" "Panda 100 PANDA" "$(title) $(timers) $(sql "select comptitle from timersdone where id = 10")"
+   is "search timers were running" 1 "$(sql "select lastrun > 0 from searchtimers")"
+   is "nothing pending" 0 "$(sql "select value from parameters where name = 'epgRulesDonesSince'")"
+
+   echo "== retried within the same process"
+   again
+   sql "create table fail_test (n int) engine = MyISAM; insert into fail_test values (0);
+        delimiter //
+        create trigger merge_test before insert on useevents for each row begin
+           if (select n from fail_test) = 0 then update fail_test set n = 1; signal sqlstate '45000' set message_text = 'stopped'; end if; end//"
+   is "waits before it's repeated" "0 0 1" "$(driver retry | grep '^lastrun' | cut -d' ' -f2- | xargs)"
+   sql "drop trigger merge_test; drop table fail_test"
+   is "no second timer for the repeat" "100" "$(timers)"
+
+   echo "== the VDRs pause meanwhile"
+   again
+   sql "create table states (n int auto_increment primary key, state varchar(30));
+        delimiter //
+        create trigger state_test before update on vdrs for each row begin
+           if new.uuid = 'EPGD' and not (new.state <=> old.state) then insert into states (state) values (new.state); end if; end//"
+   driver search-standby >/dev/null
+   is "states" "standby,busy (match),standby" "$(sql "select group_concat(state order by n) from states")"
+   sql "truncate states"
+   driver search-standby >/dev/null
+   is "not without changed rules" "" "$(sql "select ifnull(group_concat(state order by n), '') from states where state like 'busy%'")"
+   sql "drop trigger state_test; drop table states"
 }
 
 : >"$WORK/log"
