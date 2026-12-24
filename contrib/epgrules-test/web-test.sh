@@ -163,6 +163,12 @@ A=$(with "$R" '.name="a" | .condfield="" | .condpattern="" | .pattern="^Panda" |
 post save-epgrules "$(list "$version" "$B" "$A")" >/dev/null; version=$(out .version)
 is "two swapped rules" "200 2" "$(post check-epgrules "$(list 0 "$A" "$B")") $(out .changed)"
 
+echo "== several fields"
+F=$(with "$R" '.field="title,shorttext,description" | .pattern="Panda" | .replacement="Tiger" | .condfield="" | .condpattern=""')
+is "preview" "200 Tiger (358)" "$(post check-epgrules "$(list 0 "$F")") $(out '[.examples[] | select(.channel == "Ca" and .field == "title")][0].after')"
+is "groups of several fields" 400 "$(post check-epgrules "$(list 0 "$(with "$F" '.substitute=false | .pattern="(?<title>a)"')")")"
+is "column is long enough" 1 "$(sql "select character_maximum_length >= 27 from information_schema.columns where table_schema = database() and table_name = 'epgrules' and column_name = 'field'")"
+
 echo "== refused"
 before=$(tables)
 is "conflict" 409 "$(post save-epgrules "$(list 1 "$R")")"
@@ -191,7 +197,7 @@ is "still running" 200 "$(get epgrules)"
 
 echo "== import"
 is "status" 200 "$(post import-epgrules "$(jq -nc '{text: "# Nummern\ntitle=s/ \\(\\d+\\)$//\n\nkaputt\nshorttext=m/^(?<year>\\d+)$/\n"}')")"
-is "lines" "true Nummern,false ,true Zeile 5" "$(out '.lines | map("\(.ok) \(.rule.name // "")") | join(",")')"
+is "lines" "true Nummern,false ,true Untertitel: ^(?<year>\\d+)\$" "$(out '.lines | map("\(.ok) \(.rule.name // "")") | join(",")')"
 is "rules are switched off" "false" "$(out '[.lines[] | select(.ok) | .rule.active] | unique | join(",")')"
 is "nothing stored" "$before" "$(tables)"
 

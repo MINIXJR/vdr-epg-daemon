@@ -240,6 +240,10 @@ static void applyTests()
       auto rejected = [&](cEpgRule x) { std::string s; return cEpgRules::check(x, s) != success && !s.empty(); };
       cEpgRule x = good;
       x.field = "starttime";    is("unknown field", rejected(x), 1);
+      x.field = "title,foo";    is("unknown second field", rejected(x), 1);
+      x.field = "";             is("without field", rejected(x), 1);
+      x.field = "title,shorttext"; is("two fields", rejected(x), 0);
+      x.substitute = false; x.pattern = "(?<title>a)"; is("groups of two fields", rejected(x), 1);
       x = good; x.condField = "foo"; x.condPattern = "a"; is("unknown condition field", rejected(x), 1);
       x = good; x.condField = "title";                    is("condition without pattern", rejected(x), 1);
       x = good; x.flags = "q";                            is("unknown flag", rejected(x), 1);
@@ -264,6 +268,40 @@ static void applyTests()
       is("expensivePattern time", ms < 1000, 1);
       is("expensivePattern one warning", r.takeWarnings().size(), 1);
       is("expensivePattern warning taken", r.takeWarnings().size(), 0);
+   }
+
+   // several fields
+
+   {
+      auto rules = rulesOf("title=s/a/b/g");
+      auto e = event("aXa", "a", "Tag");
+      rules[0].field = "title,shorttext,description";
+      is("fields mask", compiled(rules).apply(e), rfTitle | rfShortText | rfDescription);
+      is("fields", e.title + "|" + e.shortText + "|" + e.description, "bXb|b|Tbg");
+
+      e = event("x", "a", "x");
+      is("one of the fields", compiled(rules).apply(e), rfShortText);
+
+      rules[0].field = "title,description";
+      e = event("a", "a", "a");
+      compiled(rules).apply(e);
+      is("not the other field", e.title + e.shortText + e.description, "bab");
+
+      // the condition is checked once, before the first field is changed
+
+      rules[0].condField = "title";
+      rules[0].condPattern = "a";
+      e = event("a", "", "a");
+      compiled(rules).apply(e);
+      is("condition with one of the fields", e.title + e.description, "bb");
+
+      // the title can't be emptied, the other field can
+
+      rules = rulesOf("title=s/.+//");
+      rules[0].field = "title,shorttext";
+      e = event("Titel", "Unter", "");
+      is("title not emptied mask", compiled(rules).apply(e), rfShortText);
+      is("title not emptied", e.title + "|" + e.shortText, "Titel|");
    }
 
    // cheap for nearly all events, very slow for some long texts
@@ -363,7 +401,7 @@ static void parseTests()
    is("simple sources", l[0].rule.sources, "extern");
    is("escapedSlash", l[1].rule.pattern, "^.*?\\s*\\/\\s*(?<pdescription>.*)$");
    is("escapedSlash substitute", l[1].rule.substitute, 0);
-   is("name without comment", l[1].rule.name, "Zeile 5");
+   is("name without comment", l[1].rule.name, "Untertitel: ^.*?\\s*\\/\\s*(?<pdescription>.*)$");
    is("condition", l[1].rule.condField + "|" + l[1].rule.condPattern + "|" + l[1].rule.condFlags, "title|^Detektiv$|i");
    is("disabled", l[2].ok, 1);
    is("replacementEmpty", l[2].rule.replacement, "");
@@ -377,6 +415,41 @@ static void parseTests()
    for (const auto& x : l)
       if (!x.ok)
          is("error text", x.error.empty(), 0);
+
+   // names
+
+   auto name = [](const char* text) { auto l = parseRegexpConf(text); return l.empty() ? std::string("-") : l.back().rule.name; };
+
+   is("whole comment", name("# erste Zeile,\n# # zweite Zeile\ntitle=s/a/b/\n"), "erste Zeile, zweite Zeile");
+   is("disabled rule inside of the comment", name("# Text\n#title=s/x/y/\ntitle=s/a/b/\n"), "Text");
+   is("comment after a separator", name("# alt\n# -----\n# neu\ntitle=s/a/b/\n"), "neu");
+   is("comment after a headline", name("##### Teil 1 #####\n# neu\ntitle=s/a/b/\n"), "neu");
+   is("comment of an other rule", name("# alt\ntitle=s/a/b/\ntitle=s/c/d/\n"), "Titel: c → d");
+   is("without comment, delete", name("shorttext=s/ab//\n"), "Untertitel: ab löschen");
+   is("long comment", name(("# " + std::string(60, 'x') + " " + std::string(60, 'y') + "\ntitle=s/a/b/\n").c_str()), std::string(60, 'x') + "…");
+   is("long word", name(("# " + std::string(60, 'x') + std::string(60, 'y') + "\ntitle=s/a/b/\n").c_str()), std::string(60, 'x') + std::string(37, 'y') + "…");
+
+   // the same rule for several fields
+
+   auto fields = [](const char* text)
+   {
+      std::string s;
+      for (const auto& x : parseRegexpConf(text)) s += (s.empty() ? "" : " ") + (x.ok ? x.rule.field : "-");
+      return s;
+   };
+
+   is("merged", fields("# NBSP\ntitle=s/a/b/g\nshorttext=s/a/b/g\ndescription=s/a/b/g\n"), "title,shorttext,description");
+   is("merged, name and line", name("# NBSP\ntitle=s/a/b/g\nshorttext=s/a/b/g\n"), "NBSP");
+   is("merged, order of the fields", fields("description=s/a/b/\ntitle=s/a/b/\n"), "title,description");
+   is("merged, name without comment", name("title=s/a/b/\nshorttext=s/a/b/\n"), "Titel, Untertitel: a → b");
+   is("same field twice", fields("title=s/a/b/\ntitle=s/a/b/\n"), "title title");
+   is("other flags", fields("title=s/a/b/g\nshorttext=s/a/b/\n"), "title shorttext");
+   is("other channel", fields("C-1-2-3:title=s/a/b/\nshorttext=s/a/b/\n"), "title shorttext");
+   is("other rule between", fields("title=s/a/b/\ntitle=s/c/d/\nshorttext=s/a/b/\n"), "title title shorttext");
+   is("own comment", fields("title=s/a/b/\n# nur hier\nshorttext=s/a/b/\n"), "title shorttext");
+   is("groups", fields("title=m/(?<year>1)/\nshorttext=m/(?<year>1)/\n"), "title shorttext");
+   is("condition", fields("title?description~m/x/=s/a/b/\nshorttext?description~m/x/=s/a/b/\n"), "title,shorttext");
+   is("condition with a changed field", fields("title?title~m/a/=s/a/b/\nshorttext?title~m/a/=s/a/b/\n"), "title shorttext");
 }
 
 int main(int argc, char** argv)

@@ -58,7 +58,7 @@ Idee des Users: ein allgemeiner „epgfixer in epgd“ für alle EPG-Daten, eins
 | Quellen | alle oder Auswahl (sngtv, xmltv, …, `vdr` = DVB ab Schritt 2) |
 | Kanäle | alle oder Auswahl |
 | Bedingung | optional: Feld + Muster, das passen muss |
-| Feld + Muster | Titel, Untertitel oder Beschreibung |
+| Feld + Muster | Titel, Untertitel oder Beschreibung, beim Ersetzen auch mehrere davon |
 | Ersetzung | Text wie bei `s/…/…/`, oder leer lassen und benannte Gruppen benutzen wie bei `m/…/` |
 | Schalter | `g i m s u x X` wie bei epgfixer |
 

@@ -34,6 +34,7 @@ const sourceOptions = Object.entries(sourceLabels).map(([value, label]) => ({ va
 const joinSources = (list) => (list.includes('extern') ? list.filter((s) => s === 'extern' || s === 'vdr') : list).join(',');
 
 const split = (s) => (s || '').split(',').filter(Boolean);
+const fieldNames = (list) => split(list).map((f) => fieldLabels[f] || f).join(', ');
 const plural = (n, one, many) => n + ' ' + (n === 1 ? one : many);
 const channelName = (id) => state.channels[id]?.name || id;
 
@@ -164,7 +165,7 @@ function rulesList($body, data, reload) {
          changed();
       });
 
-      const $def = $('<span class="rule-def">').append(document.createTextNode((fieldLabels[r.field] || r.field) + ' '), $('<code>').text(r.pattern),
+      const $def = $('<span class="rule-def">').append(document.createTextNode(fieldNames(r.field) + ' '), $('<code>').text(r.pattern),
          r.substitute ? document.createTextNode(r.replacement ? ' → ' : ' löschen') : null, r.substitute && r.replacement ? $('<code>').text(r.replacement) : null);
 
       const list = split(r.sources);
@@ -260,13 +261,20 @@ function rulesList($body, data, reload) {
          options: state.channelOrder.map((id) => ({ value: id, label: channelName(id) })), values: split(r.channels), placeholder: 'alle Kanäle'
       });
 
-      const $field = select(fields, r.field);
+      // text can be replaced in several fields, the named groups are taken from one
+
+      const checks = fields.map((f) => ({ ...f, ...checkbox(f.label, split(r.field).includes(f.value)) }));
+      const checkedFields = () => checks.filter((c) => c.$cb.prop('checked')).map((c) => c.value);
+      const $fields = $('<div class="field">').append($('<span class="field-label">').text('Felder'),
+         $('<div class="rule-checks">').append(checks.map((c) => c.$el)));
+      const $field = select(fields, split(r.field)[0]);
+      const $fieldRow = field('Feld', $field);
       const $pattern = text(r.pattern, 1000);
       const $replacement = text(r.replacement, 1000);
       const ignoreCase = checkbox('Groß-/Kleinschreibung ignorieren', r.flags.includes('i'));
       const all = checkbox('Alle Treffer ersetzen', r.flags.includes('g'));
       const $replaceRow = field('Ersatztext (leer = Treffer löschen)', $replacement);
-      const mode = segmented([{ value: 's', label: 'Text ersetzen' }, { value: 'm', label: 'Benannte Gruppen übernehmen' }], r.substitute ? 's' : 'm', showMode);
+      const mode = segmented([{ value: 's', label: 'Text ersetzen' }, { value: 'm', label: 'Benannte Gruppen übernehmen' }], r.substitute ? 's' : 'm', changeMode);
 
       const $condField = select([{ value: '', label: 'keine' }, ...fields], r.condfield).on('change', showCond);
       const $condPattern = text(r.condpattern, 1000);
@@ -275,7 +283,24 @@ function rulesList($body, data, reload) {
 
       const $preview = $('<div class="rule-preview">');
 
+      let shown = null;
+
+      function changeMode(m) {
+         if (m === shown)              // clicked again
+            return;
+
+         if (m === 's')
+            checks.forEach((c) => c.$cb.prop('checked', c.value === $field.val()));
+         else
+            $field.val(checkedFields()[0] || fields[0].value);
+
+         showMode(m);
+      }
+
       function showMode(m) {
+         shown = m;
+         $fields.toggle(m === 's');
+         $fieldRow.toggle(m === 'm');
          $replaceRow.toggle(m === 's');
          all.$el.toggle(m === 's');
       }
@@ -300,7 +325,7 @@ function rulesList($body, data, reload) {
          return {
             active: active.$cb.prop('checked'), name: $name.val().trim(), sources: joinSources(sources.get()), channels: channels.get().join(','),
             condfield: cond, condpattern: cond ? $condPattern.val() : '', condflags: cond ? (condIgnoreCase.$cb.prop('checked') ? 'i' : '') + condOthers : '',
-            field: $field.val(), pattern: $pattern.val(),
+            field: substitute ? checkedFields().join(',') : $field.val(), pattern: $pattern.val(),
             flags: (ignoreCase.$cb.prop('checked') ? 'i' : '') + (substitute && all.$cb.prop('checked') ? 'g' : '') + others,
             substitute, replacement: substitute ? $replacement.val() : ''
          };
@@ -320,7 +345,7 @@ function rulesList($body, data, reload) {
          content: $('<div class="form">').append(
             field('Name', $name), active.$el,
             $('<fieldset>').append($('<legend>').text('Änderung'),
-               field('Feld', $field), mode.$el, field('Muster (regulärer Ausdruck)', $pattern), $replaceRow,
+               mode.$el, $fields, $fieldRow, field('Muster (regulärer Ausdruck)', $pattern), $replaceRow,
                $('<div class="rule-checks">').append(ignoreCase.$el, all.$el)),
             $('<fieldset>').append($('<legend>').text('Bedingung'), field('Nur wenn dieses Feld passt', $condField), $condRows),
             $('<fieldset>').append($('<legend>').text('Gilt für'),

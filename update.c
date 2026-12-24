@@ -1463,8 +1463,6 @@ int cEpgd::registerMe()
 
 void cEpgd::setState(Es::State state, time_t lastUpdate, int silent)
 {
-   static Es::State actualState = Es::esUnknown;
-
    if (!dbConnected())
       return;
 
@@ -1603,7 +1601,6 @@ void cEpgd::loop()
    time_t lastDistributionAt {0};
    time_t lastChannelListCheckAt {0};
    bool checkRules {true};
-   time_t retryRulesAt {0};
 
    shutdown = false;
 
@@ -1664,17 +1661,14 @@ void cEpgd::loop()
             loadCachePath();
             reloadChannelmap();
             checkRules = true;
-            retryRulesAt = 0;
          }
 
-         // apply the EPG rules if changed, also after the start
+         // apply the EPG rules if changed, also after the start. Repeat it if it failed
 
-         if (checkRules && retryRulesAt <= time(0))
+         if (checkRules || (rulesRetryAt && rulesRetryAt <= time(0)))
          {
-            setState(Es::esBusyMatch, 0, no);
-            checkRules = checkEpgRules() == fail;
-            retryRulesAt = time(0) + tmeSecondsPerMinute;
-            setState(Es::esStandby, 0, no);
+            checkRules = false;
+            checkEpgRules();
          }
 
          // distribute the timers, before the conflict check to report only the remaining conflicts
@@ -2003,6 +1997,24 @@ int cEpgd::downloadFile(const char* url, int& size, MemoryStruct* data, int time
 int cEpgd::updateSearchTimers(int force, const char* reason)
 {
    int hits {0};
+
+   // rules changed meanwhile: with the old texts the search timers would create timers for already recorded episodes.
+   //   If something was applied it's called again from there
+
+   const int applied = rulesRetryAt > time(0) ? fail : checkEpgRules();
+
+   if (applied > 0)
+      return done;
+
+   // applying failed, wait for the retry. But missing timers are worse than superfluous ones, don't wait forever
+
+   if (applied < 0 && rulesFailedAt > time(0) - maxRulesDelay)
+   {
+      if (force)
+         searchTimerTrigger = true;
+
+      return done;
+   }
 
    updateRuleDones();
 
