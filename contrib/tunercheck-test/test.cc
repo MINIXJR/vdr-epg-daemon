@@ -1119,6 +1119,79 @@ static void copyTests()
    expectCopy("copyFixedAtTarget", a, b, "1/7 delete ");
 }
 
+// is the conflict of timer 1 (at A) held back while its copy 7 waits at B, start 20:00
+
+static void expectMoving(const char* name, const cTccState& state, bool expected, time_t now)
+{
+   std::vector<cTccCopy> copies = evalCopies(state, now);
+
+   report(name, copies.size() == 1 && isMoving(state, copies[0], now) == expected, expected ? "expected moving" : "expected not moving");
+}
+
+static void movingTests()
+{
+   cTccTimer old = autoTimer(1, "Sa", 2000, 2100);
+   cTccTimer copy = old;
+
+   copy.id = 7;
+   copy.assumed = false;
+   copy.inserted = at(1200);
+
+   cTccState s = distState();
+
+   addTimer(s, "uuidA", old);
+   addTimer(s, "uuidB", copy);
+
+   s.wakeupHours = 2;
+   s.vdrs["uuidB"].hasMac = true;
+
+   cTccTimer& c = s.timers["uuidB"][0];
+
+   // B is woken up at 18:00, then it has half an hour to take the copy. It doesn't matter if it runs
+   //   already, just started (needs some minutes to take the timers) or is off
+
+   for (bool running : {true, false})
+   {
+      s.vdrs["uuidB"].running = running;
+      expectMoving(running ? "movingFresh" : "movingFreshOff", s, true, at(1214));
+      expectMoving(running ? "movingBeforeWakeup" : "movingBeforeWakeupOff", s, true, at(1759));
+      expectMoving(running ? "movingWokenUp" : "movingWokenUpOff", s, true, at(1829));
+      expectMoving(running ? "movingNotTaken" : "movingNotTakenOff", s, false, at(1830));
+   }
+
+   c.wakeupHours = 4;
+   expectMoving("movingOwnWakeupHours", s, false, at(1630));
+
+   // moved after the time of the wakeup
+
+   c.wakeupHours = 12;
+   expectMoving("movingLate", s, true, at(1229));
+   expectMoving("movingLateNotTaken", s, false, at(1230));
+
+   // epgd doesn't wake it up
+
+   c.wakeupHours = 0;
+   expectMoving("movingNeverWokenUp", s, false, at(1230));
+   c.wakeupHours = na;
+   s.vdrs["uuidB"].hasMac = false;
+   expectMoving("movingNotWakeable", s, false, at(1230));
+   s.vdrs["uuidB"].hasMac = true;
+
+   // not taken in time, the old one stays
+
+   c.wakeupHours = 1;
+   expectMoving("movingWithdrawn", s, false, at(1946));
+   c.wakeupHours = na;
+
+   // taken by B, but the old one has an open request (its VDR is off)
+
+   c.assumed = true;
+   expectMoving("movingTaken", s, true, at(1900));
+   s.timers["uuidA"][0].assumed = false;
+   expectMoving("movingOldPending", s, true, at(1759));
+   expectMoving("movingOldNotDeleted", s, false, at(1830));
+}
+
 //***************************************************************************
 // Main
 //***************************************************************************
@@ -1160,6 +1233,7 @@ int main()
    findTests();
    moveTests();
    copyTests();
+   movingTests();
 
    printf("%d passed, %d failed\n", passed, failed);
 

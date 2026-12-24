@@ -30,6 +30,11 @@
 
 const int tccCheckInterval {15 * 60};
 
+// time for the target VDR to take the copy of a moved timer after its wakeup, it has to boot and
+//   compares its recordings and EPG first [seconds]
+
+const int tccTakeTime {2 * tccCheckInterval};
+
 struct cTccTimer
 {
    long id {0};
@@ -208,6 +213,11 @@ std::vector<cTccMove> planMoves(cTccState state, time_t now);
 // timers with a copy (same done entry, the copy has the higher id) and what to do with them
 
 std::vector<cTccCopy> evalCopies(const cTccState& state, time_t now);
+
+// is the move still in progress, then a conflict of the old timer needn't be reported: until
+//   the time at which epgd wakes up the target VDR for the timer plus 'tccTakeTime'
+
+bool isMoving(const cTccState& state, const cTccCopy& c, time_t now);
 
 //***************************************************************************
 #endif // __TCCFIT_H

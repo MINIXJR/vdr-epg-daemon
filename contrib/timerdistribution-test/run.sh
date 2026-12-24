@@ -388,8 +388,21 @@ move()
    echo "== mail"
    conflict
    is "not reported while the move is fresh" "reported: 0" "$(driver distribute mail | grep reported)"
-   sql "update timers set inssp = inssp - 901 where id = 10"
+   sql "update timers set inssp = inssp - 1801, wakeuphours = 72 where id = 10"
    is "reported if B doesn't take it" "reported: 1" "$(driver distribute mail | grep reported)"
+
+   for state in attached detached crashed; do
+      echo "== mail, B is $state"
+      conflict
+      sql "update parameters set value = '1' where name = 'timerWakeupHours'; update vdrs set state = '$state' where uuid = 'uuidB'"
+      driver distribute >/dev/null
+      sql "update timers set inssp = inssp - 1801 where id = 10"
+      is "not reported before the time of the wakeup" "reported: 0" "$(driver distribute mail | grep reported)"
+      event 3 Cc third 0; timer 3 A 3 Cc 2 103 0
+      is "conflict of other timers reported meanwhile" "reported: 1" "$(driver mail | grep reported)"
+      sql "delete from timers where id = 3; update timers set tccmailcnt = null; update timers set wakeuphours = 72 where id = 10"
+      is "reported if B doesn't take it after the wakeup" "reported: 1" "$(driver distribute mail | grep reported)"
+   done
 }
 
 # ------------------------------------------
