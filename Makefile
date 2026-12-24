@@ -10,7 +10,7 @@ TARGET = epgd
 HTTPTARGET = epghttpd
 HISTFILE = "HISTORY.h"
 
-BASELIBS += -lrt -lz -larchive -ldl -lcrypto -luuid
+BASELIBS += -lrt -lz -larchive -ldl -lcrypto -luuid -lpcre2-8
 BASELIBS += $(shell $(SQLCFG) --libs_r)
 BASELIBS += $(shell pkg-config --cflags --libs jansson)
 
@@ -45,7 +45,7 @@ endif
 
 # object files
 
-OBJS += main.o update.o plugin.o epgdconfig.o channelmap.o channelmapfile.o series.o svdrpclient.o episode.o
+OBJS += main.o update.o rules.o plugin.o epgdconfig.o channelmap.o channelmapfile.o series.o svdrpclient.o episode.o
 OBJS += tvdbmanager.o moviedbmanager.o
 
 OBJS += lib/fuzzy.o scraper/tvdbscraper/tvdbscraper.o scraper/tvdbscraper/tvdbv4.o
@@ -53,7 +53,7 @@ OBJS += scraper/tvdbscraper/tvdbseries.o
 OBJS += scraper/moviedbscraper/themoviedbscraper.o scraper/moviedbscraper/moviedbmovie.o
 OBJS += scraper/moviedbscraper/moviedbactor.o
 
-HTTPOBJS += epgdconfig.o channelmapfile.o webstore.o webdo.o webstream.o webremote.o webauth.o webtools.o httpd.o svdrpclient.o
+HTTPOBJS += epgdconfig.o channelmapfile.o webstore.o webdo.o webstream.o webremote.o webrules.o webauth.o webtools.o httpd.o svdrpclient.o
 
 # rules:
 
@@ -151,7 +151,7 @@ HEADER = lib/db.h lib/common.h lib/config.h epgd.h series.h svdrpclient.h lib/cu
 
 # epgd.h and httpd.h include lib/searchtimer.h (with lib/tccfit.h and lib/tunercheck.h)
 
-HEADER += lib/searchtimer.h lib/tccfit.h lib/tunercheck.h
+HEADER += lib/epgrules.h lib/searchtimer.h lib/tccfit.h lib/tunercheck.h
 
 channelmap.o	 :  channelmap.c  	 $(HEADER) channelmapfile.h
 channelmapfile.o : channelmapfile.c channelmapfile.h lib/common.h
@@ -161,6 +161,7 @@ main.o			 :  main.c        	 $(HEADER)
 series.o		    :  series.c      	 $(HEADER) series.h
 svdrpclient.o   :  svdrpclient.c 	 $(HEADER) svdrpclient.h
 update.o        :  update.c      	 $(HEADER)
+rules.o         :  rules.c       	 $(HEADER) epgrulerow.h
 plugin.o        :  plugin.c      	 $(HEADER)
 epgdconfig.o    :  epgdconfig.c  	 $(HEADER) epgdconfig.h Make.config
 httpd.o         :  httpd.c       	 $(HEADER) httpd.h channelmapfile.h
@@ -170,6 +171,7 @@ webauth.o       :  webauth.c       	 $(HEADER) httpd.h channelmapfile.h
 webtools.o      :  webtools.c    	 $(HEADER) httpd.h channelmapfile.h
 webstream.o     :  webstream.c   	 $(HEADER) httpd.h channelmapfile.h
 webremote.o     :  webremote.c   	 $(HEADER) httpd.h channelmapfile.h
+webrules.o      :  webrules.c    	 $(HEADER) httpd.h channelmapfile.h epgrulerow.h
 
 SCRHEADER = lib/curl.h
 

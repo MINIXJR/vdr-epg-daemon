@@ -26,12 +26,14 @@
 #include "lib/searchtimer.h"
 
 #include <atomic>
+#include <functional>
 #include <map>
 #include <set>
 #include <string>
 #include <vector>
 
 #include "channelmapfile.h"
+#include "lib/epgrules.h"
 
 //***************************************************************************
 // Host Probe
@@ -237,6 +239,17 @@ class cEpgHttpd : public cFrame, public cWebTools, public cSystemNotification
       int doVdrs(MHD_Connection* connection, json_t* obj);
       int doChannelList(MHD_Connection* tcp, json_t* obj);
       int doChannelMap(MHD_Connection* tcp, json_t* obj);
+      int doEpgRules(MHD_Connection* tcp, json_t* obj);
+      int saveEpgRules(json_t* jInData, json_t* response);
+      int checkEpgRules(json_t* jInData, json_t* response);
+      int importEpgRules(json_t* jInData, json_t* response);
+
+      int initRulesDb();
+      int exitRulesDb();
+      std::vector<cEpgRule> loadEpgRules();
+      int rulesOfRequest(json_t* jInData, std::vector<cEpgRule>& rules, json_t* response);
+      int forEachRuleEvent(std::function<void(const cEpgRuleEvent& event)> call);
+
       int doUsers(MHD_Connection* connection, json_t* obj);
       int doProxy(MHD_Connection* tcp, json_t* obj, MemoryStruct* data);
       int doLog(MHD_Connection* tcp, json_t* obj);
@@ -327,11 +340,14 @@ class cEpgHttpd : public cFrame, public cWebTools, public cSystemNotification
       cDbTable* useeventsDb {};
       cDbTable* mapDb {};
       cDbTable* channelListDb {};
+      cDbTable* rulesDb {};
+      cDbTable* ruleEventsDb {};
       cDbTable* imageDb {};
       cDbTable* imageRefDb {};
       cDbTable* vdrDb {};
       cDbTable* timerDb {};
       cDbTable* timersDoneDb {};
+      cDbTable* timersDoneRulesDb {};
       cDbTable* searchtimerDb {};
       cDbTable* movieDb {};
       cDbTable* movieActorsDb {};
@@ -371,6 +387,8 @@ class cEpgHttpd : public cFrame, public cWebTools, public cSystemNotification
       cDbStatement* selectPendingTimerActions {};
       cDbStatement* selectDoneKeys {};
       cDbStatement* selectDoneVersion {};
+      cDbStatement* selectDoneRulesKeys {};
+      cDbStatement* selectDoneRulesVersion {};
       cDbStatement* selectMovie {};
       cDbStatement* selectMovieActors {};
       cDbStatement* selectMovieMedia {};
@@ -380,6 +398,8 @@ class cEpgHttpd : public cFrame, public cWebTools, public cSystemNotification
       cDbStatement* selectActiveVdrs {};
       cDbStatement* selectMasterVdr {};
       cDbStatement* selectChannelList {};
+      cDbStatement* selectRules {};
+      cDbStatement* selectRuleEvents {};
       cDbStatement* selectListById {};
       cDbStatement* updateMapByList {};
       cDbStatement* selectRecordingDirs {};
@@ -408,6 +428,9 @@ class cEpgHttpd : public cFrame, public cWebTools, public cSystemNotification
       std::map<std::string,char> doneCache;
       long doneCacheCount {na};
       long doneCacheUpdSp {na};
+      long doneCacheRulesCount {na};
+      long doneCacheRulesUpdSp {na};
+      time_t doneCacheRulesTime {0};         // of the last change, also if entries are removed
 
       // just pointer to the values of cDbTable instances. Don't free them ;)
 

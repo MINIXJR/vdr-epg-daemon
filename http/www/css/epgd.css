@@ -1029,6 +1029,33 @@ img { max-width: 100%; }
    .ch-tail { grid-column: 4; justify-content: space-between; }
 }
 
+/* EPG rules */
+.rule-item { grid-template-columns: 28px auto auto minmax(0, 1fr) auto; }
+.rule-item.rule-off .rule-text { opacity: .5; }
+.rule-text { display: grid; gap: 1px; min-width: 0; cursor: pointer; padding: 3px 0; }
+.rule-name { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rule-def { font-size: 12px; color: var(--text-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mono, .form input.mono, .rule-def code { font-family: ui-monospace, monospace; font-size: 12.5px; }
+.rule-count { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.rule-dlg textarea.input { width: 100%; height: auto; padding: 8px 10px; resize: vertical; }
+.rule-dlg fieldset { border: 1px solid var(--border); border-radius: var(--radius-sm); margin: 0; padding: 10px 12px; display: grid; gap: 10px; min-width: 0; }
+.rule-dlg legend { font-size: 13px; font-weight: 600; padding: 0 4px; }
+.rule-checks { display: flex; flex-wrap: wrap; gap: 4px 18px; }
+.rule-preview { display: grid; gap: 6px; }
+.rule-preview p { margin: 0; }
+.rule-example { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 2px 12px; padding: 6px 8px; font-size: 13px;
+   border: 1px solid var(--border); border-radius: var(--radius-sm); overflow-wrap: anywhere; white-space: pre-wrap; }
+.rule-example .rule-ev { grid-column: 1 / -1; font-size: 12px; color: var(--text-dim); }
+.rule-before { color: var(--danger); }
+.rule-after { color: var(--ok); }
+.rule-line { padding: 5px 8px; border-bottom: 1px solid var(--border); font-size: 13px; overflow-wrap: anywhere; }
+.rule-line-error { color: var(--danger); }
+@media (max-width: 760px) {
+   .rule-item { grid-template-columns: 28px auto auto minmax(0, 1fr); }
+   .rule-item .ch-tail { grid-column: 2 / -1; }
+   .rule-example { grid-template-columns: minmax(0, 1fr); }
+}
+
 /* users */
 .users-layout { display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: 12px; align-items: start; }
 .user-list { display: grid; gap: 4px; margin-bottom: 8px; }

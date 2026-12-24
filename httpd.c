@@ -100,6 +100,7 @@ cEpgHttpd::UserRight cEpgHttpd::userrights[] =
    { "/data/users",             umConfig                 },
    { "/data/channellist",       umConfigEdit             },
    { "/data/channelmap",        umConfigEdit             },
+   { "/data/epgrules",          umConfigEdit             },
 
    // data store
 
@@ -107,6 +108,9 @@ cEpgHttpd::UserRight cEpgHttpd::userrights[] =
    { "/data/save-channels",     umConfigEdit             },
    { "/data/save-channellist",  umConfigEdit             },
    { "/data/save-channelmap",   umConfigEdit             },
+   { "/data/save-epgrules",     umConfigEdit             },
+   { "/data/check-epgrules",    umConfigEdit             },
+   { "/data/import-epgrules",   umConfigEdit             },
    { "/data/init-channellist",  umConfigEdit             },
    { "/data/save-vdr",          umConfigEdit             },
    { "/data/delete-timerjobs",  umTimerEdit              },
@@ -395,6 +399,8 @@ int cEpgHttpd::initDb()
    channelListDb = new cDbTable(connection, "channellist");
    if (channelListDb->open() != success) return fail;
 
+   if (initRulesDb() != success) return fail;
+
    imageDb = new cDbTable(connection, "images");
    if (imageDb->open() != success) return fail;
 
@@ -406,6 +412,9 @@ int cEpgHttpd::initDb()
 
    timersDoneDb = new cDbTable(connection, "timersdone");
    if (timersDoneDb->open(yes) != success) return fail;
+
+   timersDoneRulesDb = new cDbTable(connection, "timersdonerules");
+   if (timersDoneRulesDb->open(yes) != success) return fail;
 
    searchtimerDb = new cDbTable(connection, "searchtimers");
    if (searchtimerDb->open(yes) != success) return fail;
@@ -1062,6 +1071,42 @@ int cEpgHttpd::initDb()
 
    status += selectDoneVersion->prepare();
 
+   // the same for the texts corrected by the EPG rules
+   //   select r.comptitle, r.compshorttext, d.episodecompshortname, d.episodecomppartname, d.state
+   //     from timersdonerules r inner join timersdone d on d.id = r.doneid
+   //     where d.state in ('R','Q','C')
+
+   selectDoneRulesKeys = new cDbStatement(timersDoneDb);
+
+   selectDoneRulesKeys->build("select ");
+   selectDoneRulesKeys->setBindPrefix("r.");
+   selectDoneRulesKeys->bind("COMPTITLE", cDBS::bndOut);
+   selectDoneRulesKeys->bind("COMPSHORTTEXT", cDBS::bndOut, ", ");
+   selectDoneRulesKeys->setBindPrefix("d.");
+   selectDoneRulesKeys->bind("EPISODECOMPSHORTNAME", cDBS::bndOut, ", ");
+   selectDoneRulesKeys->bind("EPISODECOMPPARTNAME", cDBS::bndOut, ", ");
+   selectDoneRulesKeys->bind("STATE", cDBS::bndOut, ", ");
+   selectDoneRulesKeys->clrBindPrefix();
+   selectDoneRulesKeys->build(" from %s r inner join %s d on d.%s = r.%s where d.%s in ('%c','%c','%c')",
+                              timersDoneRulesDb->TableName(), timersDoneDb->TableName(),
+                              timersDoneDb->getField("ID")->getDbName(), timersDoneRulesDb->getField("DONEID")->getDbName(),
+                              timersDoneDb->getField("STATE")->getDbName(),
+                              tdsRecordingDone, tdsTimerRequested, tdsTimerCreated);
+
+   status += selectDoneRulesKeys->prepare();
+
+   // select count(doneid), max(updsp)
+   //   from timersdonerules
+
+   selectDoneRulesVersion = new cDbStatement(timersDoneRulesDb);
+
+   selectDoneRulesVersion->build("select ");
+   selectDoneRulesVersion->bind("DONEID", cDBS::bndOut, "count(");
+   selectDoneRulesVersion->bind("UPDSP", cDBS::bndOut, "), max(");
+   selectDoneRulesVersion->build(") from %s", timersDoneRulesDb->TableName());
+
+   status += selectDoneRulesVersion->prepare();
+
    // select channelname
    //    from channelmap
    //    where channelid = ?
@@ -1410,6 +1455,8 @@ int cEpgHttpd::exitDb()
    delete selectPendingTimerActions; selectPendingTimerActions = 0;
    delete selectDoneKeys;            selectDoneKeys = 0;
    delete selectDoneVersion;         selectDoneVersion = 0;
+   delete selectDoneRulesVersion;         selectDoneRulesVersion = 0;
+   delete selectDoneRulesKeys;         selectDoneRulesKeys = 0;
    delete selectActiveVdrs;          selectActiveVdrs = 0;
    delete selectRecordingDirs;       selectRecordingDirs = 0;
    delete selectRecordingByPath;     selectRecordingByPath = 0;
@@ -1421,11 +1468,14 @@ int cEpgHttpd::exitDb()
 
    delete timerDb;                   timerDb = 0;
    delete timersDoneDb;              timersDoneDb = 0;
+   delete timersDoneRulesDb;         timersDoneRulesDb = 0;
    delete searchtimerDb;             searchtimerDb = 0;
    delete vdrDb;                     vdrDb = 0;
    delete useeventsDb;               useeventsDb = 0;
    delete mapDb;                     mapDb = 0;
    delete channelListDb;             channelListDb = 0;
+
+   exitRulesDb();
    delete imageDb;                   imageDb = 0;
    delete imageRefDb;                imageRefDb = 0;
    delete movieDb;                   movieDb = 0;
@@ -1818,6 +1868,8 @@ int cEpgHttpd::performDataRequest(MHD_Connection* tcp, const char* url, MemorySt
          statusCode = doChannelList(tcp, response);
       else if (strcmp(method, "channelmap") == 0)
          statusCode = doChannelMap(tcp, response);
+      else if (strcmp(method, "epgrules") == 0)
+         statusCode = doEpgRules(tcp, response);
       else if (strcmp(method, "users") == 0)
          statusCode = doUsers(tcp, response);
       else if (strcmp(method, "updatesearchtimer") == 0)
@@ -2011,6 +2063,12 @@ int cEpgHttpd::performPostData(const char* url, MemoryStruct* data)
          statusCode = saveChannelList(jInData, response);
       else if (strcmp(url, "/data/save-channelmap") == 0)
          statusCode = saveChannelMap(jInData, response);
+      else if (strcmp(url, "/data/save-epgrules") == 0)
+         statusCode = saveEpgRules(jInData, response);
+      else if (strcmp(url, "/data/check-epgrules") == 0)
+         statusCode = checkEpgRules(jInData, response);
+      else if (strcmp(url, "/data/import-epgrules") == 0)
+         statusCode = importEpgRules(jInData, response);
       else if (strcmp(url, "/data/init-channellist") == 0)
          statusCode = initChannelList(jInData, response);
       else if (strcmp(url, "/data/login") == 0)

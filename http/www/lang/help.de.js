@@ -345,6 +345,7 @@ export const sections = [
             <li><b>Profil</b> – persönliche Einstellungen: Startseite, Schnellwahl, Standardwerte für Timer, E-Mail-Benachrichtigungen u.a.
                 Gespeichert werden nur geänderte Werte.</li>
             <li><b>Kanäle</b> – Reihenfolge und Sichtbarkeit der Kanäle in der Weboberfläche (Details unten).</li>
+            <li><b>EPG-Regeln</b> – Korrektur der EPG-Daten externer Quellen durch eigene Regeln (Details unten).</li>
             <li><b>Benutzer</b> – Benutzer der Weboberfläche mit ihren Rechten. Ein Recht schließt seine Unterrechte ein.</li>
             <li><b>System</b> – Login-Pflicht und alle Parameter des epgd-Backends, darunter die Einstellungen für das
                 <a href="#help?t=streaming">Streaming im Browser</a>.
@@ -393,6 +394,39 @@ export const sections = [
                <li>Antwortet kein Master-VDR, kann die Liste nicht geholt werden. Bis dahin lassen sich Kanäle nur innerhalb ihrer
                    Gruppe verschieben, die Reihenfolge kann über die <i>Referenzliste</i> (channels.conf eines VDR oder eingefügter
                    Text) übernommen werden.</li>
+            </ul>
+         </div>
+         <div id="h_optRules">
+            <h4>EPG-Regeln</h4>
+            <p>Die Regeln korrigieren Titel, Untertitel und Beschreibung der Sendungen aus externen Quellen (z.B. sngtv, tvm, xmltv).
+            Für das EPG der Sender (DVB) gelten sie nicht.</p>
+            <ul>
+               <li>Die Regeln werden <b>von oben nach unten</b> angewendet, jede arbeitet mit dem Ergebnis der vorherigen. Am Griff
+                   lassen sie sich verschieben.</li>
+               <li>Nach dem Speichern wendet der epgd die Regeln auch auf die schon geladenen Sendungen an. Die Texte des Anbieters
+                   bleiben erhalten: Wird eine Regel gelöscht oder abgeschaltet, stehen sie wieder da.</li>
+               <li><b>Text ersetzen</b>: Der Treffer des Musters wird durch den Ersatztext ersetzt, ein leerer Ersatztext löscht ihn.
+                   <code>$1</code> steht für die erste Klammer des Musters.</li>
+               <li><b>Benannte Gruppen übernehmen</b>: Teile des Textes gehen in andere Felder, z.B.
+                   <code>^(?&lt;title&gt;Tatort): (?&lt;shorttext&gt;.*)$</code>. Möglich sind <code>title</code>,
+                   <code>shorttext</code> und <code>description</code>. Mit <code>a</code> davor wird angehängt, mit <code>p</code>
+                   davor vorangestellt (<code>ashorttext</code>, <code>pdescription</code>).</li>
+               <li>Die Gruppen <code>genre</code>, <code>country</code> und <code>year</code> füllen nur leere Felder,
+                   <code>rating</code> überschreibt die Altersfreigabe. Diese Werte bleiben nach dem Löschen der Regel stehen, bis die
+                   Sendung vorbei ist.</li>
+               <li>Mit einer <b>Bedingung</b> gilt die Regel nur für Sendungen, bei denen das andere Feld passt. Beispiel: Eine Nummer am
+                   Ende des Titels nur entfernen, wenn es einen Untertitel gibt (Feld <i>Untertitel</i>, Muster <code>.+</code>). So
+                   bleiben Spielfilme wie „Titel (2)“ unverändert. Vorsicht bei Sendungen, deren Folgen alle denselben Untertitel haben:
+                   Ohne Nummer hält der Suchtimer sie für dieselbe Folge.</li>
+               <li>Suchtimer erkennen auch Folgen wieder, die vor der Regel aufgenommen wurden: Sie vergleichen mit dem damaligen und
+                   dem korrigierten Text. Die Historie selbst ändert sich nicht. Folgen, die mit einer Regel aufgenommen wurden,
+                   erkennt der Suchtimer nach deren Löschen eventuell nicht mehr. Steht eine Folge auch im EPG der Sender (DVB) mit
+                   Nummer im Titel, kann dafür ein zweiter Timer entstehen, denn dort gelten die Regeln nicht.</li>
+               <li><b>Vorschau</b> zeigt, was sich gegenüber den gespeicherten Regeln ändert. Sie speichert nichts.</li>
+               <li><b>Importieren …</b> liest Regeln aus einer <code>regexp.conf</code> des VDR-Plugins epgfixer. Die übernommenen Regeln
+                   sind zuerst ausgeschaltet.</li>
+               <li>Die Muster sind reguläre Ausdrücke (PCRE2). Eine Regel, die für eine Sendung zu aufwendig ist, wird dort
+                   übersprungen, der epgd schreibt eine Warnung ins Log.</li>
             </ul>
          </div>
          <div id="h_optVdrs">

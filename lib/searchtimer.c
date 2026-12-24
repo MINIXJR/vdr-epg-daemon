@@ -128,6 +128,9 @@ int cSearchTimer::initDb()
    timersDoneDb = new cDbTable(connection, "timersdone");
    if (timersDoneDb->open(yes) != success) return fail;
 
+   timersDoneRulesDb = new cDbTable(connection, "timersdonerules");
+   if (timersDoneRulesDb->open(yes) != success) return fail;
+
    mapDb = new cDbTable(connection, "channelmap");
    if ((status = mapDb->open(yes)) != success) return status;
 
@@ -490,6 +493,7 @@ int cSearchTimer::exitDb()
       delete searchtimerDb;             searchtimerDb = 0;
       delete timerDb;                   timerDb = 0;
       delete timersDoneDb;              timersDoneDb = 0;
+      delete timersDoneRulesDb;         timersDoneRulesDb = 0;
       delete vdrDb;                     vdrDb = 0;
       delete vdrDevicesDb;              vdrDevicesDb = 0;
       delete vdrChannelsDb;             vdrChannelsDb = 0;
@@ -1468,6 +1472,24 @@ int cSearchTimer::isAlreadyDone(int repeatfields, json_t* obj, int silent)
    if (repeatfields <= 0)
       return false;
 
+   if (isAlreadyDone(repeatfields, obj, silent, false))
+      return true;
+
+   // not found by the texts of the done entries -> try the ones corrected by the EPG rules
+
+   if ((obj && json_object_get(obj, "dones")) || !(repeatfields & (sfTitle | sfFolge)))
+      return false;
+
+   return isAlreadyDone(repeatfields, obj, silent, true);
+}
+
+int cSearchTimer::isAlreadyDone(int repeatfields, json_t* obj, int silent, bool corrected)
+{
+   // corrected: compare with table timersdonerules (r), else only with timersdone (d)
+
+   const std::string compTitle = corrected ? "r.comptitle" : "d.comptitle";
+   const std::string compShortText = corrected ? "r.compshorttext" : "d.compshorttext";
+
    // --------------------------------------
    // check timersdone to avoid repeading
 
@@ -1477,11 +1499,17 @@ int cSearchTimer::isAlreadyDone(int repeatfields, json_t* obj, int silent)
    selectDoneTimer->build("select ");
    selectDoneTimer->bind("ID", cDBS::bndOut);
    selectDoneTimer->bind("STATE", cDBS::bndOut, ", ");
-   selectDoneTimer->build(" from %s where ", timersDoneDb->TableName());
+   selectDoneTimer->build(" from %s d", timersDoneDb->TableName());
+
+   if (corrected)
+      selectDoneTimer->build(" inner join %s r on r.%s = d.%s", timersDoneRulesDb->TableName(),
+                             timersDoneRulesDb->getField("DONEID")->getDbName(), timersDoneDb->getField("ID")->getDbName());
+
+   selectDoneTimer->build(" where ");
 
    // retry only 'F'ailed and re'J'ected timers, don't retry 'D'eleted timers sice they are deleted by user
 
-   selectDoneTimer->build(" %s not in ('F','J')",      // mysql ignoring case by default!
+   selectDoneTimer->build(" d.%s not in ('F','J')",    // mysql ignoring case by default!
                           timersDoneDb->getField("STATE")->getDbName());
 
    // plain column compares (instead of field(..., ifnull(col, ...))) to allow
@@ -1502,11 +1530,20 @@ int cSearchTimer::isAlreadyDone(int repeatfields, json_t* obj, int silent)
       const char* title = useeventsDb->getStrValue("COMPTITLE");
       const char* shortName = useeventsDb->getStrValue("EPISODECOMPSHORTNAME");
 
-      selectDoneTimer->build(" and (%s or %s or %s or %s)",
-                             eq("comptitle", "", title).c_str(),
-                             eq("episodecompshortname", "", title).c_str(),
-                             eq("comptitle", "", shortName).c_str(),
-                             eq("episodecompshortname", "NoShortnameAvailable", shortName).c_str());
+      // corrected: only the columns of timersdonerules, a condition with columns of both
+      //   tables would read all its rows for each event. Not found: entries whose title
+      //   matches by the name of the episode only and whose shorttext is changed by a rule
+
+      if (corrected)
+         selectDoneTimer->build(" and (%s or %s)",
+                                eq(compTitle.c_str(), "", title).c_str(),
+                                eq(compTitle.c_str(), "", shortName).c_str());
+      else
+         selectDoneTimer->build(" and (%s or %s or %s or %s)",
+                                eq(compTitle.c_str(), "", title).c_str(),
+                                eq("d.episodecompshortname", "", title).c_str(),
+                                eq(compTitle.c_str(), "", shortName).c_str(),
+                                eq("d.episodecompshortname", "NoShortnameAvailable", shortName).c_str());
    }
 
    if (repeatfields & sfFolge)
@@ -1515,10 +1552,10 @@ int cSearchTimer::isAlreadyDone(int repeatfields, json_t* obj, int silent)
       const char* partName = useeventsDb->getStrValue("EPISODECOMPPARTNAME");
 
       selectDoneTimer->build(" and (%s or %s or %s or %s)",
-                             eq("compshorttext", "NoShortnameAvailable", shortText).c_str(),
-                             eq("episodecomppartname", "NoShortnameAvailable", shortText).c_str(),
-                             eq("compshorttext", "NoShortnameAvailable", partName).c_str(),
-                             eq("episodecomppartname", "NoShortnameAvailable", partName).c_str());
+                             eq(compShortText.c_str(), "NoShortnameAvailable", shortText).c_str(),
+                             eq("d.episodecomppartname", "NoShortnameAvailable", shortText).c_str(),
+                             eq(compShortText.c_str(), "NoShortnameAvailable", partName).c_str(),
+                             eq("d.episodecomppartname", "NoShortnameAvailable", partName).c_str());
    }
 
    if (selectDoneTimer->prepare() != success)

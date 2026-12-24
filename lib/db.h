@@ -1294,7 +1294,9 @@ class cDbProcedure : public cDbService
 
          cDbStatement stmt(connection);
 
-         stmt.build("show %s status where name = '%s'",
+         // only of our database, others at the same server may have it too
+
+         stmt.build("show %s status where db = database() and name = '%s'",
                     type == ptProcedure ? "procedure" : "function", name);
 
          if (stmt.prepare() != success || stmt.execute() != success)

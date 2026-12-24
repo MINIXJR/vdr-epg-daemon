@@ -12,7 +12,7 @@ HLIB      = -L. -lhorchi
 DEMO = demo
 TEST = tst
 
-LIBOBJS = common.o levenshtein.o configuration.o parameters.o thread.o config.o db.o epgservice.o dbdict.o json.o
+LIBOBJS = common.o epgrules.o levenshtein.o configuration.o parameters.o thread.o config.o db.o epgservice.o dbdict.o json.o
 
 ifdef USEWOL
    LIBOBJS += wol.o
@@ -26,7 +26,7 @@ ifdef USECURL
    LIBOBJS += curl.o
 endif
 
-BASELIBS += -lrt -lz -luuid
+BASELIBS += -lrt -lz -luuid -lpcre2-8
 BASELIBS += $(shell $(SQLCFG) --libs_r)
 
 ifdef USECURL
@@ -110,6 +110,7 @@ python.o          :  python.c           $(HEADER) python.h
 searchtimer.o     :  searchtimer.c      $(HEADER) searchtimer.h tunercheck.h tccfit.h
 tunercheck.o      :  tunercheck.c       tunercheck.h
 tccfit.o          :  tccfit.c           tccfit.h tunercheck.h common.h
+epgrules.o        :  epgrules.c         epgrules.h common.h
 wol.o             :  wol.c              $(HEADER) wol.h
 
 demo.o       		:  demo.c        		 $(HEADER)

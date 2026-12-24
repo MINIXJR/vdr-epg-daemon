@@ -115,7 +115,7 @@ create()
    reset
    event 1 Ca first 0; event 2 Cb second 0; search 1 first any; search 2 second any
    driver search >/dev/null
-   is "different VDRs" "uuidA uuidB" "$(byEvent 1) $(byEvent 2)"
+   is "different VDRs" "uuidA uuidB" "$(printf "%s\n" "$(byEvent 1)" "$(byEvent 2)" | sort | xargs)"     # the order of the search timers isn't fixed
    is "both with done entry" 2 "$(sql "select count(*) from timers t join timersdone d on d.id = t.doneid and d.timerid = t.id where d.state = 'Q'")"
    driver search >/dev/null
    is "second run creates nothing" 2 "$(sql "select count(*) from timers")"
