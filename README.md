@@ -20,6 +20,7 @@ Die Dokumentation für epgd, epg2vdr und scraper2vdr steht im [Wiki](https://git
 | `pr/overview-recordings-once` | die Übersicht zeigt jede Aufnahme nur einmal statt einmal je VDR | – | – |
 | `pr/common-recordings` | gemeinsame Aufnahmeordner (NAS): ein Eintrag je Aufnahme, Abspielen, Umbenennen und Löschen über jeden VDR mit Zugriff | `pr/vdr-tables`, `pr/recording-errors`, `pr/overview-recordings-once` | `pr/common-recordings` |
 | `pr/timer-distribution` | Timer ohne festen VDR automatisch so auf die VDRs verteilen, dass möglichst keine Konflikte entstehen, auch nachträglich (abschaltbar) | `all-fixes` | `fix/eventid-no-writeback` |
+| `pr/epg-rules` | EPG-Regeln: Titel, Untertitel und Beschreibung externer Quellen durch eigene Regeln korrigieren (wie epgfixer), im WebIf bearbeitbar, mit Vorschau | `all-fixes` | – |
 | `pr/webif-timer-defaults` | Vorgaben für Priorität, Lebensdauer und Weckzeit neuer Timer | – | – |
 | `pr/webif-quick-select` | WebIf: einheitlich „Schnellwahl“ statt „Schnellzeiten“ | – | – |
 | `pr/channelmap-rename-vdr` | Änderungen der `channelmap.conf`: Timer wandern nicht mehr auf einen falschen Kanal, wenn Kanäle zugleich entfernt und angelegt werden | – | – |
