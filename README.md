@@ -321,7 +321,6 @@ have been put to `./contrib`, hopefully serving your needs (or at least giving y
 | `GetEpgImages` | 0 | download images with the EPG information |
 | `NetDevice` | first device | network device of epgd (used e.g. for WOL) |
 | `HttpDevice` | all devices | epghttpd listens on this device |
-| `HttpPath` | /var/epgd/www | folder of the web interface files served by epghttpd (channel logos below it) |
 | `MaxImagesPerEvent` | | how many pictures per event should be downloaded |
 | `EpgImageSize` | | 0 = 174x130, 1 = 329x245, 2 = 525x400 |
 | `CachePath` | /var/cache/epgd | path to the cache of the XML files if `XmlStoreToFs` or `SeriesStoreToFs` is enabled |
