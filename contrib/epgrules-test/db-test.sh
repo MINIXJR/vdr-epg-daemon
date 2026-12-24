@@ -186,6 +186,16 @@ store()
    is "stored, other rules work" Panda "$(row 1 title)"
    is "one warning" 1 "$(echo "$out" | grep -c "Ignoring EPG rule 'rule1'")"
 
+   echo "== rules without the flag u keep the characters complete"
+   reset; rule 1 title '[–„“]' 1 ''; sql "update epgrules set flags = 'g'"; rule 2 title 'Sendung' 1 Serie
+   driver parse sngtv Ca 1 "$(xml 'Neue „kleine“ … Sendung' Unter Text)" >/dev/null
+   is "stored, other rules work" "Neue „kleine“ … Serie" "$(row 1 title)"
+
+   echo "== text too long for the other field"
+   reset; rule 1 description '^(?<shorttext>.+)\$' 0
+   driver parse sngtv Ca 1 "$(xml Titel Unter "$(printf 'a%.0s' {1..299})ähnlich")" >/dev/null
+   is "cut between two characters" "299 299" "$(row 1 "concat(char_length(shorttext), ' ', length(shorttext))")"
+
    echo "== source"
    reset; rule 1 title '^' 1 'X ' '' '' xmltv
    driver parse sngtv Ca 1 "$(xml A '' '')" xmltv Cx 2 "$(xml A '' '')"
@@ -249,8 +259,8 @@ reapply()
         insert into searchtimers (id, name, active, expression, searchmode, searchfields, repeatfields, state, vdruuid, type, namingmode, modsp, lastrun)
            values (1, 'Panda', 1, 'Panda', 2, 1, 3, '', 'uuidA', 'R', 0, unix_timestamp(), 0);
         insert into timersdone (id, state, source, title, comptitle, shorttext, compshorttext, autotimerid, timerid, starttime)
-           values (10, 'C', 'epgd', 'Panda (358)', 'PANDA358', 'Folge 358', '358', 1, 100, $DAY),
-                  (11, 'R', 'epgd', 'Panda (1)', 'PANDA1', 'Folge 1', '1', 1, 99, $DAY);
+           values (10, 'C', 'epgd', 'Panda (358)', 'PANDA358', 'Folge 358', 'FOLGE358', 1, 100, $DAY),
+                  (11, 'R', 'epgd', 'Panda (1)', 'PANDA1', 'Folge 1', 'FOLGE1', 1, 99, $DAY);
         insert into timers (id, vdruuid, eventid, channelid, evtstarttime, source, type, state, action, active, day, starttime, endtime, file, autotimerid, doneid, weekdays, inssp)
            values (100, 'uuidA', $master, 'Ca', $DAY, 'epgd', 'R', 'P', 'A', 1, unix_timestamp(from_unixtime($DAY, '%Y-%m-%d')), 1155, 1310, 'Panda', 1, 10, 0, unix_timestamp())"
    number; driver check >/dev/null
@@ -268,6 +278,29 @@ reapply()
    is "done entry like the useevents" "$(sql "select concat_ws(' ', sub_comptitle, sub_compshorttext) from useevents where cnt_channelid = 'Ca'")" \
       "$(sql "select concat_ws(' ', comptitle, compshorttext) from timersdone where id = 10")"
    is "no second timer for the repeat" "100" "$(sql "select group_concat(id) from timers")"
+
+   echo "== stopped after a part of the events, continued later"
+   sql "update timersdone set comptitle = 'PANDA358', compshorttext = 'FOLGE358' where id = 10; update parameters set value = 0 where name in ('epgRulesApplied', 'epgRulesDonesSince');
+        update events set title = 'Panda (358)', comptitle = 'PANDA358', origtitle = null, ruleflg = null"
+   sql "insert into events (eventid, channelid, source, updflg, version, tableid, useid, title, comptitle, starttime, duration)
+           select 1000 + seq, 'Cx', 'xmltv', 'A', 1, 78, 0, 'Serie (1)', 'SERIE1', $DAY + 86400 + seq * 60, 3600 from seq_1_to_600;
+        update events set shorttext = 'x' where eventid > 1000;
+        delimiter //
+        create trigger stop_test before update on events for each row begin if old.eventid = 1010 then signal sqlstate '45000' set message_text = 'stopped'; end if; end//"
+   driver check >/dev/null
+   is "stopped after the first part" "0" "$(sql "select value from parameters where name = 'epgRulesApplied'")"
+   is "first part stored" yes "$(sql "select if(count(*) between 1 and 600, 'yes', 'no') from events where ruleflg = 1")"
+   sql "drop trigger stop_test"
+   driver check >/dev/null
+   is "done entry" PANDA "$(sql "select comptitle from timersdone where id = 10")"
+   is "no second timer for the repeat" "100" "$(sql "select group_concat(id) from timers")"
+
+   echo "== planned timer deleted by the user"
+   sql "delete from events where eventid > 1000; update timers set state = 'D' where id = 100; update timersdone set state = 'D', comptitle = 'PANDA358' where id = 10;
+        update parameters set value = 0 where name = 'epgRulesApplied'; update events set title = 'Panda (358)', comptitle = 'PANDA358', origtitle = null, ruleflg = null"
+   driver check >/dev/null
+   is "not planned again" "D PANDA 100" "$(sql "select concat_ws(' ', state, comptitle, (select group_concat(id) from timers)) from timersdone where id = 10")"
+   sql "update timers set state = 'P' where id = 100"
 
    # the same without the done entry, to be sure that the search timer finds the repeat
 

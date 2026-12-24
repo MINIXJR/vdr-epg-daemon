@@ -120,7 +120,10 @@ int cEpgd::loadEpgRules()
 
    rulesDb->clear();
 
-   for (int f = selectRules->find(); f; f = selectRules->fetch())
+   if (selectRules->execute() != success)        // an error isn't an empty list
+      return fail;
+
+   for (int f = selectRules->getAffected() > 0; f; f = selectRules->fetch())
    {
       const cEpgRule r = ruleOfRow(rulesDb->getRow());
 
@@ -142,15 +145,22 @@ int cEpgd::loadEpgRules()
 }
 
 //***************************************************************************
-// Set Text - empty texts are stored as NULL
+// Set Text - empty texts are stored as NULL, too long ones are cut between two characters
 //***************************************************************************
 
 static void setText(cDbRow* row, const char* field, const std::string& value)
 {
-   if (value.empty())
+   size_t length = value.length();
+   const size_t size = row->getValue(field)->getField()->getSize();
+
+   if (length > size)
+      for (length = size; length && (value[length] & 0xC0) == 0x80; length--)
+         ;
+
+   if (!length)
       row->getValue(field)->setNull();
    else
-      row->setValue(field, value.c_str());
+      row->setValue(field, value.substr(0, length).c_str());
 }
 
 //***************************************************************************
@@ -245,7 +255,7 @@ void cEpgd::setCompFields(cDbRow* event)
 
       std::string comp = event->getStrValue(f[0]);
       prepareCompressed(comp);
-      event->setValue(f[1], comp.c_str());
+      setText(event, f[1], comp);
    }
 }
 
@@ -259,7 +269,6 @@ int cEpgd::checkEpgRules(bool updateFollows)
 {
    long int version {0};
    long int applied {0};
-   long int donesSince {0};
 
    if (!rulesDb || !dbConnected())
       return 0;
@@ -273,17 +282,11 @@ int cEpgd::checkEpgRules(bool updateFollows)
    if (loadEpgRules() != success)
       return fail;
 
-   const long startedAt = time(0);
    uint64_t start = cMyTimeMs::Now();
    int changed = reapplyEpgRules();
 
    if (changed < 0)
       return fail;                    // retry with the next check
-
-   getParameter("epgd", "epgRulesDonesSince", donesSince);
-
-   if (changed && !donesSince)
-      setParameter("epgd", "epgRulesDonesSince", startedAt);
 
    setParameter("epgd", "epgRulesApplied", epgRulesVersion);
 
@@ -297,8 +300,16 @@ int cEpgd::checkEpgRules(bool updateFollows)
 
    connection->startTransaction();
    cSystemNotification::startNotifyThread(5*tmeSecondsPerMinute);
-   procMergeEpg->call(eloInfo);
+   const int status = procMergeEpg->call(eloInfo);
    cSystemNotification::stopNotifyThread();
+
+   if (status != success)
+   {
+      connection->rollback();
+      tell("Error: The merge after applying the EPG rules failed, the timers are updated after the next one");
+      return changed;
+   }
+
    connection->commit();
 
    lastMergeAt = time(0);
@@ -321,6 +332,7 @@ int cEpgd::reapplyEpgRules()
    int status {success};
    int changed {0};
    int pending {0};
+   long int donesSince {0};
 
    static const char* fields[] =
    {
@@ -349,10 +361,18 @@ int cEpgd::reapplyEpgRules()
 
    std::vector<std::string> before, after;
 
+   getParameter("epgd", "epgRulesDonesSince", donesSince);
+
    connection->startTransaction();
    eventsDb->clear();
 
-   for (int f = selectRuleEvents->find(); f; f = selectRuleEvents->fetch())
+   if (selectRuleEvents->execute() != success)
+   {
+      connection->rollback();
+      return fail;
+   }
+
+   for (int f = selectRuleEvents->getAffected() > 0; f; f = selectRuleEvents->fetch())
    {
       cDbRow* row = eventsDb->getRow();
 
@@ -386,6 +406,11 @@ int cEpgd::reapplyEpgRules()
 
       eventsDb->setValue("UPDSP", time(0));
 
+      // stored together with the first events, updateDonesOfRules() needs it also if this run is aborted
+
+      if (!donesSince && (status = setParameter("epgd", "epgRulesDonesSince", donesSince = time(0))) != success)
+         break;
+
       if ((status = updateRuleEvent->execute()) != success)
          break;
 
@@ -417,7 +442,7 @@ int cEpgd::reapplyEpgRules()
 
 //***************************************************************************
 // Update Dones Of Rules
-//  - The done entries of planned timers have to match the events changed by checkEpgRules(),
+//  - The done entries of planned timers (and of the ones deleted by the user) have to match the events changed by checkEpgRules(),
 //    else the search timers don't recognize the repeats.
 //  - after the merge, it may contain own procedures which change the events again. Not done
 //    yet due to a restart -> done after the next merge
@@ -439,7 +464,7 @@ int cEpgd::updateDonesOfRules()
                          " inner join events e on e.masterid = t.eventid and e.channelid = t.channelid"
                          " set d.comptitle = e.comptitle, d.compshorttext = e.compshorttext,"
                          "  d.complongdescription = e.complongdescription, d.updsp = unix_timestamp()"
-                         " where d.state in ('Q','C') and e.source != 'vdr' and e.updsp >= %ld", since) != success)
+                         " where d.state in ('Q','C','D') and e.source != 'vdr' and e.updsp >= %ld", since) != success)
    {
       connection->rollback();
       return fail;

@@ -151,6 +151,16 @@ is "source" 400 "$(post save-epgrules "$(list "$version" "$(with "$R" ".sources=
 is "channel" 400 "$(post save-epgrules "$(list "$version" "$(with "$R" '.channels="C a;b"')")")"
 is "no name" 400 "$(post save-epgrules "$(list "$version" "$(with "$R" '.name=" "')")")"
 is "pattern too long" 400 "$(post save-epgrules "$(list "$version" "$(with "$R" '.pattern="ä"*501')")")"
+sql "update events set origlongdescription = longdescription, longdescription = repeat('ein Satz - mit Strich ', 140), complongdescription = null"
+sql "insert into events (eventid, channelid, source, updflg, version, tableid, useid, masterid, title, longdescription, starttime, duration)
+        select 5000 + seq, 'Ca', 'sngtv', 'A', 1, 78, 0, 900000 + seq, 'x', repeat('ein Satz - mit Strich ', 140), unix_timestamp() + 90000, 3600 from seq_1_to_3000"
+before=$(tables)
+is "too expensive" 400 "$(post save-epgrules "$(list "$version" "$(with "$R" '.field="description" | .condfield="" | .condpattern="" | .pattern="(.+) - (.+)[:] (\\d+)$"')")")"
+is "... with the reason" yes "$(out .result.message | grep -q "zu aufwendig" && echo yes)"
+is "check the rule only" "200 null" "$(post check-epgrules "$(list 0 "$R" | jq -c '.validate = true')") $(out .events)"
+is "... broken" 400 "$(post check-epgrules "$(list 0 "$(with "$R" '.pattern="(a"')" | jq -c '.validate = true')")"
+sql "delete from events where eventid > 5000; update events set longdescription = origlongdescription, origlongdescription = null"
+before=$(tables)
 is "no list" 400 "$(post save-epgrules "{\"version\":$version}")"
 is "wrong types" 400 "$(post save-epgrules "{\"version\":$version,\"rules\":[1,{\"name\":5}]}")"
 is "nothing stored" "$before" "$(tables)"

@@ -354,6 +354,18 @@ int cEpgHttpd::saveEpgRules(json_t* jInData, json_t* response)
    if (state != MHD_HTTP_OK)
       return state;
 
+   // try them, a pattern which is too expensive would block the epgd and this page
+
+   cEpgRules epgRules;
+   std::vector<std::string> errors;
+
+   epgRules.set(rules, errors);
+   forEachRuleEvent([&](const cEpgRuleEvent& event) { cEpgRuleEvent e = event; epgRules.apply(e); });
+
+   if (!epgRules.tooExpensive().empty())
+      return buildResponse(response, MHD_HTTP_BAD_REQUEST, "EPG-Regel %s. Bitte vereinfachen, z.B. mit ^ am Anfang",
+                           epgRules.tooExpensive().front().c_str());
+
    connection->startTransaction();
 
    getParameter("epgd", "epgRulesVersion", version);
@@ -431,6 +443,9 @@ int cEpgHttpd::checkEpgRules(json_t* jInData, json_t* response)
 
    if (state != MHD_HTTP_OK)
       return state;
+
+   if (json_is_true(json_object_get(jInData, "validate")))       // check the rules only
+      return MHD_HTTP_OK;
 
    actual.set(loadEpgRules(), errors);
    requested.set(rules, errors);

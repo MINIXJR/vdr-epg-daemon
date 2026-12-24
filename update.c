@@ -1602,6 +1602,7 @@ void cEpgd::loop()
    time_t lastDistributionAt {0};
    time_t lastChannelListCheckAt {0};
    bool checkRules {true};
+   time_t retryRulesAt {0};
 
    shutdown = false;
 
@@ -1662,15 +1663,16 @@ void cEpgd::loop()
             loadCachePath();
             reloadChannelmap();
             checkRules = true;
+            retryRulesAt = 0;
          }
 
          // apply the EPG rules if changed, also after the start
 
-         if (checkRules)
+         if (checkRules && retryRulesAt <= time(0))
          {
-            checkRules = false;
             setState(Es::esBusyMatch, 0, no);
-            checkEpgRules();
+            checkRules = checkEpgRules() == fail;
+            retryRulesAt = time(0) + tmeSecondsPerMinute;
             setState(Es::esStandby, 0, no);
          }
 
@@ -1860,9 +1862,11 @@ void cEpgd::loop()
       if (!doShutDown())
       {
          cSystemNotification::startNotifyThread(5*tmeSecondsPerMinute);
-         procMergeEpg->call();
+         const int merged = procMergeEpg->call();
          cSystemNotification::stopNotifyThread();
-         updateDonesOfRules();
+
+         if (merged == success)
+            updateDonesOfRules();
       }
 
       lastUpdateAt = time(0);

@@ -19,6 +19,16 @@
 
 const uint32_t ruleMatchLimit {100000};
 
+// PCRE2 counts this limit for each start position -> also limit the time. A rule is switched off (until the next
+//   set) if it took more than the time in total and per event on average, usual are some µs per event
+
+const uint64_t ruleMaxTime {1000000};            // [µs]
+const uint64_t ruleMaxTimePerEvent {200};        // [µs]
+
+const int maxRating {99};
+
+static const char* brokenText = "Das Muster zerlegt Umlaute oder Sonderzeichen, der Schalter 'u' fehlt";
+
 const size_t maxRuleName {100};
 
 // named groups in the order they are applied
@@ -58,6 +68,9 @@ struct cEpgRules::Compiled
    int content {0};
    int groups[rgCount] {};       // number of the named group, 0 if not used
    bool warned {false};
+   bool off {false};
+   uint64_t time {0};            // [µs]
+   uint64_t events {0};
 };
 
 //***************************************************************************
@@ -81,6 +94,35 @@ static std::set<std::string> toSet(const std::string& list)
    return result;
 }
 
+// false if a rule without 'u' has left a part of a character, the database refuses such a text
+
+static bool isUtf8(const std::string& s)
+{
+   for (size_t i = 0; i < s.length(); )
+   {
+      const unsigned char c = s[i++];
+      int follow = c < 0x80 ? 0 : c >= 0xC2 && c < 0xE0 ? 1 : c >= 0xE0 && c < 0xF0 ? 2 : c >= 0xF0 && c < 0xF5 ? 3 : -1;
+
+      if (follow < 0)
+         return false;
+
+      for (; follow; follow--)
+         if (i >= s.length() || ((unsigned char)s[i++] & 0xC0) != 0x80)
+            return false;
+   }
+
+   return true;
+}
+
+// used time of the CPU, isn't affected by the load of the computer
+
+static uint64_t cpuTime()
+{
+   timespec t {};
+   clock_gettime(CLOCK_THREAD_CPUTIME_ID, &t);
+   return t.tv_sec * 1000000ull + t.tv_nsec / 1000;
+}
+
 static std::string* fieldOf(cEpgRuleEvent& event, const std::string& field)
 {
    return field == "title" ? &event.title
@@ -97,7 +139,7 @@ static std::string errorText(int code)
 
 static bool parseFlags(const std::string& flags, uint32_t& options, bool& global, std::string& error)
 {
-   options = 0;
+   options = 0;                  // without 'u' it works on bytes, as epgfixer does (e.g. for \xc2\xa0)
    global = false;
 
    for (char c : flags)
@@ -318,6 +360,8 @@ int cEpgRules::set(const std::vector<cEpgRule>& list, std::vector<std::string>& 
 
    rules.clear();
    warnings.clear();
+   expensive.clear();
+   reported = 0;
 
    for (const auto& rule : list)
    {
@@ -344,12 +388,15 @@ int cEpgRules::set(const std::vector<cEpgRule>& list, std::vector<std::string>& 
 
 bool cEpgRules::failed(Compiled& rule, int code)
 {
-   if (code != PCRE2_ERROR_NOMATCH && !rule.warned)
-   {
-      rule.warned = true;
-      warnings.push_back("'" + rule.rule.name + "': " + errorText(code));
-   }
+   return code == PCRE2_ERROR_NOMATCH ? false : failed(rule, errorText(code));
+}
 
+bool cEpgRules::failed(Compiled& rule, const std::string& text)
+{
+   if (!rule.warned)
+      warnings.push_back("'" + rule.rule.name + "': " + text);
+
+   rule.warned = true;
    return false;
 }
 
@@ -357,6 +404,8 @@ std::vector<std::string> cEpgRules::takeWarnings()
 {
    std::vector<std::string> result;
    result.swap(warnings);
+   result.insert(result.end(), expensive.begin() + reported, expensive.end());
+   reported = expensive.size();
    return result;
 }
 
@@ -378,13 +427,36 @@ int cEpgRules::apply(cEpgRuleEvent& event, std::set<long>* used)
       if (!rule->channels.empty() && !rule->channels.count(event.channelId))
          continue;
 
+      if (rule->off)
+         continue;
+
+      const uint64_t start = cpuTime();
+
       if (applyRule(*rule, event) && used)
          used->insert(rule->rule.id);
+
+      rule->time += cpuTime() - start;
+      rule->events++;
+
+      if (rule->time > ruleMaxTime && rule->time / rule->events > ruleMaxTimePerEvent)
+      {
+         rule->off = true;
+         expensive.push_back("'" + rule->rule.name + "': Das Muster ist zu aufwendig ("
+                             + std::to_string(rule->time / rule->events / 1000.0).substr(0, 5) + " ms je Sendung), die Regel ist abgeschaltet");
+      }
    }
 
    return (event.title != title ? rfTitle : 0)
       | (event.shortText != shortText ? rfShortText : 0)
       | (event.description != description ? rfDescription : 0);
+}
+
+static void setRating(int& rating, const std::string& value)
+{
+   const long r = strtol(value.c_str(), nullptr, 10);
+
+   if (r >= 0 && r <= maxRating)
+      rating = r;
 }
 
 //***************************************************************************
@@ -427,6 +499,9 @@ bool cEpgRules::applyRule(Compiled& rule, cEpgRuleEvent& event)
 
       if (rc == 0 || out == subject || (out.empty() && &subject == &event.title))
          return false;
+
+      if (!isUtf8(out))
+         return failed(rule, brokenText);
 
       subject = out;
       return true;
@@ -476,7 +551,7 @@ bool cEpgRules::applyRule(Compiled& rule, cEpgRuleEvent& event)
          case rgADescription:  append(e.description);    break;
          case rgPDescription:  prepend(e.description);   break;
          case rgDescription:   e.description = value;    break;
-         case rgRating:        e.rating = atoi(value.c_str()); break;
+         case rgRating:        setRating(e.rating, value); break;
          case rgGenre:         fill(e.genre);            break;
          case rgCountry:       fill(e.country);          break;
          case rgYear:          fill(e.year);             break;
@@ -490,6 +565,10 @@ bool cEpgRules::applyRule(Compiled& rule, cEpgRuleEvent& event)
        e.genre == event.genre && e.country == event.country && e.year == event.year &&
        e.contents == event.contents && e.rating == event.rating)
       return false;
+
+   for (const auto* s : { &e.title, &e.shortText, &e.description, &e.genre, &e.country, &e.year })
+      if (!isUtf8(*s))
+         return failed(rule, brokenText);
 
    event = e;
    return true;

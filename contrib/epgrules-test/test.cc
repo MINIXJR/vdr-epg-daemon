@@ -265,6 +265,44 @@ static void applyTests()
       is("expensivePattern one warning", r.takeWarnings().size(), 1);
       is("expensivePattern warning taken", r.takeWarnings().size(), 0);
    }
+
+   // below the match limit of PCRE2, but slow
+
+   {
+      auto r = compiled(rulesOf("title=s/(.+) - (.+)[:] (\\d+)$/x/\ntitle=s/^/X /"));
+      std::string text;
+
+      while (text.length() < 3000)
+         text += "ein Satz - mit Strich ";
+
+      auto start = std::chrono::steady_clock::now();
+      auto e = event(text.c_str());
+
+      for (int i = 0; i < 2000; i++)
+      {
+         e = event(text.c_str());
+         r.apply(e);
+      }
+
+      auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - start).count();
+      is("slowPattern time", ms < 5000, 1);
+      is("slowPattern reported", r.tooExpensive().size(), 1);
+      is("slowPattern warnings (match limit, switched off)", r.takeWarnings().size(), 2);
+      is("slowPattern other rules work", e.title == "X " + text, 1);
+   }
+
+   {
+      auto r = compiled(rulesOf("title=s/[–„“]//g\ntitle=s/x$/y/\nshorttext=m/^(?<rating>\\d+)$/"));
+      auto e = event("Die „Ärzte“ … – x");
+      e.shortText = "99999999999";
+      r.apply(e);
+      is("utf8 without the flag u", e.title, "Die „Ärzte“ … – y");
+      is("utf8 warning", r.takeWarnings().size(), 1);
+      e = event("Die „Ärzte“ … – x");
+      compiled(rulesOf("title=s/[–„“]//gu\ntitle=s/ärzte/Doktoren/iu")).apply(e);
+      is("utf8 with the flag u", e.title, "Die Doktoren …  x");
+      is("rating out of range", e.rating, na);
+   }
 }
 
 //***************************************************************************

@@ -19,26 +19,30 @@ const fields = [
 const fieldLabels = Object.assign(Object.fromEntries(fields.map((f) => [f.value, f.label])),
    { genre: 'Genre', country: 'Land', year: 'Jahr', contents: 'DVB-Inhalt', rating: 'Altersfreigabe' });
 
+// flag 'u': complete characters instead of bytes, only imported rules are without (as in the epgfixer)
+
 const newRule = () => ({ active: true, name: '', sources: 'extern', channels: '', condfield: '', condpattern: '', condflags: '',
-   field: 'title', pattern: '', flags: '', substitute: true, replacement: '' });
+   field: 'title', pattern: '', flags: 'u', substitute: true, replacement: '' });
 
 const split = (s) => (s || '').split(',').filter(Boolean);
 const plural = (n, one, many) => n + ' ' + (n === 1 ? one : many);
 const channelName = (id) => state.channels[id]?.name || id;
 
+// unsaved changes, kept while visiting other pages: { version, rules }
+
+let draft = null;
+
+window.addEventListener('beforeunload', (ev) => { if (draft) { ev.preventDefault(); ev.returnValue = ''; } });
+
 export function epgRulesTab($body) {
-   let cleanup = null;
    let stopped = false;
 
    async function build() {
       try {
          const data = await busy(get('data/epgrules'));
 
-         if (stopped)
-            return;
-
-         cleanup?.();
-         cleanup = rulesList($body.empty(), data, build);
+         if (!stopped)
+            rulesList($body.empty(), data, build);
       }
       catch (e) { toastError(e); }
    }
@@ -47,18 +51,26 @@ export function epgRulesTab($body) {
 
    return () => {
       stopped = true;
-      cleanup?.();
+
+      if (draft)
+         toast('Die Änderungen an den EPG-Regeln sind noch nicht gespeichert', { timeout: 8000 });
    };
 }
 
 // ---------------------------------------------------------------------------
 
 function rulesList($body, data, reload) {
-   let rules = data.rules;                // items without 'count' are not stored yet
-   let dirty = false;
+   let rules = draft?.rules || data.rules;       // items without 'count' are not stored yet
+   const version = draft?.version ?? data.version;
    const selected = new Set();
 
    const $save = saveButton(save).addClass('ch-save');
+   const $discard = button('repeat', 'Verwerfen', async () => {
+      if (await confirmBox('Alle nicht gespeicherten Änderungen an den EPG-Regeln verwerfen?', 'Verwerfen')) {
+         draft = null;
+         reload();
+      }
+   });
    const $count = $('<span class="dim">');
    const $list = $('<ol class="ch-list rule-list">');
    const $selection = $('<div class="toolbar">');
@@ -68,7 +80,7 @@ function rulesList($body, data, reload) {
       stickyBar($('<div class="toolbar">').append($count, $('<div class="seg seg-wrap">').append(
          button('plus', 'Neue Regel', () => ruleDialog()),
          button('search', 'Vorschau', previewDialog).attr('title', 'Änderungen an den geladenen Sendungen gegenüber den gespeicherten Regeln'),
-         button('down', 'Importieren …', importDialog).attr('title', 'Regeln aus einer regexp.conf des VDR-Plugins epgfixer übernehmen')), $save)),
+         button('down', 'Importieren …', importDialog).attr('title', 'Regeln aus einer regexp.conf des VDR-Plugins epgfixer übernehmen'), $discard), $save)),
       $selection, $list);
 
    function button(ico, label, fn) {
@@ -76,8 +88,16 @@ function rulesList($body, data, reload) {
    }
 
    function setDirty(on) {
-      dirty = on;
-      $save.prop('disabled', !dirty).attr('title', dirty ? 'Es gibt ungespeicherte Änderungen' : 'Keine Änderungen');
+      draft = on ? { version, rules } : null;
+      $discard.toggle(on);
+      $save.prop('disabled', !on).attr('title', on ? 'Es gibt ungespeicherte Änderungen' : 'Keine Änderungen');
+   }
+
+   // the number of events isn't valid anymore
+
+   function setActive(r, on) {
+      r.active = on;
+      delete r.count;
    }
 
    function changed() {
@@ -85,7 +105,7 @@ function rulesList($body, data, reload) {
       renderList();
    }
 
-   const request = (list) => ({ version: data.version, rules: list.map(({ id, count, ...r }) => r) });
+   const request = (list) => ({ version, rules: list.map(({ id, count, ...r }) => r) });
 
    // ------------------------------------------------------------------------
    // list
@@ -110,12 +130,12 @@ function rulesList($body, data, reload) {
       if (!list.length)
          return;
 
-      const setActive = (on) => { list.forEach((r) => { r.active = on; }); changed(); };
+      const activate = (on) => { list.forEach((r) => setActive(r, on)); changed(); };
 
       $selection.append($('<span>').text(list.length + ' ausgewählt'), $('<div class="seg seg-wrap">').append(
          list.length < rules.length ? button('select', 'Alle', () => { rules.forEach((r) => selected.add(r)); renderList(); }) : null,
-         button('check', 'Einschalten', () => setActive(true)),
-         button('close', 'Ausschalten', () => setActive(false)),
+         button('check', 'Einschalten', () => activate(true)),
+         button('close', 'Ausschalten', () => activate(false)),
          button('swap', 'Verschieben …', () => moveDialog(list)),
          button('trash', 'Löschen', () => { rules = rules.filter((r) => !selected.has(r)); changed(); }),
          button('repeat', 'Auswahl aufheben', () => { selected.clear(); renderList(); })));
@@ -131,7 +151,7 @@ function rulesList($body, data, reload) {
       const $li = $('<li class="ch-item rule-item">').data('item', r).toggleClass('rule-off', !r.active);
 
       active.$cb.attr({ title: 'Aktiv', 'aria-label': 'Aktiv' }).on('change', function () {
-         r.active = this.checked;
+         setActive(r, this.checked);
          changed();
       });
 
@@ -218,7 +238,7 @@ function rulesList($body, data, reload) {
    function ruleDialog(rule = null, preset = newRule(), at = rules.length) {
       const r = rule || preset;
       const others = r.flags.replace(/[ig]/g, '');
-      const condOthers = r.condflags.replace(/i/g, '');
+      const condOthers = r.condfield ? r.condflags.replace(/i/g, '') : 'u';
 
       const text = (value, max, cls = 'mono') => $('<input class="input" autocomplete="off" autocapitalize="off" spellcheck="false">')
          .addClass(cls).attr('maxlength', max).val(value);
@@ -252,12 +272,23 @@ function rulesList($body, data, reload) {
 
       function showCond() { $condRows.toggle(!!$condField.val()); }
 
+      // a text which isn't one of the suggestions is not taken by the picker
+
+      function openInput() {
+         const text = $dlg.find('.chip-input').toArray().map((el) => el.value.trim()).find(Boolean);
+
+         if (text)
+            toast('„' + text + '“ ist keine bekannte Quelle und kein bekannter Kanal, bitte aus der Liste wählen oder leeren', { error: true });
+
+         return !!text;
+      }
+
       function read() {
          const substitute = mode.get() === 's';
          const cond = $condField.val();
 
          return {
-            active: active.$cb.prop('checked'), name: $name.val().trim(), sources: sources.get().join(','), channels: channels.get().join(','),
+            active: active.$cb.prop('checked'), name: $name.val().trim(), sources: sources.get().includes('extern') ? 'extern' : sources.get().join(','), channels: channels.get().join(','),
             condfield: cond, condpattern: cond ? $condPattern.val() : '', condflags: cond ? (condIgnoreCase.$cb.prop('checked') ? 'i' : '') + condOthers : '',
             field: $field.val(), pattern: $pattern.val(),
             flags: (ignoreCase.$cb.prop('checked') ? 'i' : '') + (substitute && all.$cb.prop('checked') ? 'g' : '') + others,
@@ -296,6 +327,9 @@ function rulesList($body, data, reload) {
       // the preview shows an inactive rule as if it is active
 
       async function preview() {
+         if (openInput())
+            return;
+
          const n = read();
 
          try { showPreview($preview, await busy(post('data/check-epgrules', request(listWith({ ...n, name: n.name || 'Neue Regel', active: true }))))); }
@@ -307,13 +341,23 @@ function rulesList($body, data, reload) {
       // checked by the server right now, not first with the save of the whole list
 
       async function take() {
+         if (openInput())
+            return;
+
          const n = read();
+         const $buttons = $dlg.find('.dlg-foot .btn').prop('disabled', true);
 
-         try { await busy(post('data/check-epgrules', request([n]))); }
+         try { await busy(post('data/check-epgrules', { ...request([n]), validate: true })); }
          catch (e) { return toastError(e); }
+         finally { $buttons.prop('disabled', false); }
 
-         if (rule)
+         if (!$dlg[0].open)            // closed in the meantime
+            return;
+
+         if (rule) {
             Object.assign(rule, n);
+            delete rule.count;
+         }
          else
             rules = listWith(n);
 
@@ -410,6 +454,8 @@ function rulesList($body, data, reload) {
    // ------------------------------------------------------------------------
 
    async function save() {
+      $body.prop('inert', true);          // no changes until it's stored
+
       try {
          const res = await busy(post('data/save-epgrules', request(rules)));
 
@@ -420,16 +466,15 @@ function rulesList($body, data, reload) {
       }
       catch (e) {
          if (e.status === 409 && await confirmBox(e.message + '. Deine ungespeicherten Änderungen gehen dabei verloren. Jetzt neu laden?', 'Speichern nicht möglich'))
-            return reload();
+            draft = null;
+         else
+            return toastError(e);
 
-         toastError(e);
+         await reload();
       }
+      finally { $body.prop('inert', false); }
    }
 
-   setDirty(false);
+   setDirty(!!draft);
    renderList();
-
-   const warn = (ev) => { if (dirty) { ev.preventDefault(); ev.returnValue = ''; } };
-   window.addEventListener('beforeunload', warn);
-   return () => window.removeEventListener('beforeunload', warn);
 }

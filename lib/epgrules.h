@@ -82,6 +82,10 @@ class cEpgRules
 
       std::vector<std::string> takeWarnings();
 
+      // the rules switched off since the last set() as their pattern is too expensive
+
+      const std::vector<std::string>& tooExpensive() const { return expensive; }
+
       static int check(const cEpgRule& rule, std::string& error);
 
    private:
@@ -91,9 +95,12 @@ class cEpgRules
       static std::shared_ptr<Compiled> compile(const cEpgRule& rule, std::string& error);
       bool applyRule(Compiled& rule, cEpgRuleEvent& event);
       bool failed(Compiled& rule, int code);
+      bool failed(Compiled& rule, const std::string& text);
 
       std::vector<std::shared_ptr<Compiled>> rules;
       std::vector<std::string> warnings;
+      std::vector<std::string> expensive;
+      size_t reported {0};               // number of 'expensive' already returned by takeWarnings()
 };
 
 //***************************************************************************
