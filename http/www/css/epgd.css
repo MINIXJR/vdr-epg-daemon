@@ -1049,6 +1049,7 @@ img { max-width: 100%; }
 .rule-before { color: var(--danger); }
 .rule-after { color: var(--ok); }
 .rule-line { padding: 5px 8px; border-bottom: 1px solid var(--border); font-size: 13px; overflow-wrap: anywhere; }
+.rule-line .mono { white-space: pre-line; }
 .rule-line-error { color: var(--danger); }
 @media (max-width: 760px) {
    .rule-item { grid-template-columns: 28px auto auto minmax(0, 1fr); }
