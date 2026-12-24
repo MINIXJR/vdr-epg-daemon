@@ -6,9 +6,10 @@
  */
 
 #include "epgd.h"
-#include "epgrulerow.h"
+#include "lib/epgrulerow.h"
 
 const int ruleDonesPerRun {2000};           // entries read at once, they contain long texts
+const int minDescription {50};              // characters, shorter ones don't identify a programme
 const int ruleDonesLookBack {100};          // already checked entries, checked again
 
 //***************************************************************************
@@ -40,7 +41,7 @@ int cEpgd::initRulesDb()
    status += selectRules->prepare();
 
    // select <data of the rules> from events
-   //   where source != 'vdr' and starttime + duration > unix_timestamp() and ifnull(delflg, 'N') != 'Y'
+   //   where starttime + duration > unix_timestamp() and ifnull(delflg, 'N') != 'Y'
 
    static const char* ruleFields[] =
    {
@@ -58,21 +59,23 @@ int cEpgd::initRulesDb()
    selectRuleEvents->bind("CHANNELID", cDBS::bndOut, ", ");
    selectRuleEvents->bind("MASTERID", cDBS::bndOut, ", ");
    selectRuleEvents->bind("SOURCE", cDBS::bndOut, ", ");
+   selectRuleEvents->bind("UPDSP", cDBS::bndOut, ", ");
 
    for (int i = 0; ruleFields[i]; i++)
       selectRuleEvents->bind(ruleFields[i], cDBS::bndOut, ", ");
 
-   selectRuleEvents->build(" from %s where %s != 'vdr' and %s + %s > unix_timestamp() and ifnull(%s, 'N') != 'Y'",
+   selectRuleEvents->build(" from %s where %s + %s > unix_timestamp() and ifnull(%s, 'N') != 'Y'",
                            eventsDb->TableName(),
-                           eventsDb->getField("SOURCE")->getDbName(),
                            eventsDb->getField("STARTTIME")->getDbName(),
                            eventsDb->getField("DURATION")->getDbName(),
                            eventsDb->getField("DELFLG")->getDbName());
 
    status += selectRuleEvents->prepare();
 
-   // update events set <data of the rules>, updsp = ? where eventid = ? and channelid = ?
+   // update events set <data of the rules>, updsp = ? where eventid = ? and channelid = ? and updsp <=> <the read one>
+   //   the DVB events are stored by the VDR, don't overwrite one which was changed meanwhile
 
+   readUpdSp.setField(eventsDb->getField("UPDSP"));
    updateRuleEvent = new cDbStatement(eventsDb);
 
    updateRuleEvent->build("update %s set ", eventsDb->TableName());
@@ -84,8 +87,28 @@ int cEpgd::initRulesDb()
    updateRuleEvent->build(" where ");
    updateRuleEvent->bind("EVENTID", cDBS::bndIn | cDBS::bndSet);
    updateRuleEvent->bind("CHANNELID", cDBS::bndIn | cDBS::bndSet, " and ");
+   updateRuleEvent->bindCmp(0, "UPDSP", &readUpdSp, "<=>", " and ");
 
    status += updateRuleEvent->prepare();
+
+   // update timersdone d inner join timers t .. inner join events e ..
+   //   set d.comptitle = ?, d.compshorttext = ?, d.complongdescription = ?, d.updsp = unix_timestamp()
+   //   where d.state in ('Q','C','D') and d.comptitle = e.comptitle and e.eventid = ? and e.channelid = ?
+
+   updateDoneOfEvent = new cDbStatement(eventsDb);
+
+   updateDoneOfEvent->build("update timersdone d"
+                            " inner join timers t on t.doneid = d.id"
+                            " inner join %s e on e.masterid = t.eventid and e.channelid = t.channelid"
+                            " set ", eventsDb->TableName());
+   updateDoneOfEvent->bindCmp("d", "COMPTITLE", 0, "=");
+   updateDoneOfEvent->bindCmp("d", "COMPSHORTTEXT", 0, "=", ", ");
+   updateDoneOfEvent->bindCmp("d", "COMPLONGDESCRIPTION", 0, "=", ", ");
+   updateDoneOfEvent->build(", d.updsp = unix_timestamp() where d.state in ('Q','C','D') and d.comptitle = e.comptitle");
+   updateDoneOfEvent->bindCmp("e", "EVENTID", 0, "=", " and ");
+   updateDoneOfEvent->bindCmp("e", "CHANNELID", 0, "=", " and ");
+
+   status += updateDoneOfEvent->prepare();
 
    // select id, channelid, title, shorttext, longdescription, comptitle, compshorttext from timersdone
    //   where id > ? order by id limit 2000
@@ -125,6 +148,7 @@ int cEpgd::exitRulesDb()
    delete selectRules;        selectRules = nullptr;
    delete selectRuleEvents;   selectRuleEvents = nullptr;
    delete updateRuleEvent;    updateRuleEvent = nullptr;
+   delete updateDoneOfEvent;  updateDoneOfEvent = nullptr;
    delete selectRuleDones;    selectRuleDones = nullptr;
    delete doneRulesDb;        doneRulesDb = nullptr;
    delete donesDb;            donesDb = nullptr;
@@ -178,118 +202,18 @@ int cEpgd::loadEpgRules()
 }
 
 //***************************************************************************
-// Set Text - empty texts are stored as NULL, too long ones are cut between two characters
-//***************************************************************************
-
-static void setText(cDbRow* row, const char* field, const std::string& value)
-{
-   size_t length = value.length();
-   const size_t size = row->getValue(field)->getField()->getSize();
-
-   if (length > size)
-      for (length = size; length && (value[length] & 0xC0) == 0x80; length--)
-         ;
-
-   if (!length)
-      row->getValue(field)->setNull();
-   else
-      row->setValue(field, value.substr(0, length).c_str());
-}
-
-//***************************************************************************
 // Apply EPG Rules
-//  - to the data of the provider, see restoreOriginals()
 //***************************************************************************
 
 int cEpgd::applyEpgRules(cDbRow* event)
 {
-   int mask {0};
+   const int mask = applyRules(epgRules, event);
 
-   if (!epgRules.empty())
-   {
-      cEpgRuleEvent e = ruleEventOfRow(event);
-      const cEpgRuleEvent org = e;
-
-      mask = epgRules.apply(e);
-
-      if (e.genre != org.genre)          setText(event, "GENRE", e.genre);
-      if (e.country != org.country)      setText(event, "COUNTRY", e.country);
-      if (e.year != org.year)            setText(event, "YEAR", e.year);
-      if (e.contents != org.contents)    setText(event, "CONTENTS", e.contents);
-      if (e.rating != org.rating)        event->setValue("PARENTALRATING", e.rating);
-
-      if (mask & rfTitle)                setText(event, "TITLE", e.title);
-      if (mask & rfShortText)            setText(event, "SHORTTEXT", e.shortText);
-      if (mask & rfDescription)          setText(event, "LONGDESCRIPTION", e.description);
-
-      setText(event, "ORIGTITLE", mask & rfTitle ? org.title : "");
-      setText(event, "ORIGSHORTTEXT", mask & rfShortText ? org.shortText : "");
-      setText(event, "ORIGLONGDESCRIPTION", mask & rfDescription ? org.description : "");
-
-      for (const auto& w : epgRules.takeWarnings())
-         tell(eloWarning, "Warning: EPG rule %s, first at '%s' (%s)", w.c_str(), org.title.c_str(), e.channelId.c_str());
-   }
-   else
-   {
-      event->getValue("ORIGTITLE")->setNull();
-      event->getValue("ORIGSHORTTEXT")->setNull();
-      event->getValue("ORIGLONGDESCRIPTION")->setNull();
-   }
-
-   if (mask)
-      event->setValue("RULEFLG", mask);
-   else
-      event->getValue("RULEFLG")->setNull();
+   for (const auto& w : epgRules.takeWarnings())
+      tell(eloWarning, "Warning: EPG rule %s, first at '%s' (%s)", w.c_str(),
+           event->getStrValue(mask & rfTitle ? "ORIGTITLE" : "TITLE"), event->getStrValue("CHANNELID"));
 
    return mask;
-}
-
-//***************************************************************************
-// Restore Originals
-//  - get back the data of the provider for all fields changed by the rules
-//***************************************************************************
-
-void cEpgd::restoreOriginals(cDbRow* event)
-{
-   const int mask = event->getIntValue("RULEFLG");
-
-   if (mask & rfTitle)
-      setText(event, "TITLE", event->getStrValue("ORIGTITLE"));
-
-   if (mask & rfShortText)
-      setText(event, "SHORTTEXT", event->getStrValue("ORIGSHORTTEXT"));
-
-   if (mask & rfDescription)
-      setText(event, "LONGDESCRIPTION", event->getStrValue("ORIGLONGDESCRIPTION"));
-
-   event->getValue("RULEFLG")->setNull();
-}
-
-//***************************************************************************
-// Set Comp Fields
-//***************************************************************************
-
-void cEpgd::setCompFields(cDbRow* event)
-{
-   static const char* fields[][2] =
-   {
-      { "TITLE",           "COMPTITLE" },
-      { "SHORTTEXT",       "COMPSHORTTEXT" },
-      { "LONGDESCRIPTION", "COMPLONGDESCRIPTION" }
-   };
-
-   for (const auto& f : fields)
-   {
-      if (event->isNull(f[0]))
-      {
-         event->getValue(f[1])->setNull();
-         continue;
-      }
-
-      std::string comp = event->getStrValue(f[0]);
-      prepareCompressed(comp);
-      setText(event, f[1], comp);
-   }
 }
 
 //***************************************************************************
@@ -333,8 +257,14 @@ int cEpgd::checkEpgRules(bool updateFollows)
    tell(eloInfo, "Applied the changed EPG rules to the loaded events, %d changed (%s)", changed,
         ms2Dur(cMyTimeMs::Now()-start).c_str());
 
-   if (!changed || updateFollows)
+   if (updateFollows)
       return changed;
+
+   if (!changed)
+   {
+      updateDonesOfRules();           // the VDR may have stored events with the new rules already
+      return changed;
+   }
 
    evaluateEpisodes();
 
@@ -404,6 +334,16 @@ int cEpgd::reapplyEpgRules()
    getParameter("epgd", "epgRulesDonesSince", donesSince);
 
    connection->startTransaction();
+
+   // updateDonesOfRules() needs it also if this run is aborted. The VDR uses the new rules as soon as they
+   //   are stored, the version is the time of this
+
+   if (!donesSince && setParameter("epgd", "epgRulesDonesSince", std::min(epgRulesVersion, (long)time(0))) != success)
+   {
+      connection->rollback();
+      return fail;
+   }
+
    eventsDb->clear();
 
    if (selectRuleEvents->execute() != success)
@@ -426,6 +366,8 @@ int cEpgd::reapplyEpgRules()
       if (before == after)
          continue;
 
+      bool compChanged {false};
+
       if (before[0] != after[0] || before[1] != after[1] || before[2] != after[2])
       {
          std::string title = eventsDb->getStrValue("COMPTITLE");
@@ -441,18 +383,27 @@ int cEpgd::reapplyEpgRules()
             eventsDb->getValue("EPISODECOMPSHORTNAME")->setNull();
             eventsDb->getValue("EPISODECOMPPARTNAME")->setNull();
             eventsDb->getValue("EPISODELANG")->setNull();
+            compChanged = true;
          }
       }
 
+      if (eventsDb->isNull("UPDSP"))
+         readUpdSp.setNull();
+      else
+         readUpdSp.setValue(eventsDb->getIntValue("UPDSP"));
+
       eventsDb->setValue("UPDSP", time(0));
 
-      // stored together with the first events, updateDonesOfRules() needs it also if this run is aborted
+      // the done entries of its timers, as long as the stored event has the old text to recognize them
 
-      if (!donesSince && (status = setParameter("epgd", "epgRulesDonesSince", donesSince = time(0))) != success)
+      if (compChanged && (status = updateDoneOfEvent->execute()) != success)
          break;
 
       if ((status = updateRuleEvent->execute()) != success)
          break;
+
+      if (!updateRuleEvent->getAffected())      // just stored by the VDR, it uses the new rules already
+         continue;
 
       changed++;
 
@@ -484,6 +435,8 @@ int cEpgd::reapplyEpgRules()
 // Update Dones Of Rules
 //  - The done entries of planned timers (and of the ones deleted by the user) have to match the events changed by checkEpgRules(),
 //    else the search timers don't recognize the repeats.
+//  - An event of the VDR may contain an other programme than at the creation of the timer, take the
+//    texts only if it's the same one (title or description)
 //  - after the merge, it may contain own procedures which change the events again. Not done
 //    yet due to a restart -> done after the next merge
 //***************************************************************************
@@ -504,7 +457,10 @@ int cEpgd::updateDonesOfRules()
                          " inner join events e on e.masterid = t.eventid and e.channelid = t.channelid"
                          " set d.comptitle = e.comptitle, d.compshorttext = e.compshorttext,"
                          "  d.complongdescription = e.complongdescription, d.updsp = unix_timestamp()"
-                         " where d.state in ('Q','C','D') and e.source != 'vdr' and e.updsp >= %ld", since) != success)
+                         " where d.state in ('Q','C','D') and e.updsp >= %ld"
+                         "  and (d.comptitle = e.comptitle or d.title in (e.title, e.origtitle)"
+                         "   or (char_length(d.longdescription) >= %d and d.longdescription in (e.longdescription, e.origlongdescription)))",
+                         since, minDescription) != success)
    {
       connection->rollback();
       return fail;
@@ -517,8 +473,7 @@ int cEpgd::updateDonesOfRules()
 
 //***************************************************************************
 // Update Rule Dones
-//  - Recorded episodes have the title of their event at this time, the DVB events are
-//    not corrected at all. Store the corrected texts of these entries beside the
+//  - Recorded episodes have the title of their event at this time. Store the corrected texts of these entries beside the
 //    timersdone, isAlreadyDone() of the search timer looks for both.
 //  - all: rules changed, else only the new entries
 //***************************************************************************

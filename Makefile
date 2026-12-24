@@ -151,7 +151,7 @@ HEADER = lib/db.h lib/common.h lib/config.h epgd.h series.h svdrpclient.h lib/cu
 
 # epgd.h and httpd.h include lib/searchtimer.h (with lib/tccfit.h and lib/tunercheck.h)
 
-HEADER += lib/epgrules.h lib/searchtimer.h lib/tccfit.h lib/tunercheck.h
+HEADER += lib/epgrules.h lib/epgrulerow.h lib/searchtimer.h lib/tccfit.h lib/tunercheck.h
 
 channelmap.o	 :  channelmap.c  	 $(HEADER) channelmapfile.h
 channelmapfile.o : channelmapfile.c channelmapfile.h lib/common.h
@@ -161,7 +161,7 @@ main.o			 :  main.c        	 $(HEADER)
 series.o		    :  series.c      	 $(HEADER) series.h
 svdrpclient.o   :  svdrpclient.c 	 $(HEADER) svdrpclient.h
 update.o        :  update.c      	 $(HEADER)
-rules.o         :  rules.c       	 $(HEADER) epgrulerow.h
+rules.o         :  rules.c       	 $(HEADER)
 plugin.o        :  plugin.c      	 $(HEADER)
 epgdconfig.o    :  epgdconfig.c  	 $(HEADER) epgdconfig.h Make.config
 httpd.o         :  httpd.c       	 $(HEADER) httpd.h channelmapfile.h
@@ -171,7 +171,7 @@ webauth.o       :  webauth.c       	 $(HEADER) httpd.h channelmapfile.h
 webtools.o      :  webtools.c    	 $(HEADER) httpd.h channelmapfile.h
 webstream.o     :  webstream.c   	 $(HEADER) httpd.h channelmapfile.h
 webremote.o     :  webremote.c   	 $(HEADER) httpd.h channelmapfile.h
-webrules.o      :  webrules.c    	 $(HEADER) httpd.h channelmapfile.h epgrulerow.h
+webrules.o      :  webrules.c    	 $(HEADER) httpd.h channelmapfile.h
 
 SCRHEADER = lib/curl.h
 

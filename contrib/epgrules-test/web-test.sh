@@ -148,6 +148,16 @@ sql "delete from timersdonerules"
 is "rules removed -> state sent again" 200 "$(modified "$since")"
 sql "delete from timersdone where id = 900"
 
+echo "== DVB"
+sql "insert into events (eventid, channelid, source, updflg, version, tableid, useid, masterid, title, shorttext, starttime, duration)
+        values (9, 'Cv', 'vdr', 'P', 1, 78, 9, 9, 'Panda (360)', 'Folge 360', $DAY, 3600)"
+is "not read without a rule for it" "200 4" "$(post check-epgrules "$(list 0 "$R")") $(out .events)"
+is "preview" "200 5 Panda (360)|Panda" "$(post check-epgrules "$(list 0 "$(with "$R" '.sources="extern,vdr"')" "$G")") $(out '"\(.events) \(.examples[] | select(.channel == "Cv") | "\(.before)|\(.after)")"')"
+is "saved" 200 "$(post save-epgrules "$(list "$version" "$(with "$R" '.sources="vdr"')")")"; version=$(out .version)
+is "number of events" "200 1" "$(get epgrules) $(out '.rules[0].count')"
+is "preview of the removed rule" "200 1" "$(post check-epgrules "$(list 0)") $(out .changed)"
+sql "delete from events where eventid = 9"
+
 echo "== order"
 A=$(with "$R" '.name="a" | .condfield="" | .condpattern="" | .pattern="^Panda" | .replacement="Bär"'); B=$(with "$A" '.name="b" | .pattern="^Bär" | .replacement="Wolf"')
 post save-epgrules "$(list "$version" "$B" "$A")" >/dev/null; version=$(out .version)
@@ -159,7 +169,6 @@ is "conflict" 409 "$(post save-epgrules "$(list 1 "$R")")"
 is "broken pattern" 400 "$(post save-epgrules "$(list "$version" "$R" "$(with "$R" '.name="kaputt" | .pattern="(a"')")")"
 is "... with the name of the rule" yes "$(out .result.message | grep -q "'kaputt'" && echo yes)"
 is "unknown field" 400 "$(post save-epgrules "$(list "$version" "$(with "$R" '.field="channelid"')")")"
-is "DVB" 400 "$(post save-epgrules "$(list "$version" "$(with "$R" '.sources="sngtv,vdr"')")")"
 is "no source" 400 "$(post save-epgrules "$(list "$version" "$(with "$R" '.sources=" , "')")")"
 is "source" 400 "$(post save-epgrules "$(list "$version" "$(with "$R" ".sources=\"a'b\"")")")"
 is "channel" 400 "$(post save-epgrules "$(list "$version" "$(with "$R" '.channels="C a;b"')")")"

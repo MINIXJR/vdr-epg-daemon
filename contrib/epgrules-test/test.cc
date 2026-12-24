@@ -266,6 +266,36 @@ static void applyTests()
       is("expensivePattern warning taken", r.takeWarnings().size(), 0);
    }
 
+   // cheap for nearly all events, very slow for some long texts
+
+   {
+      auto r = compiled(rulesOf("title=s/\\w+.*\\w+\\s*\\(\\d+\\)$/x/"));
+      std::string text;
+
+      while (text.length() < 4000)
+         text += "ein Satz mit Wort ";
+
+      text += "(12) (Wdh)";
+
+      for (int i = 0; i < 50000; i++)
+      {
+         auto e = event("Titel");
+         r.apply(e);
+      }
+
+      auto start = std::chrono::steady_clock::now();
+
+      for (int i = 0; i < 30; i++)
+      {
+         auto e = event(text.c_str());
+         r.apply(e);
+      }
+
+      auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - start).count();
+      is("rarely slow pattern, time", ms < 5000, 1);
+      is("rarely slow pattern, reported", r.tooExpensive().size(), 1);
+   }
+
    // below the match limit of PCRE2, but slow
 
    {

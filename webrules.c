@@ -10,7 +10,7 @@
 #include "lib/json.h"
 
 #include "httpd.h"
-#include "epgrulerow.h"
+#include "lib/epgrulerow.h"
 
 //***************************************************************************
 // Init / Exit
@@ -38,7 +38,7 @@ int cEpgHttpd::initRulesDb()
    status += selectRules->prepare();
 
    // select <data of the rules> from events, the same events which are corrected by the epgd
-   //   where source != 'vdr' and starttime + duration > unix_timestamp() and ifnull(delflg, 'N') != 'Y'
+   //   where source != ? and starttime + duration > unix_timestamp() and ifnull(delflg, 'N') != 'Y'
 
    static const char* fields[] =
    {
@@ -47,6 +47,7 @@ int cEpgHttpd::initRulesDb()
       "ORIGTITLE", "ORIGSHORTTEXT", "ORIGLONGDESCRIPTION", "RULEFLG", nullptr
    };
 
+   ruleSkipSource.setField(ruleEventsDb->getField("SOURCE"));
    selectRuleEvents = new cDbStatement(ruleEventsDb);
 
    selectRuleEvents->build("select ");
@@ -55,9 +56,9 @@ int cEpgHttpd::initRulesDb()
    for (int i = 0; fields[i]; i++)
       selectRuleEvents->bind(fields[i], cDBS::bndOut, ", ");
 
-   selectRuleEvents->build(" from %s where %s != 'vdr' and %s + %s > unix_timestamp() and ifnull(%s, 'N') != 'Y' order by %s, %s",
-                           ruleEventsDb->TableName(),
-                           ruleEventsDb->getField("SOURCE")->getDbName(),
+   selectRuleEvents->build(" from %s where ", ruleEventsDb->TableName());
+   selectRuleEvents->bindCmp(0, "SOURCE", &ruleSkipSource, "!=");
+   selectRuleEvents->build(" and %s + %s > unix_timestamp() and ifnull(%s, 'N') != 'Y' order by %s, %s",
                            ruleEventsDb->getField("STARTTIME")->getDbName(),
                            ruleEventsDb->getField("DURATION")->getDbName(),
                            ruleEventsDb->getField("DELFLG")->getDbName(),
@@ -99,13 +100,15 @@ std::vector<cEpgRule> cEpgHttpd::loadEpgRules()
 
 //***************************************************************************
 // For Each Rule Event - with the data of the provider
+//  - withDvb: there are 10 times more DVB events, read them only if a rule needs them
 //***************************************************************************
 
-int cEpgHttpd::forEachRuleEvent(std::function<void(const cEpgRuleEvent& event)> call)
+int cEpgHttpd::forEachRuleEvent(bool withDvb, std::function<void(const cEpgRuleEvent& event)> call)
 {
    int count {0};
 
    ruleEventsDb->clear();
+   ruleSkipSource.setValue(withDvb ? "-" : "vdr");
 
    for (int f = selectRuleEvents->find(); f; f = selectRuleEvents->fetch())
    {
@@ -207,7 +210,7 @@ int cEpgHttpd::doEpgRules(MHD_Connection* tcp, json_t* obj)
 
    if (!epgRules.empty())
    {
-      forEachRuleEvent([&](const cEpgRuleEvent& event)
+      forEachRuleEvent(epgRules.hasSource("vdr"), [&](const cEpgRuleEvent& event)
       {
          std::set<long> used;
          cEpgRuleEvent e = event;
@@ -321,10 +324,6 @@ int cEpgHttpd::rulesOfRequest(json_t* jInData, std::vector<cEpgRule>& rules, jso
          return buildResponse(response, MHD_HTTP_BAD_REQUEST, "EPG-Regel '%s': Ungültige EPG-Quelle '%s'",
                               r.name.c_str(), r.sources.c_str());
 
-      if (("," + r.sources + ",").find(",vdr,") != std::string::npos)
-         return buildResponse(response, MHD_HTTP_BAD_REQUEST, "EPG-Regel '%s': Für die Quelle 'vdr' (DVB) gibt es noch keine Regeln",
-                              r.name.c_str());
-
       if (!isValidList(r.channels, ".-"))
          return buildResponse(response, MHD_HTTP_BAD_REQUEST, "EPG-Regel '%s': Ungültige Kanal-ID '%s'",
                               r.name.c_str(), r.channels.c_str());
@@ -360,7 +359,7 @@ int cEpgHttpd::saveEpgRules(json_t* jInData, json_t* response)
    std::vector<std::string> errors;
 
    epgRules.set(rules, errors);
-   forEachRuleEvent([&](const cEpgRuleEvent& event) { cEpgRuleEvent e = event; epgRules.apply(e); });
+   forEachRuleEvent(epgRules.hasSource("vdr"), [&](const cEpgRuleEvent& event) { cEpgRuleEvent e = event; epgRules.apply(e); });
 
    if (!epgRules.tooExpensive().empty())
       return buildResponse(response, MHD_HTTP_BAD_REQUEST, "EPG-Regel %s. Bitte vereinfachen, z.B. mit ^ am Anfang",
@@ -476,7 +475,7 @@ int cEpgHttpd::checkEpgRules(json_t* jInData, json_t* response)
 
    json_t* oExamples = json_array();
 
-   int events = forEachRuleEvent([&](const cEpgRuleEvent& event)
+   int events = forEachRuleEvent(actual.hasSource("vdr") || requested.hasSource("vdr"), [&](const cEpgRuleEvent& event)
    {
       cEpgRuleEvent a = event;
       cEpgRuleEvent b = event;

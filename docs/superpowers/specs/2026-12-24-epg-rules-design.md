@@ -132,9 +132,9 @@ damaligen und dem korrigierten Text. Die Historie selbst ändert sich nicht. Die
 ist nicht gespeichert, deshalb zählt hier nur die Kanal-Einschränkung einer Regel. Geänderte Regeln
 berechnen die Tabelle neu, neue Einträge kommen vor jedem Suchtimer-Lauf dazu.
 
-Grenze bis Schritt 2: Eine Sendung, für die keine Regel gilt (DVB, andere Quelle, anderer Kanal), wird
-mit ihrem eigenen Titel verglichen. Hat sie die Nummer noch und die andere Ausstrahlung nicht mehr,
-entsteht ein zweiter Timer. Messung am 24.12.2026: 24 solche DVB-Sendungen, keine davon auch extern.
+Grenze: Eine Sendung, für die keine Regel gilt (andere Quelle, anderer Kanal), wird mit ihrem eigenen
+Titel verglichen. Hat sie die Nummer noch und die andere Ausstrahlung nicht mehr, entsteht ein zweiter
+Timer. Für DVB entfällt das, sobald die Regel auch für `vdr` gilt.
 
 ### DVB-Sendungen (Schritt 2)
 
@@ -143,7 +143,15 @@ entsteht ein zweiter Timer. Messung am 24.12.2026: 24 solche DVB-Sendungen, kein
   korrigierten Daten.
 - Schon gespeicherte DVB-Sendungen passt epgd an, wie oben. epg2vdr muss sie dafür nicht neu
   empfangen.
-- Dabei zu beheben: epg2vdr schreibt einen leeren Untertitel heute nicht, der alte bleibt stehen.
+- Der VDR lädt die Regeln neu, wenn sich `epgRulesVersion` geändert hat. Geprüft wird das je
+  Transaktion, also höchstens einmal je empfangenem EIT-Abschnitt mit Neuerungen.
+- Hat ein VDR eine Sendung geschrieben, während epgd die Regeln neu anwendet, überschreibt epgd sie
+  nicht (Vergleich von `UPDSP`), der VDR hat schon die neuen Regeln benutzt.
+- Leerer Untertitel: Sendet der Sender keinen mehr, bleibt der alte nur stehen, wenn der Titel
+  derselbe ist. Läuft zu dieser Zeit eine andere Sendung, werden Untertitel, Beschreibung, Inhalt
+  (`CONTENTS`), Genre, Land und Jahr der alten gelöscht.
+- `lib/epgrules.{c,h}` und `lib/epgrulerow.h` sind in epgd und epg2vdr dieselben Dateien, der Test im
+  Plugin vergleicht sie.
 - epgfixer und die Regeln dürfen nicht dieselbe Korrektur doppelt machen. Umstieg: Regeln
   importieren, für `vdr` einschalten, in epgfixer ausschalten.
 
@@ -209,7 +217,9 @@ Jeder Schritt wird einzeln geprüft, installiert und von dir abgenommen.
 ## Noch ungeklärt
 
 - 36 DVB-Sendungen haben trotz deiner epgfixer-Regel Klammer und Untertitel (z. B. „Schloss
-  Einstein (652)“ / „Deutschland“). Vermutung, nicht geprüft: Der Untertitel stammt aus einem
-  früheren Empfang, siehe leerer Untertitel in Schritt 2. Wird dort als Testfall benutzt.
+  Einstein (652)“ / „Deutschland“). Warum epgfixer sie auslässt, ist nicht geklärt. Der Untertitel
+  „Deutschland“ entsteht vermutlich, weil `events_cleanup` das Jahr aus „Deutschland 2014“ entfernt
+  (das Jahr steht in `YEAR`). Bei solchen Reihen („Sturm der Liebe“) ist die Nummer das einzige
+  Merkmal der Folge, die Regel sollte sie dort nicht entfernen.
 - horchi ändert `events` und `epg.dat` ebenfalls. Bei jeder Übernahme seiner Versionen ist zu
   prüfen, ob die neuen Spalten erhalten bleiben.
