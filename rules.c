@@ -8,6 +8,8 @@
 #include "epgd.h"
 #include "epgrulerow.h"
 
+const int ruleDonesPerRun {2000};           // entries read at once, they contain long texts
+
 //***************************************************************************
 // Init / Exit
 //***************************************************************************
@@ -84,6 +86,33 @@ int cEpgd::initRulesDb()
 
    status += updateRuleEvent->prepare();
 
+   // select id, channelid, title, shorttext, longdescription, comptitle, compshorttext from timersdone
+   //   where id > ? order by id limit 2000
+
+   donesDb = new cDbTable(connection, "timersdone");
+   if (donesDb->open(yes) != success) return fail;
+
+   doneRulesDb = new cDbTable(connection, "timersdonerules");
+   if (doneRulesDb->open(yes) != success) return fail;
+
+   firstDoneId.setField(donesDb->getField("ID"));
+   selectRuleDones = new cDbStatement(donesDb);
+
+   selectRuleDones->build("select ");
+   selectRuleDones->bind("ID", cDBS::bndOut);
+   selectRuleDones->bind("CHANNELID", cDBS::bndOut, ", ");
+   selectRuleDones->bind("TITLE", cDBS::bndOut, ", ");
+   selectRuleDones->bind("SHORTTEXT", cDBS::bndOut, ", ");
+   selectRuleDones->bind("LONGDESCRIPTION", cDBS::bndOut, ", ");
+   selectRuleDones->bind("COMPTITLE", cDBS::bndOut, ", ");
+   selectRuleDones->bind("COMPSHORTTEXT", cDBS::bndOut, ", ");
+   selectRuleDones->build(" from %s where ", donesDb->TableName());
+   selectRuleDones->bindCmp(0, "ID", &firstDoneId, ">");
+   selectRuleDones->build(" order by %s limit %d", donesDb->getField("ID")->getDbName(), ruleDonesPerRun);
+
+   status += selectRuleDones->prepare();
+   lastRuleDoneId = na;
+
    if (status == success)
       loadEpgRules();
 
@@ -95,6 +124,9 @@ int cEpgd::exitRulesDb()
    delete selectRules;        selectRules = nullptr;
    delete selectRuleEvents;   selectRuleEvents = nullptr;
    delete updateRuleEvent;    updateRuleEvent = nullptr;
+   delete selectRuleDones;    selectRuleDones = nullptr;
+   delete doneRulesDb;        doneRulesDb = nullptr;
+   delete donesDb;            donesDb = nullptr;
    delete rulesDb;            rulesDb = nullptr;
 
    return done;
@@ -288,6 +320,11 @@ int cEpgd::checkEpgRules(bool updateFollows)
    if (changed < 0)
       return fail;                    // retry with the next check
 
+   // the texts to compare with the already recorded ones
+
+   if (updateRuleDones(yes) != success)
+      return fail;
+
    setParameter("epgd", "epgRulesApplied", epgRulesVersion);
 
    tell(eloInfo, "Applied the changed EPG rules to the loaded events, %d changed (%s)", changed,
@@ -473,4 +510,96 @@ int cEpgd::updateDonesOfRules()
    setParameter("epgd", "epgRulesDonesSince", 0L);
 
    return connection->commit();
+}
+
+//***************************************************************************
+// Update Rule Dones
+//  - Recorded episodes have the title of their event at this time, the DVB events are
+//    not corrected at all. Store the corrected texts of these entries beside the
+//    timersdone, isAlreadyDone() of the search timer looks for both.
+//  - all: rules changed, else only the new entries
+//***************************************************************************
+
+int cEpgd::updateRuleDones(bool all)
+{
+   int status {success};
+   int count {0};
+   int changed {0};
+   bool more {true};
+
+   if (!selectRuleDones || !dbConnected())
+      return done;
+
+   all = all || lastRuleDoneId == na;
+
+   long lastId = all ? 0 : lastRuleDoneId;
+   uint64_t start = cMyTimeMs::Now();
+
+   connection->startTransaction();
+
+   if (all)
+      status = doneRulesDb->deleteWhere("1 = 1");
+
+   while (status == success && more && !epgRules.empty())
+   {
+      donesDb->clear();
+      firstDoneId.setValue(lastId);
+
+      if ((status = selectRuleDones->execute()) != success)
+         break;
+
+      more = selectRuleDones->getAffected() == ruleDonesPerRun;
+
+      for (int f = selectRuleDones->getAffected() > 0; f && status == success; f = selectRuleDones->fetch())
+      {
+         cEpgRuleEvent e;                   // without source, it isn't known anymore
+
+         lastId = donesDb->getIntValue("ID");
+         count++;
+
+         e.channelId = donesDb->getStrValue("CHANNELID");
+         e.title = donesDb->getStrValue("TITLE");
+         e.shortText = donesDb->getStrValue("SHORTTEXT");
+         e.description = donesDb->getStrValue("LONGDESCRIPTION");
+
+         if (!(epgRules.apply(e) & (rfTitle | rfShortText)))
+            continue;
+
+         prepareCompressed(e.title);
+         prepareCompressed(e.shortText);
+
+         if (donesDb->hasValue("COMPTITLE", e.title.c_str()) && donesDb->hasValue("COMPSHORTTEXT", e.shortText.c_str()))
+            continue;
+
+         doneRulesDb->clear();
+         doneRulesDb->setValue("DONEID", lastId);
+         setText(doneRulesDb->getRow(), "COMPTITLE", e.title);
+         setText(doneRulesDb->getRow(), "COMPSHORTTEXT", e.shortText);
+
+         status = doneRulesDb->store();
+         changed++;
+      }
+
+      selectRuleDones->freeResult();
+      cSystemNotification::check();
+   }
+
+   if (status != success || connection->commit() != success)
+   {
+      connection->rollback();
+      lastRuleDoneId = na;
+      tell("Error: Applying the EPG rules to the done entries failed");
+      return fail;
+   }
+
+   for (const auto& w : epgRules.takeWarnings())
+      tell(eloWarning, "Warning: EPG rule %s, at the already recorded ones", w.c_str());
+
+   lastRuleDoneId = lastId;
+
+   if (count && (all || changed))
+      tell(eloInfo, "Applied the EPG rules to %d done entries, %d have other texts (%s)", count, changed,
+           ms2Dur(cMyTimeMs::Now()-start).c_str());
+
+   return success;
 }

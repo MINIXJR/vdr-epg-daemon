@@ -2003,6 +2003,8 @@ int cEpgd::updateSearchTimers(int force, const char* reason)
 {
    int hits {0};
 
+   updateRuleDones();
+
    // check existing, pending timers against updated epg
 
    hits += search->checkTimers();

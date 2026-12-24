@@ -105,6 +105,7 @@ class cSearchTimer
       int matchCriterias(cDbRow* searchTimer, cDbRow* event);
       std::string matchKey();
       int isAlreadyDone(int repeatfields, json_t* obj = 0, int silent = no);
+      int isAlreadyDone(int repeatfields, json_t* obj, int silent, bool corrected);
       int createTimer(int id);
 
       std::string chooseVdrOfEvent(cDbRow* timerRow);
@@ -129,6 +130,7 @@ class cSearchTimer
       cDbTable* searchtimerDb {};
       cDbTable* useeventsDb {};
       cDbTable* timersDoneDb {};
+      cDbTable* timersDoneRulesDb {};
       cDbTable* timerDb {};
       cDbTable* mapDb {};
       cDbTable* vdrDb {};

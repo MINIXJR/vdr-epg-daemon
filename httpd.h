@@ -347,6 +347,7 @@ class cEpgHttpd : public cFrame, public cWebTools, public cSystemNotification
       cDbTable* vdrDb {};
       cDbTable* timerDb {};
       cDbTable* timersDoneDb {};
+      cDbTable* timersDoneRulesDb {};
       cDbTable* searchtimerDb {};
       cDbTable* movieDb {};
       cDbTable* movieActorsDb {};
@@ -386,6 +387,8 @@ class cEpgHttpd : public cFrame, public cWebTools, public cSystemNotification
       cDbStatement* selectPendingTimerActions {};
       cDbStatement* selectDoneKeys {};
       cDbStatement* selectDoneVersion {};
+      cDbStatement* selectDoneRulesKeys {};
+      cDbStatement* selectDoneRulesVersion {};
       cDbStatement* selectMovie {};
       cDbStatement* selectMovieActors {};
       cDbStatement* selectMovieMedia {};
@@ -425,6 +428,8 @@ class cEpgHttpd : public cFrame, public cWebTools, public cSystemNotification
       std::map<std::string,char> doneCache;
       long doneCacheCount {na};
       long doneCacheUpdSp {na};
+      long doneCacheRulesCount {na};
+      long doneCacheRulesUpdSp {na};
 
       // just pointer to the values of cDbTable instances. Don't free them ;)
 

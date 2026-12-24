@@ -21,7 +21,7 @@ if [ "$DB_PORT" = 3306 ] || [ "$DB_NAME" = epg2vdr ]; then
    exit 2
 fi
 
-GROUPS_ALL="store reapply"
+GROUPS_ALL="store reapply history"
 
 # without a group (internal: GROUP) build the driver and start all groups
 
@@ -92,7 +92,7 @@ DAY=$(date -d "2 days 12:00" +%s)
 reset()
 {
    sql "set foreign_key_checks = 0; truncate events; truncate useevents; truncate timers; truncate timersdone; truncate searchtimers;
-        truncate vdrs; delete from parameters where name not like '%.md5'; truncate messages; truncate epgrules; truncate components;"
+        truncate vdrs; delete from parameters where name not like '%.md5'; truncate messages; truncate epgrules; truncate components; truncate timersdonerules;"
 }
 
 changed=0
@@ -308,6 +308,54 @@ reapply()
         update events set title = 'Panda (358)', origtitle = null, ruleflg = null"
    driver check >/dev/null
    is "a timer for the repeat without done entry" 2 "$(sql "select count(*) from timers")"
+}
+
+# ------------------------------------------
+# recorded episodes with the title of the provider
+
+history()
+{
+   reset
+   sql "insert into vdrs (uuid, name, state, shareinweb, svdrp, mac) values ('uuidA', 'A', 'attached', 1, 0, '00:00:00:00:00:00');
+        insert into searchtimers (id, name, active, expression, searchmode, searchfields, repeatfields, state, vdruuid, type, namingmode, modsp, lastrun)
+           values (1, 'Panda', 1, 'Panda', 2, 1, 3, '', 'uuidA', 'R', 0, unix_timestamp(), 0);
+        insert into timersdone (id, state, source, title, comptitle, shorttext, compshorttext, autotimerid, channelid, starttime, updsp)
+           values (10, 'R', 'epgd', 'Panda (358)', 'PANDA358', 'Folge 358', 'FOLGE358', 1, 'Ca', $DAY - 9000000, 1000),
+                  (11, 'F', 'epgd', 'Panda (359)', 'PANDA359', 'Folge 359', 'FOLGE359', 1, 'Ca', $DAY - 9000000, 1000),
+                  (12, 'R', 'epgd', 'Andere', 'ANDERE', 'Folge', 'FOLGE', 1, 'Ca', $DAY - 9000000, 1000),
+                  (13, 'R', 'epgd', 'Film (2)', 'FILM2', null, null, 1, 'Ca', $DAY - 9000000, 1000)"
+   before=$(sql "checksum table timersdone")
+   driver parse sngtv Ca 1 "$(xml 'Panda (358)' 'Folge 358' '')" sngtv Cb 2 "$(xml 'Panda (359)' 'Folge 359' '' 600)" >/dev/null
+   sql "update events set useid = masterid"
+
+   is "index to compare the texts" "comptitle,compshorttext" "$(sql "select group_concat(column_name order by seq_in_index) from information_schema.statistics
+      where table_schema = database() and table_name = 'timersdonerules' and index_name = 'idxcheckdoubles'")"
+
+   echo "== recorded episode and its repeat"
+   number; driver check >/dev/null
+   is "corrected texts" "10 PANDA FOLGE358,11 PANDA FOLGE359" "$(sql "select group_concat(concat_ws(' ', doneid, comptitle, compshorttext) order by doneid) from timersdonerules")"
+   is "history untouched" "$before" "$(sql "delete from timersdone where id > 13; checksum table timersdone")"
+   is "only the failed one is recorded again" "$(row 2 masterid)" "$(sql "select group_concat(eventid) from timers")"
+
+   echo "== DVB event with the number"
+   sql "truncate timers; insert into useevents select * from useevents where 1 = 0;
+        update useevents set sub_title = 'Panda (358)', sub_comptitle = 'PANDA358' where sub_eventid = 1; delete from useevents where sub_eventid = 2"
+   driver search >/dev/null
+   is "still found by the own title" "" "$(sql "select id from timers")"
+
+   echo "== recorded later, with the title of the DVB"
+   sql "insert into timersdone (id, state, source, title, comptitle, shorttext, compshorttext, autotimerid, channelid, starttime, updsp)
+           values (20, 'R', 'epgd', 'Panda (360)', 'PANDA360', 'Folge 360', 'FOLGE360', 1, 'Cv', $DAY - 9000, 1000)"
+   driver search >/dev/null
+   is "added" "PANDA FOLGE360" "$(sql "select concat_ws(' ', comptitle, compshorttext) from timersdonerules where doneid = 20")"
+
+   echo "== rule for a single source, channel and without any"
+   sql "update epgrules set sources = 'xmltv'"; release; driver check >/dev/null
+   is "source isn't known by the history" 3 "$(sql "select count(*) from timersdonerules")"
+   sql "update epgrules set channels = 'Cv'"; release; driver check >/dev/null
+   is "channel" 20 "$(sql "select group_concat(doneid) from timersdonerules")"
+   sql "delete from epgrules"; release; driver check >/dev/null
+   is "rules removed" 0 "$(sql "select count(*) from timersdonerules")"
 }
 
 : >"$WORK/log"

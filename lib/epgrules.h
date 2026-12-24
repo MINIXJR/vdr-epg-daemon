@@ -72,6 +72,7 @@ class cEpgRules
       int set(const std::vector<cEpgRule>& rules, std::vector<std::string>& errors);
 
       // apply all rules, returns the mask of the changed text fields (EpgRuleField)
+      //   event without source: the sources of the rules are ignored
       //   used: gets the ids of the rules which changed something
 
       int apply(cEpgRuleEvent& event, std::set<long>* used = nullptr);

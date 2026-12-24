@@ -7,6 +7,7 @@
  *   parse <source> <channel> <eventid> <xml> ...  store events like the plugins, 4 args each
  *   check                                         apply changed rules, prints the number of changed events
  *   update                                        like the main loop before the next import
+ *   search                                        run all search timers
  *   import <regexp.conf>                          replace all rules by the ones of the file
  *
  * See the README file for copyright information
@@ -92,6 +93,9 @@ int main(int argc, char** argv)
    }
    else if (cmd == "check" || cmd == "update")
       printf("changed: %d\n", epgd.checkEpgRules(cmd == "update"));
+
+   else if (cmd == "search")
+      epgd.updateSearchTimers(yes, "test");
 
    else if (cmd == "import" && argc > 3)
    {

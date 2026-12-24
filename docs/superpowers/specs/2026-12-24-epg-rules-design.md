@@ -125,6 +125,13 @@ Schritt die Vergleichsfelder der Einträge mit Status `Q` und `C` an, deren Time
 Sendung zeigt. Status und Name bleiben, gelöscht wird nichts. Einträge fertiger Aufnahmen (`R`)
 bleiben unverändert.
 
+**Fertige Aufnahmen** (Entscheidung vom 24.12.2026, „Ja, auch Historie“): epgd legt die korrigierten
+Vergleichstexte in der Tabelle `timersdonerules` ab (`DONEID`, `COMPTITLE`, `COMPSHORTTEXT`), nur für
+Einträge, die eine Regel ändert. Der Suchtimer und die Anzeige "schon aufgenommen" vergleichen mit dem
+damaligen und dem korrigierten Text. Die Historie selbst ändert sich nicht. Die Quelle einer Aufnahme
+ist nicht gespeichert, deshalb zählt hier nur die Kanal-Einschränkung einer Regel. Geänderte Regeln
+berechnen die Tabelle neu, neue Einträge kommen vor jedem Suchtimer-Lauf dazu.
+
 ### DVB-Sendungen (Schritt 2)
 
 - `HandleEvent()` in epg2vdr wendet die Regeln vor dem Schreiben an, nach demselben Ablauf. Das

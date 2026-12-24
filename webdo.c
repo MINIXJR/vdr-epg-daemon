@@ -1539,7 +1539,7 @@ int cEpgHttpd::doEvent(MHD_Connection* tcp, json_t* obj, MemoryStruct* data)
    // the 'done' state (recorded / planned) is part of the event as well
 
    updateDoneCache();
-   data->modTime = std::max(data->modTime, (time_t)doneCacheUpdSp);
+   data->modTime = std::max({ data->modTime, (time_t)doneCacheUpdSp, (time_t)doneCacheRulesUpdSp });
 
    // the picture may be replaced without changing the event (channelmap merge 3),
    //  so its reference has to be part of the modification time as well
@@ -2089,8 +2089,29 @@ int cEpgHttpd::updateDoneCache()
 
    selectDoneVersion->freeResult();
 
-   if (count == doneCacheCount && updsp == doneCacheUpdSp)
+   timersDoneRulesDb->clear();
+   selectDoneRulesVersion->find();
+
+   long rulesCount = timersDoneRulesDb->getIntValue("DONEID");
+   long rulesUpdSp = timersDoneRulesDb->getIntValue("UPDSP");
+
+   selectDoneRulesVersion->freeResult();
+
+   if (count == doneCacheCount && updsp == doneCacheUpdSp && rulesCount == doneCacheRulesCount && rulesUpdSp == doneCacheRulesUpdSp)
       return success;
+
+   auto add = [this](const std::vector<std::string>& keys, char state)
+   {
+      for (const auto& k : keys)
+      {
+         auto it = doneCache.find(k);
+
+         if (it == doneCache.end())
+            doneCache[k] = state;
+         else if (state == tdsRecordingDone)       // 'recorded' wins over 'planned'
+            it->second = state;
+      }
+   };
 
    doneCache.clear();
    timersDoneDb->clear();
@@ -2106,21 +2127,32 @@ int cEpgHttpd::updateDoneCache()
 
       keys.push_back(doneAiringKey(timersDoneDb->getStrValue("CHANNELID"), timersDoneDb->getIntValue("STARTTIME")));
 
-      for (const auto& k : keys)
-      {
-         auto it = doneCache.find(k);
-
-         if (it == doneCache.end())
-            doneCache[k] = state;
-         else if (state == tdsRecordingDone)       // 'recorded' wins over 'planned'
-            it->second = state;
-      }
+      add(keys, state);
    }
 
    selectDoneKeys->freeResult();
 
+   // the texts corrected by the EPG rules
+
+   timersDoneDb->clear();
+
+   for (int f = selectDoneRulesKeys->find(); f; f = selectDoneRulesKeys->fetch())
+   {
+      std::vector<std::string> keys;
+
+      doneKeysOf(timersDoneDb->getStrValue("COMPTITLE"), timersDoneDb->getStrValue("EPISODECOMPSHORTNAME"),
+                 timersDoneDb->getStrValue("COMPSHORTTEXT"), timersDoneDb->getStrValue("EPISODECOMPPARTNAME"),
+                 keys);
+
+      add(keys, timersDoneDb->getStrValue("STATE")[0]);
+   }
+
+   selectDoneRulesKeys->freeResult();
+
    doneCacheCount = count;
    doneCacheUpdSp = updsp;
+   doneCacheRulesCount = rulesCount;
+   doneCacheRulesUpdSp = rulesUpdSp;
 
    tell(eloDetail, "Loaded %zu keys of %ld done timers", doneCache.size(), count);
 

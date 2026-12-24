@@ -134,6 +134,14 @@ get epgrules >/dev/null
 is "number of events from the originals" "3 1" "$(out '"\(.rules[0].count) \(.rules[1].count)"')"
 is "preview of removed rules" "200 4 Panda (358)" "$(post check-epgrules "$(list 0)") $(out '"\(.changed) \([.examples[] | select(.channel == "Ca" and .field == "title")][0].after)"')"
 
+echo "== recorded with the title of the provider"
+donestate() { curl -s "$URL/data/event?id=$(sql "select masterid from events where eventid = 1")" | jq -r '.. | .donestate? // empty'; }
+is "before" "" "$(donestate)"
+sql "insert into timersdone (id, state, title, comptitle, shorttext, compshorttext, channelid, starttime, updsp) values (900, 'R', 'Panda (358)', 'PANDA358', 'Folge 358', 'FOLGE358', 'Ca', 1000, 1000);
+     insert into timersdonerules (doneid, comptitle, compshorttext, updsp) values (900, 'PANDA', 'FOLGE358', 2000)"
+is "found by the corrected title" R "$(donestate)"
+sql "delete from timersdone where id = 900; delete from timersdonerules"
+
 echo "== order"
 A=$(with "$R" '.name="a" | .condfield="" | .condpattern="" | .pattern="^Panda" | .replacement="Bär"'); B=$(with "$A" '.name="b" | .pattern="^Bär" | .replacement="Wolf"')
 post save-epgrules "$(list "$version" "$B" "$A")" >/dev/null; version=$(out .version)

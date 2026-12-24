@@ -311,6 +311,7 @@ class cEpgd : public cFrame, public cSystemNotification
       int checkEpgRules(bool updateFollows = false);
       int reapplyEpgRules();
       int updateDonesOfRules();
+      int updateRuleDones(bool all = false);
 
       cEpgRules epgRules;
       long epgRulesVersion {na};            // of the loaded rules
@@ -319,4 +320,10 @@ class cEpgd : public cFrame, public cSystemNotification
       cDbStatement* selectRules {};
       cDbStatement* selectRuleEvents {};
       cDbStatement* updateRuleEvent {};
+
+      cDbTable* donesDb {};
+      cDbTable* doneRulesDb {};
+      cDbStatement* selectRuleDones {};
+      cDbValue firstDoneId;
+      long lastRuleDoneId {na};             // checked up to this one, na -> check all
 };

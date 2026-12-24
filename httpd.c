@@ -413,6 +413,9 @@ int cEpgHttpd::initDb()
    timersDoneDb = new cDbTable(connection, "timersdone");
    if (timersDoneDb->open(yes) != success) return fail;
 
+   timersDoneRulesDb = new cDbTable(connection, "timersdonerules");
+   if (timersDoneRulesDb->open(yes) != success) return fail;
+
    searchtimerDb = new cDbTable(connection, "searchtimers");
    if (searchtimerDb->open(yes) != success) return fail;
 
@@ -1068,6 +1071,42 @@ int cEpgHttpd::initDb()
 
    status += selectDoneVersion->prepare();
 
+   // the same for the texts corrected by the EPG rules
+   //   select r.comptitle, r.compshorttext, d.episodecompshortname, d.episodecomppartname, d.state
+   //     from timersdonerules r inner join timersdone d on d.id = r.doneid
+   //     where d.state in ('R','Q','C')
+
+   selectDoneRulesKeys = new cDbStatement(timersDoneDb);
+
+   selectDoneRulesKeys->build("select ");
+   selectDoneRulesKeys->setBindPrefix("r.");
+   selectDoneRulesKeys->bind("COMPTITLE", cDBS::bndOut);
+   selectDoneRulesKeys->bind("COMPSHORTTEXT", cDBS::bndOut, ", ");
+   selectDoneRulesKeys->setBindPrefix("d.");
+   selectDoneRulesKeys->bind("EPISODECOMPSHORTNAME", cDBS::bndOut, ", ");
+   selectDoneRulesKeys->bind("EPISODECOMPPARTNAME", cDBS::bndOut, ", ");
+   selectDoneRulesKeys->bind("STATE", cDBS::bndOut, ", ");
+   selectDoneRulesKeys->clrBindPrefix();
+   selectDoneRulesKeys->build(" from %s r inner join %s d on d.%s = r.%s where d.%s in ('%c','%c','%c')",
+                              timersDoneRulesDb->TableName(), timersDoneDb->TableName(),
+                              timersDoneDb->getField("ID")->getDbName(), timersDoneRulesDb->getField("DONEID")->getDbName(),
+                              timersDoneDb->getField("STATE")->getDbName(),
+                              tdsRecordingDone, tdsTimerRequested, tdsTimerCreated);
+
+   status += selectDoneRulesKeys->prepare();
+
+   // select count(doneid), max(updsp)
+   //   from timersdonerules
+
+   selectDoneRulesVersion = new cDbStatement(timersDoneRulesDb);
+
+   selectDoneRulesVersion->build("select ");
+   selectDoneRulesVersion->bind("DONEID", cDBS::bndOut, "count(");
+   selectDoneRulesVersion->bind("UPDSP", cDBS::bndOut, "), max(");
+   selectDoneRulesVersion->build(") from %s", timersDoneRulesDb->TableName());
+
+   status += selectDoneRulesVersion->prepare();
+
    // select channelname
    //    from channelmap
    //    where channelid = ?
@@ -1416,6 +1455,8 @@ int cEpgHttpd::exitDb()
    delete selectPendingTimerActions; selectPendingTimerActions = 0;
    delete selectDoneKeys;            selectDoneKeys = 0;
    delete selectDoneVersion;         selectDoneVersion = 0;
+   delete selectDoneRulesVersion;         selectDoneRulesVersion = 0;
+   delete selectDoneRulesKeys;         selectDoneRulesKeys = 0;
    delete selectActiveVdrs;          selectActiveVdrs = 0;
    delete selectRecordingDirs;       selectRecordingDirs = 0;
    delete selectRecordingByPath;     selectRecordingByPath = 0;
@@ -1427,6 +1468,7 @@ int cEpgHttpd::exitDb()
 
    delete timerDb;                   timerDb = 0;
    delete timersDoneDb;              timersDoneDb = 0;
+   delete timersDoneRulesDb;         timersDoneRulesDb = 0;
    delete searchtimerDb;             searchtimerDb = 0;
    delete vdrDb;                     vdrDb = 0;
    delete useeventsDb;               useeventsDb = 0;

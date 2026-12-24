@@ -147,10 +147,10 @@ function rulesList($body, data, reload) {
             this.checked ? selected.add(r) : selected.delete(r);
             renderSelection();
          });
-      const active = checkbox('', r.active);
+      const active = checkbox('aktiv', r.active);
       const $li = $('<li class="ch-item rule-item">').data('item', r).toggleClass('rule-off', !r.active);
 
-      active.$cb.attr({ title: 'Aktiv', 'aria-label': 'Aktiv' }).on('change', function () {
+      active.$cb.on('change', function () {
          setActive(r, this.checked);
          changed();
       });

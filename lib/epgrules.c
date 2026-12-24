@@ -421,7 +421,7 @@ int cEpgRules::apply(cEpgRuleEvent& event, std::set<long>* used)
 
    for (auto& rule : rules)
    {
-      if (!rule->sources.count(event.source) && (event.source == "vdr" || !rule->sources.count("extern")))
+      if (!event.source.empty() && !rule->sources.count(event.source) && (event.source == "vdr" || !rule->sources.count("extern")))
          continue;
 
       if (!rule->channels.empty() && !rule->channels.count(event.channelId))

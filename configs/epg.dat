@@ -317,6 +317,28 @@ Table epgrules
 }
 
 // ----------------------------------------------------------------
+// Table Timers Done Rules
+//  - the entries of timersdone whose texts are changed by the EPG rules, with the changed texts.
+//    The search timers compare with both, the timersdone itself keeps the texts of the provider
+// ----------------------------------------------------------------
+
+Table timersdonerules
+{
+   DONEID               ""                                     doneid          UInt         0 Primary,
+
+   INSSP                ""                                     inssp           Int          0 Meta,
+   UPDSP                ""                                     updsp           Int          0 Meta,
+
+   COMPTITLE            ""                                     comptitle       Ascii      200 Data,
+   COMPSHORTTEXT        ""                                     compshorttext   Ascii      300 Data,
+}
+
+Index timersdonerules
+{
+   checkdoubles         ""  COMPTITLE, COMPSHORTTEXT
+}
+
+// ----------------------------------------------------------------
 // Table Vdrs
 // ----------------------------------------------------------------
 
