@@ -68,6 +68,8 @@ Idee des Users: ein allgemeiner „epgfixer in epgd“ für alle EPG-Daten, eins
   Anhängen und Voranstellen, und `(?<content:16>)` für die DVB-Genrenummer.
 - **Neu:** `genre`, `country` und `year`. Deine Zeilen 77 und 80 benutzen sie schon, epgfixer
   wertet sie aber nicht aus. Diese drei Felder füllt eine Regel nur, wenn sie leer sind.
+  Für sie, die Genrenummer und die Altersfreigabe gibt es kein Original: Nach dem Löschen einer
+  Regel bleiben diese Werte stehen, bis die Sendung vorbei ist.
 - Würde eine Regel den Titel leeren, wird sie für diese Sendung übersprungen.
 - Import: Der Inhalt einer `regexp.conf` lässt sich einfügen. Das WebIf zeigt je Zeile, ob sie
   übernommen werden kann. Übernommene Regeln sind zuerst nicht aktiv.
