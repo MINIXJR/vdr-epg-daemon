@@ -10,7 +10,7 @@ TARGET = epgd
 HTTPTARGET = epghttpd
 HISTFILE = "HISTORY.h"
 
-BASELIBS += -lrt -lz -larchive -ldl -lcrypto -luuid
+BASELIBS += -lrt -lz -larchive -ldl -lcrypto -luuid -lpcre2-8
 BASELIBS += $(shell $(SQLCFG) --libs_r)
 BASELIBS += $(shell pkg-config --cflags --libs jansson)
 
@@ -151,7 +151,7 @@ HEADER = lib/db.h lib/common.h lib/config.h epgd.h series.h svdrpclient.h lib/cu
 
 # epgd.h and httpd.h include lib/searchtimer.h (with lib/tccfit.h and lib/tunercheck.h)
 
-HEADER += lib/searchtimer.h lib/tccfit.h lib/tunercheck.h
+HEADER += lib/epgrules.h lib/searchtimer.h lib/tccfit.h lib/tunercheck.h
 
 channelmap.o	 :  channelmap.c  	 $(HEADER) channelmapfile.h
 channelmapfile.o : channelmapfile.c channelmapfile.h lib/common.h
