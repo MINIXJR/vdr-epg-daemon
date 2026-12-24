@@ -8,6 +8,7 @@
  *   check                                         apply changed rules, prints the number of changed events
  *   update                                        like the main loop before the next import
  *   search                                        run all search timers
+ *   late <sql>                                    the same, twice with the statement in between
  *   import <regexp.conf>                          replace all rules by the ones of the file
  *
  * See the README file for copyright information
@@ -93,6 +94,13 @@ int main(int argc, char** argv)
    }
    else if (cmd == "check" || cmd == "update")
       printf("changed: %d\n", epgd.checkEpgRules(cmd == "update"));
+
+   else if (cmd == "late" && argc > 3)       // <sql>, executed between two runs of the search timers
+   {
+      epgd.updateSearchTimers(yes, "test");
+      epgd.connection->query("%s", argv[3]);
+      epgd.updateSearchTimers(yes, "test");
+   }
 
    else if (cmd == "search")
       epgd.updateSearchTimers(yes, "test");

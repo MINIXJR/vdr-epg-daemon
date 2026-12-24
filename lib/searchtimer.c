@@ -1530,11 +1530,20 @@ int cSearchTimer::isAlreadyDone(int repeatfields, json_t* obj, int silent, bool 
       const char* title = useeventsDb->getStrValue("COMPTITLE");
       const char* shortName = useeventsDb->getStrValue("EPISODECOMPSHORTNAME");
 
-      selectDoneTimer->build(" and (%s or %s or %s or %s)",
-                             eq(compTitle.c_str(), "", title).c_str(),
-                             eq("d.episodecompshortname", "", title).c_str(),
-                             eq(compTitle.c_str(), "", shortName).c_str(),
-                             eq("d.episodecompshortname", "NoShortnameAvailable", shortName).c_str());
+      // corrected: only the columns of timersdonerules, a condition with columns of both
+      //   tables would read all its rows for each event. Not found: entries whose title
+      //   matches by the name of the episode only and whose shorttext is changed by a rule
+
+      if (corrected)
+         selectDoneTimer->build(" and (%s or %s)",
+                                eq(compTitle.c_str(), "", title).c_str(),
+                                eq(compTitle.c_str(), "", shortName).c_str());
+      else
+         selectDoneTimer->build(" and (%s or %s or %s or %s)",
+                                eq(compTitle.c_str(), "", title).c_str(),
+                                eq("d.episodecompshortname", "", title).c_str(),
+                                eq(compTitle.c_str(), "", shortName).c_str(),
+                                eq("d.episodecompshortname", "NoShortnameAvailable", shortName).c_str());
    }
 
    if (repeatfields & sfFolge)

@@ -349,6 +349,23 @@ history()
    driver search >/dev/null
    is "added" "PANDA FOLGE360" "$(sql "select concat_ws(' ', comptitle, compshorttext) from timersdonerules where doneid = 20")"
 
+   echo "== done entry committed late, with a lower id"
+   sql "delete from timersdonerules where doneid = 11"
+   driver_late="insert into timersdone (id, state, title, comptitle, shorttext, compshorttext, channelid, starttime, updsp)
+           values (15, 'R', 'Panda (361)', 'PANDA361', 'Folge 361', 'FOLGE361', 'Cv', $DAY - 9000, 1000)"
+   driver late "$driver_late" >/dev/null
+   is "added" "PANDA FOLGE361" "$(sql "select concat_ws(' ', comptitle, compshorttext) from timersdonerules where doneid = 15")"
+   sql "delete from timersdone where id = 15"
+
+   echo "== error while storing the texts"
+   sql "update epgrules set replacement = ' X'; create trigger norule before insert on timersdonerules for each row signal sqlstate '45000'"
+   release; driver check >/dev/null
+   is "events not changed yet" "Panda" "$(row 1 title)"
+   sql "drop trigger norule"; driver check >/dev/null
+   is "retried completely" "Panda X" "$(row 1 title)"
+   is "merge done" "Panda X" "$(sql "select sub_title from useevents where sub_eventid = $(row 1 masterid) limit 1")"
+   sql "update epgrules set replacement = ''"; release; driver check >/dev/null
+
    echo "== rule for a single source, channel and without any"
    sql "update epgrules set sources = 'xmltv'"; release; driver check >/dev/null
    is "source isn't known by the history" 3 "$(sql "select count(*) from timersdonerules")"

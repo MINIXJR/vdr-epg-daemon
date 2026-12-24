@@ -140,7 +140,13 @@ is "before" "" "$(donestate)"
 sql "insert into timersdone (id, state, title, comptitle, shorttext, compshorttext, channelid, starttime, updsp) values (900, 'R', 'Panda (358)', 'PANDA358', 'Folge 358', 'FOLGE358', 'Ca', 1000, 1000);
      insert into timersdonerules (doneid, comptitle, compshorttext, updsp) values (900, 'PANDA', 'FOLGE358', 2000)"
 is "found by the corrected title" R "$(donestate)"
-sql "delete from timersdone where id = 900; delete from timersdonerules"
+modified() { curl -s -o /dev/null -w '%{http_code}' -H "Cache-Control: max-age=0" -H "If-Modified-Since: $1" "$URL/data/event?id=$(sql "select masterid from events where eventid = 1")"; }
+since=$(curl -s -D - -o /dev/null "$URL/data/event?id=$(sql "select masterid from events where eventid = 1")" | tr -d '\r' | sed -n 's/^[Ll]ast-[Mm]odified: //p')
+is "unchanged -> from the cache of the browser" 304 "$(modified "$since")"
+sleep 1.1
+sql "delete from timersdonerules"
+is "rules removed -> state sent again" 200 "$(modified "$since")"
+sql "delete from timersdone where id = 900"
 
 echo "== order"
 A=$(with "$R" '.name="a" | .condfield="" | .condpattern="" | .pattern="^Panda" | .replacement="Bär"'); B=$(with "$A" '.name="b" | .pattern="^Bär" | .replacement="Wolf"')

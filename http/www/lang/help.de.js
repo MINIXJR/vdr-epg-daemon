@@ -420,7 +420,8 @@ export const sections = [
                    Ohne Nummer hält der Suchtimer sie für dieselbe Folge.</li>
                <li>Suchtimer erkennen auch Folgen wieder, die vor der Regel aufgenommen wurden: Sie vergleichen mit dem damaligen und
                    dem korrigierten Text. Die Historie selbst ändert sich nicht. Folgen, die mit einer Regel aufgenommen wurden,
-                   erkennt der Suchtimer nach deren Löschen eventuell nicht mehr.</li>
+                   erkennt der Suchtimer nach deren Löschen eventuell nicht mehr. Steht eine Folge auch im EPG der Sender (DVB) mit
+                   Nummer im Titel, kann dafür ein zweiter Timer entstehen, denn dort gelten die Regeln nicht.</li>
                <li><b>Vorschau</b> zeigt, was sich gegenüber den gespeicherten Regeln ändert. Sie speichert nichts.</li>
                <li><b>Importieren …</b> liest Regeln aus einer <code>regexp.conf</code> des VDR-Plugins epgfixer. Die übernommenen Regeln
                    sind zuerst ausgeschaltet.</li>

@@ -9,6 +9,7 @@
 #include "epgrulerow.h"
 
 const int ruleDonesPerRun {2000};           // entries read at once, they contain long texts
+const int ruleDonesLookBack {100};          // already checked entries, checked again
 
 //***************************************************************************
 // Init / Exit
@@ -315,15 +316,17 @@ int cEpgd::checkEpgRules(bool updateFollows)
       return fail;
 
    uint64_t start = cMyTimeMs::Now();
+
+   // the texts to compare with the already recorded ones, before the first event is changed:
+   //  a failure repeats all steps with the next check
+
+   if (updateRuleDones(yes) != success)
+      return fail;
+
    int changed = reapplyEpgRules();
 
    if (changed < 0)
       return fail;                    // retry with the next check
-
-   // the texts to compare with the already recorded ones
-
-   if (updateRuleDones(yes) != success)
-      return fail;
 
    setParameter("epgd", "epgRulesApplied", epgRulesVersion);
 
@@ -532,7 +535,9 @@ int cEpgd::updateRuleDones(bool all)
 
    all = all || lastRuleDoneId == na;
 
-   long lastId = all ? 0 : lastRuleDoneId;
+   // look some entries back, an other process may have committed a lower id meanwhile
+
+   long lastId = all ? 0 : std::max(0L, lastRuleDoneId - ruleDonesLookBack);
    uint64_t start = cMyTimeMs::Now();
 
    connection->startTransaction();
@@ -573,10 +578,19 @@ int cEpgd::updateRuleDones(bool all)
 
          doneRulesDb->clear();
          doneRulesDb->setValue("DONEID", lastId);
+
+         if (!all && doneRulesDb->find())   // known, one of the last entries
+         {
+            doneRulesDb->reset();
+            continue;
+         }
+
+         doneRulesDb->clear();
+         doneRulesDb->setValue("DONEID", lastId);
          setText(doneRulesDb->getRow(), "COMPTITLE", e.title);
          setText(doneRulesDb->getRow(), "COMPSHORTTEXT", e.shortText);
 
-         status = doneRulesDb->store();
+         status = doneRulesDb->insert();
          changed++;
       }
 
@@ -595,7 +609,7 @@ int cEpgd::updateRuleDones(bool all)
    for (const auto& w : epgRules.takeWarnings())
       tell(eloWarning, "Warning: EPG rule %s, at the already recorded ones", w.c_str());
 
-   lastRuleDoneId = lastId;
+   lastRuleDoneId = std::max(lastId, all ? 0 : lastRuleDoneId);
 
    if (count && (all || changed))
       tell(eloInfo, "Applied the EPG rules to %d done entries, %d have other texts (%s)", count, changed,

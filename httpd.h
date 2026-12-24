@@ -430,6 +430,7 @@ class cEpgHttpd : public cFrame, public cWebTools, public cSystemNotification
       long doneCacheUpdSp {na};
       long doneCacheRulesCount {na};
       long doneCacheRulesUpdSp {na};
+      time_t doneCacheRulesTime {0};         // of the last change, also if entries are removed
 
       // just pointer to the values of cDbTable instances. Don't free them ;)
 

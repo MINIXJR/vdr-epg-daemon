@@ -1539,7 +1539,7 @@ int cEpgHttpd::doEvent(MHD_Connection* tcp, json_t* obj, MemoryStruct* data)
    // the 'done' state (recorded / planned) is part of the event as well
 
    updateDoneCache();
-   data->modTime = std::max({ data->modTime, (time_t)doneCacheUpdSp, (time_t)doneCacheRulesUpdSp });
+   data->modTime = std::max({ data->modTime, (time_t)doneCacheUpdSp, doneCacheRulesTime });
 
    // the picture may be replaced without changing the event (channelmap merge 3),
    //  so its reference has to be part of the modification time as well
@@ -2151,6 +2151,9 @@ int cEpgHttpd::updateDoneCache()
 
    doneCacheCount = count;
    doneCacheUpdSp = updsp;
+   if (rulesCount != doneCacheRulesCount || rulesUpdSp != doneCacheRulesUpdSp)
+      doneCacheRulesTime = time(0);
+
    doneCacheRulesCount = rulesCount;
    doneCacheRulesUpdSp = rulesUpdSp;
 

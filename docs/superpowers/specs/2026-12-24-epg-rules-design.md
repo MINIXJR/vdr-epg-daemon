@@ -132,6 +132,10 @@ damaligen und dem korrigierten Text. Die Historie selbst ändert sich nicht. Die
 ist nicht gespeichert, deshalb zählt hier nur die Kanal-Einschränkung einer Regel. Geänderte Regeln
 berechnen die Tabelle neu, neue Einträge kommen vor jedem Suchtimer-Lauf dazu.
 
+Grenze bis Schritt 2: Eine Sendung, für die keine Regel gilt (DVB, andere Quelle, anderer Kanal), wird
+mit ihrem eigenen Titel verglichen. Hat sie die Nummer noch und die andere Ausstrahlung nicht mehr,
+entsteht ein zweiter Timer. Messung am 24.12.2026: 24 solche DVB-Sendungen, keine davon auch extern.
+
 ### DVB-Sendungen (Schritt 2)
 
 - `HandleEvent()` in epg2vdr wendet die Regeln vor dem Schreiben an, nach demselben Ablauf. Das
