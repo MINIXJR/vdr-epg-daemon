@@ -412,6 +412,9 @@ export const sections = [
                <li><b>Text ersetzen</b>: Der Treffer des Musters wird durch den Ersatztext ersetzt, ein leerer Ersatztext löscht ihn.
                    <code>$1</code> steht für die erste Klammer des Musters. Sind mehrere Felder angekreuzt, wird in jedem für sich
                    ersetzt.</li>
+               <li><code>{title}</code> im Muster steht für den Titel der Sendung, wie ihn die Regeln darüber hinterlassen haben. So
+                   lässt sich ein Titel entfernen, den der Sender vor dem Untertitel wiederholt: Feld <i>Untertitel</i>, Muster
+                   <code>^{title}(?:[\\s:|\\/]+|$)</code>, Ersatztext leer.</li>
                <li><b>Benannte Gruppen übernehmen</b>: Teile eines Feldes gehen in andere Felder, z.B.
                    <code>^(?&lt;title&gt;Tatort): (?&lt;shorttext&gt;.*)$</code>. Möglich sind <code>title</code>,
                    <code>shorttext</code> und <code>description</code>. Mit <code>a</code> davor wird angehängt, mit <code>p</code>
@@ -716,7 +719,8 @@ export const sections = [
          Kanal jede Rolle haben.</p>
          <table class="help-table">
             <tr><th>merge</th><th>Rolle</th></tr>
-            <tr><td>0</td><td>kein Abgleich mit dem DVB-Stream für diesen Kanal</td></tr>
+            <tr><td>0</td><td>kein Abgleich mit dem DVB-Stream für diesen Kanal: Es erscheinen nur die Sendungen des
+                              Anbieters, die des Senders (DVB) werden ausgeblendet</td></tr>
             <tr><td>1</td><td>führender Anbieter (Standard) – seine Sendungen werden mit dem DVB-Stream zusammengeführt</td></tr>
             <tr><td>2</td><td>Rückfall – wird im Hintergrund gehalten und verwendet, wenn der führende Anbieter schlechtere
                               Daten liefert (keine passende Sendung, kein Bild …)</td></tr>
