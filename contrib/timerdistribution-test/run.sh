@@ -38,6 +38,7 @@ driver()
 
 passed=0
 failed=0
+expected=0   # database errors provoked by the tests
 
 is()
 {
@@ -460,6 +461,8 @@ recheck()
    planned; sql "update searchtimers set durationmin = 61"; goes "too short"
    planned; sql "update searchtimers set durationmin = 60, durationmax = 60"; stays "duration at the limits"
    planned; sql "update searchtimers set durationmax = 59"; goes "too long"
+   planned; sql "update searchtimers set durationmax = 60; update useevents set cnt_duration = 3659"; stays "only seconds above the maximum"
+   planned; sql "update searchtimers set durationmin = 60; update useevents set cnt_duration = 3599"; goes "a second below the minimum"
 
    echo "== ... of a timer not to be touched"
    planned uuidA webif; sql "update useevents set sub_title = 'other'"; stays "changed by the user"
@@ -468,7 +471,7 @@ recheck()
    planned; sql "update searchtimers set state = 'D', channelids = 'Cb'"; stays "search timer deleted"
    planned; sql "update channelmap set unknownatvdr = 1"; stays "channel temporarily unknown at a VDR"
    planned; sql "truncate channelmap"; stays "channelmap just loaded"
-   planned; sql "update searchtimers set expression = '(', searchmode = 2"; stays "invalid expression"
+   planned; sql "update searchtimers set expression = '(', searchmode = 2"; stays "invalid expression"; expected=$((expected+2))
    planned; sql "update useevents set sub_title = 'other', cnt_starttime = unix_timestamp() + 600;
                  update timers set evtstarttime = unix_timestamp() + 600"; stays "starts in a few minutes"
 
@@ -477,6 +480,9 @@ recheck()
    sql "update timers set action = 'A', state = 'D'; update searchtimers set channelids = null"
    driver search >/dev/null
    is "new timer" "1A 10C" "$(actions)"
+   planned; sql "update searchtimers set channelids = 'Cb'"; driver search >/dev/null
+   sql "update searchtimers set channelids = null"; driver search >/dev/null
+   is "... also if the VDR hasn't removed the old one yet" "1T 10C" "$(actions)"
    planned; sql "update timers set action = 'A', state = 'D'; update timersdone set state = 'J'"
    driver search >/dev/null
    is "none if it was deleted otherwise" "1A" "$(actions)"
@@ -518,6 +524,20 @@ recheck()
    other "deletion requested" "update timers set action = 'D' where id = 2"
    other "switched off" "update timers set active = 0 where id = 2"
    other "its done entry is left only" "delete from timers where id = 2"
+   other "removed in the same run" "update searchtimers set channelids = 'Ca'"
+   planned; late; event 2 Cb first 0; timer 2 B 2 Cb 1 102 0; late 102
+   sql "update timersdone set title = 'first', comptitle = 'first'; update useevents set sub_shorttext = 'part1', sub_compshorttext = 'PART1'; update searchtimers set channelids = 'Cb'"
+   driver search >/dev/null
+   is "... the other way round" "1T 2A" "$(actions)"
+   other "only switches the channel" "update timers set type = 'V' where id = 2"
+   other "broadcast is over, VDR was off" "update timers set evtstarttime = unix_timestamp() - 259200 where id = 2; update useevents set cnt_starttime = unix_timestamp() - 259200 where cnt_useid = 2"
+
+   echo "== the event is replaced by an other one at the same time"
+   planned uuidA webif; late; sql "update useevents set cnt_useid = 7, sub_title = 'other', sub_comptitle = 'other'"; driver search >/dev/null
+   is "the entry of the user's timer keeps its texts" "C - - no info" "$(done1)"
+
+   echo "== database error"
+   planned; late; history 50 F X; sql "update useevents set sub_episodecomppartname = 'a\\'b'"; stays "check of the history fails"; expected=$((expected+3))
 
    echo "== done entry shared with an other timer (move in progress)"
    planned; late; timer 2 B 1 Ca 1 102 0; sql "update timers set doneid = 101 where id = 2; delete from timersdone where id = 102"
@@ -530,7 +550,7 @@ recheck()
    is "the entry stays for the timer of the user" "C part1 PART1 no info" "$(done1)"
 
    echo "== long name with umlauts"
-   planned; sql "update searchtimers set channelids = 'Cb', name = concat('x', repeat('ü', 99))"; goes "reason is stored"
+   planned; sql "update searchtimers set channelids = 'Cb', name = concat('x', repeat('ü', 99))"; goes "reason is stored"; expected=$((expected+1))   # the name is cut within a character
 
    echo "== shorttext has changed"
    planned; history 50 R PART2; sql "update useevents set sub_shorttext = 'part2', sub_compshorttext = 'PART2'"
@@ -594,7 +614,7 @@ web()
 for g in ${*:-create move recheck web}; do $g; done
 
 errors=$(grep -ciE "sql-error|errors? in" "$WORK/$DB_NAME.log")
-is "no database error" 0 "$errors"
+is "no unexpected database error" "$expected" "$errors"
 
 is "each run has finished" "$(grep -c "^start$" "$WORK/$DB_NAME.log")" "$(grep -c "^done$" "$WORK/$DB_NAME.log")"
 

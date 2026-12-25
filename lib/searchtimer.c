@@ -266,7 +266,7 @@ int cSearchTimer::initDb()
 
    // select *
    //    from timers where
-   //     eventid = ? and not (state = 'D' and ifnull(info, '') = infoRechecked)
+   //     eventid = ? and not ((state = 'D' or action = 'T') and ifnull(info, '') = infoRechecked)
 
    selectRPTimerByEvent = new cDbStatement(timerDb);
 
@@ -274,8 +274,9 @@ int cSearchTimer::initDb()
    selectRPTimerByEvent->bindAllOut();
    selectRPTimerByEvent->build(" from %s where ", timerDb->TableName());
    selectRPTimerByEvent->bind("EVENTID", cDBS::bndIn | cDBS::bndSet);
-   selectRPTimerByEvent->build(" and not (%s = '%c' and ifnull(%s, '') = '%s')",
+   selectRPTimerByEvent->build(" and not ((%s = '%c' or %s = '%c') and ifnull(%s, '') = '%s')",
                                timerDb->getField("STATE")->getDbName(), tsDeleted,
+                               timerDb->getField("ACTION")->getDbName(), taReject,
                                timerDb->getField("INFO")->getDbName(), infoRechecked);
    status += selectRPTimerByEvent->prepare();
 
@@ -831,12 +832,28 @@ cDbStatement* cSearchTimer::prepareSearchStatement(cDbRow* searchTimer, long use
 
 int cSearchTimer::checkTimers()
 {
-   int count = 0;
+   recheckRejected = 0;
 
    tell(eloSearch, "Checking timers against actual epg and searchtimer settings");
 
    if (checkConnection() != success)
       return 0;
+
+   // first remove all timers which are no longer valid, only the remaining ones
+   //   count as 'planned' for the check of the history
+
+   int count = checkTimers(rsMatching);
+
+   count += checkTimers(rsHistory);
+
+   tell(eloSearch, "Timers check done");
+
+   return count + recheckRejected;
+}
+
+int cSearchTimer::checkTimers(RecheckStep step)
+{
+   int count = 0;
 
    timerDb->clear();
    vdrDb->clear();
@@ -969,11 +986,8 @@ int cSearchTimer::checkTimers()
          continue;
       }
 
-      if (aid != na && recheckTimer())
-      {
-         count++;
+      if ((aid != na && recheckTimer(step)) || step == rsMatching)
          continue;
-      }
 
       // ------------------------
       // work - check timer data
@@ -1025,8 +1039,6 @@ int cSearchTimer::checkTimers()
 
    selectAllTimer->freeResult();
 
-   tell(eloSearch, "Timers check done");
-
    return count;
 }
 
@@ -1038,10 +1050,11 @@ int cSearchTimer::checkTimers()
 //     - the shorttext was unknown and the episode is already recorded or planned. If only an existing
 //       shorttext has changed the timer stays, some providers replace it by a general text shortly
 //       before the broadcast
-//  - called by checkTimers(), returns true if the timer is removed
+//  - called by checkTimers(), returns true if nothing is left to do for the timer (removed or
+//    changed by an other one)
 //***************************************************************************
 
-bool cSearchTimer::recheckTimer()
+bool cSearchTimer::recheckTimer(RecheckStep step)
 {
    if (!searchtimerDb->getIntValue("ACTIVE") || useeventsDb->getIntValue("STARTTIME") < time(0) + recheckMinTime)
       return false;
@@ -1049,42 +1062,68 @@ bool cSearchTimer::recheckTimer()
    const bool byEpgd = timerDb->hasValue("SOURCE", "epgd");     // else created or changed by the user
    const int repeatFields = searchtimerDb->getIntValue("REPEATFIELDS");
    const long doneid = timerDb->getIntValue("DONEID");
-   std::string reason;
 
    // the timer is just moved to an other VDR, wait until only one is left
 
    if (doneid && isDoneShared(doneid, timerDb->getIntValue("ID")))
       return false;
 
-   if (byEpgd && !isMatching())
-      reason = "Event no longer matches the search timer";
+   if (step == rsMatching)
+      return byEpgd && !isMatching() && rejectRechecked("Event no longer matches the search timer");
 
-   else if (doneid && repeatFields & sfFolge && !useeventsDb->getValue("COMPSHORTTEXT")->isEmpty())
-   {
-      timersDoneDb->clear();
-      timersDoneDb->setValue("ID", doneid);
-
-      if (timersDoneDb->find() && timersDoneDb->getValue("COMPSHORTTEXT")->isEmpty()
-          && (timersDoneDb->hasCharValue("STATE", tdsTimerCreated) || timersDoneDb->hasCharValue("STATE", tdsTimerRequested)))
-      {
-         // needed to detect the repeats of this broadcast
-
-         setDoneTexts();
-         timersDoneDb->update();
-         timersDoneDb->reset();
-
-         if (byEpgd && isAlreadyDone(repeatFields, nullptr, yes, doneid))
-            reason = "Already recorded or planned, the shorttext was unknown when the timer was created";
-      }
-
-      timersDoneDb->reset();
-   }
-
-   if (reason.empty())
+   if (!doneid || !(repeatFields & sfFolge) || useeventsDb->getValue("COMPSHORTTEXT")->isEmpty())
       return false;
 
-   reason += ", timer (" + std::to_string(timerDb->getIntValue("ID")) + ") of search timer ("
-      + std::to_string(searchtimerDb->getIntValue("ID")) + ") removed";
+   timersDoneDb->clear();
+   timersDoneDb->setValue("ID", doneid);
+
+   // the timer of the user may be assigned to an other event at the same time (see checkTimers()),
+   //   don't store its texts at the done entry
+
+   bool known = timersDoneDb->find() && timersDoneDb->getValue("COMPSHORTTEXT")->isEmpty()
+      && (timersDoneDb->hasCharValue("STATE", tdsTimerCreated) || timersDoneDb->hasCharValue("STATE", tdsTimerRequested))
+      && (byEpgd || timersDoneDb->hasValue("COMPTITLE", useeventsDb->getStrValue("COMPTITLE")));
+
+   if (known)
+   {
+      // needed to detect the repeats of this broadcast
+
+      setDoneTexts();
+      timersDoneDb->update();
+   }
+
+   timersDoneDb->reset();
+
+   return known && byEpgd && isAlreadyDone(repeatFields, nullptr, yes, doneid)
+      && rejectRechecked("Already recorded or planned, the shorttext was unknown when the timer was created");
+}
+
+//***************************************************************************
+// Reject Rechecked
+//  - remove the timer (current row of timerDb), returns true if nothing is left to do for it
+//***************************************************************************
+
+bool cSearchTimer::rejectRechecked(std::string reason)
+{
+   const long id = timerDb->getIntValue("ID");
+   const long eventid = timerDb->getIntValue("EVENTID");
+   const long doneid = timerDb->getIntValue("DONEID");
+   const std::string uuid = timerDb->getStrValue("VDRUUID");
+   const std::string action = timerDb->getStrValue("ACTION");
+
+   // read it again, the user or the VDR may have changed it since the start of the check.
+   //   Then decide with the next run
+
+   timerDb->clear();
+   timerDb->setValue("ID", id);
+   timerDb->setValue("VDRUUID", uuid.c_str());
+
+   if (!timerDb->find() || !timerDb->getIntValue("ACTIVE") || !timerDb->hasCharValue("STATE", tsPending)
+       || !timerDb->hasValue("SOURCE", "epgd") || !timerDb->hasValue("ACTION", action.c_str())
+       || timerDb->getIntValue("EVENTID") != eventid || timerDb->getIntValue("DONEID") != doneid)
+      return true;
+
+   reason += ", timer (" + std::to_string(id) + ") of search timer (" + std::to_string(searchtimerDb->getIntValue("ID")) + ") removed";
 
    tell(eloInfo, "Info: '%s' at %s: %s", timerDb->getStrValue("FILE"),
         l2pTime(useeventsDb->getIntValue("STARTTIME")).c_str(), reason.c_str());
@@ -1102,6 +1141,7 @@ bool cSearchTimer::recheckTimer()
 
    timerDb->setValue("INFO", infoRechecked);
    modifyTimer(timerDb, taReject);
+   recheckRejected++;
 
    return true;
 }
@@ -1144,14 +1184,18 @@ bool cSearchTimer::isMatching()
 
 //***************************************************************************
 // Living Timer
-//  - condition for a timer which is planned or recording (state NULL: changed, not yet taken by the VDR)
+//  - condition for a timer which is planned or recording (state NULL: changed, not yet taken by the VDR).
+//    Not for switch timers and planned ones whose broadcast is over (the VDR was off)
 //***************************************************************************
 
 std::string cSearchTimer::livingTimer(const char* alias)
 {
    auto col = [&](const char* name) { return std::string(alias) + "." + timerDb->getField(name)->getDbName(); };
 
-   return col("ACTIVE") + " = 1 and ifnull(" + col("STATE") + ", 'U') in ('P','R','U') and ifnull(" + col("ACTION") + ", 'A') not in ('D','T')";
+   return col("ACTIVE") + " = 1 and ifnull(" + col("STATE") + ", 'U') in ('P','R','U') and ifnull(" + col("ACTION") + ", 'A') not in ('D','T')"
+      + " and ifnull(" + col("TYPE") + ", '" + (char)ttRecord + "') <> '" + (char)ttView + "'"
+      + " and (" + col("STATE") + " = 'R' or ifnull(" + col("EVTSTARTTIME") + ", 0) = 0"
+      + " or " + col("EVTSTARTTIME") + " > unix_timestamp() - " + std::to_string(recheckMinTime) + ")";
 }
 
 //***************************************************************************
@@ -1787,7 +1831,7 @@ int cSearchTimer::isAlreadyDone(int repeatfields, json_t* obj, int silent, long 
    if (selectDoneTimer->prepare() != success)
    {
       tell("Error: AUTOTIMER: Prepare of statement for 'done' check failed, skipping");
-      return true;
+      return ignoreId == 0;      // don't create a timer (0), but don't remove an existing one either
    }
 
    timersDoneDb->clear();

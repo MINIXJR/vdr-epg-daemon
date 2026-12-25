@@ -47,7 +47,7 @@ class cSearchTimer
       int modified();  // check if a search timer is modified by user
       int updateSearchTimers(int force = yes, const char* reason = "");
       int checkTimers();
-      int hasRejectedTimers() { return !rejectedTimers.empty(); }
+      int hasRejectedTimers() { return recheckRejected || !rejectedTimers.empty(); }
       int reportRejectedTimers();
 
       int getSearchMatches(cDbRow* searchTimer, json_t* obj, int start = 0, int max = na, int hideDone = no);
@@ -111,7 +111,13 @@ class cSearchTimer
       // check of a planned timer (current row of timerDb) against its search timer (searchtimerDb)
       //   and the done entries by the actual data of its event (useeventsDb)
 
-      bool recheckTimer();
+      enum RecheckStep { rsMatching, rsHistory };
+
+      int checkTimers(RecheckStep step);
+      bool recheckTimer(RecheckStep step);
+      bool rejectRechecked(std::string reason);
+      int recheckRejected {0};      // timers rejected by the last checkTimers()
+
       bool isMatching();
       bool isDoneShared(long doneid, long timerid);
       std::string livingTimer(const char* alias);

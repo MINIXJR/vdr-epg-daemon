@@ -62,7 +62,7 @@ int main(int argc, char** argv)
    }
 
    cEpgConfig::logstdout = yes;
-   cEpgConfig::eloquence = (Eloquence)(getenv("ELO") ? strtol(getenv("ELO"), nullptr, 0) : 0);
+   cEpgConfig::eloquence = (Eloquence)(getenv("ELO") ? strtol(getenv("ELO"), nullptr, 0) : eloError);
 
    cDbConnection::init();
    cDbConnection::setEncoding("utf8");

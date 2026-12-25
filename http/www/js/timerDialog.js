@@ -666,8 +666,8 @@ export async function searchForm(t = {}, { embedded = false } = {}) {
       const durMin = parseInt($durMin.val(), 10) || 0;
       const durMax = parseInt($durMax.val(), 10) || 0;
 
-      if (durMin) data.durationmin = durMin;
-      if (durMax) data.durationmax = durMax;
+      data.durationmin = durMin || null;   // null, not missing: 'copy' would take the old value
+      data.durationmax = durMax || null;
 
       if (validate) {
          if (!data.expression)
