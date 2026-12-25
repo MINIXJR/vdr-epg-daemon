@@ -719,7 +719,8 @@ export const sections = [
          Kanal jede Rolle haben.</p>
          <table class="help-table">
             <tr><th>merge</th><th>Rolle</th></tr>
-            <tr><td>0</td><td>kein Abgleich mit dem DVB-Stream für diesen Kanal</td></tr>
+            <tr><td>0</td><td>kein Abgleich mit dem DVB-Stream für diesen Kanal: Es erscheinen nur die Sendungen des
+                              Anbieters, die des Senders (DVB) werden ausgeblendet</td></tr>
             <tr><td>1</td><td>führender Anbieter (Standard) – seine Sendungen werden mit dem DVB-Stream zusammengeführt</td></tr>
             <tr><td>2</td><td>Rückfall – wird im Hintergrund gehalten und verwendet, wenn der führende Anbieter schlechtere
                               Daten liefert (keine passende Sendung, kein Bild …)</td></tr>
