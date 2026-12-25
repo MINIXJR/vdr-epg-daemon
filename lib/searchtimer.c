@@ -2604,6 +2604,7 @@ int cSearchTimer::loadTccState(cTccState& state)
 void cSearchTimer::readTccTimers(std::map<std::string,std::vector<cTccTimer>>& timers)
 {
    std::map<long,std::string> wantedVdrs;    // search timer id -> its VDR or 'any'
+   const time_t vpsReserve = tccVpsReserve();
 
    timerDb->clear();
    vdrDb->clear();
@@ -2642,6 +2643,26 @@ void cSearchTimer::readTccTimers(std::map<std::string,std::vector<cTccTimer>>& t
             timer.endTime = timer.startTime + useeventsDb->getIntValue("DURATION");
             timer.begin = l2hhmm(timer.startTime);
             timer.end = l2hhmm(timer.endTime);
+         }
+
+         selectEvent->freeResult();
+      }
+
+      // the VDR stores a VPS timer without margins, but the recording follows the broadcast which may
+      //   start earlier or end later -> keep the tuner reserved around the event. Not simply added to the
+      //   times, a timer still waiting for the VPS time of its event has its margins
+
+      if (timerDb->getIntValue("VPS"))
+      {
+         useeventsDb->clear();
+         useeventsDb->setValue("USEID", timerDb->getIntValue("EVENTID"));
+
+         if (selectEvent->find())
+         {
+            time_t start = useeventsDb->getIntValue("STARTTIME");
+
+            timer.startTime = std::min(timer.startTime, start - vpsReserve);
+            timer.endTime = std::max(timer.endTime, start + useeventsDb->getIntValue("DURATION") + vpsReserve);
          }
 
          selectEvent->freeResult();
@@ -2746,6 +2767,20 @@ long cSearchTimer::tccWakeupHours()
    parent->getParameter("epgd", "timerWakeupHours", hours);
 
    return hours;
+}
+
+//***************************************************************************
+// TCC VPS Reserve
+//  - parameter 'timerVpsReserve' (minutes), as seconds
+//***************************************************************************
+
+time_t cSearchTimer::tccVpsReserve()
+{
+   long int minutes {0};
+
+   parent->getParameter("epgd", "timerVpsReserve", minutes);
+
+   return minutes * tmeSecondsPerMinute;
 }
 
 //***************************************************************************

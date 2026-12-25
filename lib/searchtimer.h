@@ -77,6 +77,7 @@ class cSearchTimer
       void readTccVdrs(std::map<std::string,cTccVdr>& vdrs);
       void loadAllTuners(const std::map<std::string,cTccVdr>& vdrs, std::map<std::string,cTunerCheck>& tuners);
       long tccWakeupHours();
+      time_t tccVpsReserve();
       std::string tccMailPart(const std::vector<cTccTimer>& timers);
       void setTccReported(const cTccTimer& timer);
 

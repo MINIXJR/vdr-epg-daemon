@@ -184,6 +184,16 @@ conflict() # [vdr of search timer 1] [source of timer 1]
    sql "alter table timers auto_increment = 10"
 }
 
+vps()    # timer 1 with VPS from 0 to 60, timer 2 from 65 (with its margin)
+{
+   conflict
+   sql "update useevents set cnt_starttime = $DAY + 4200 where cnt_useid = 2;
+        update timers set evtstarttime = $DAY + 4200, starttime = date_format(from_unixtime($DAY + 3900), '%H%i'),
+               endtime = date_format(from_unixtime($DAY + 8100), '%H%i') where id = 2;
+        update timers set vps = 1, starttime = date_format(from_unixtime($DAY), '%H%i'), endtime = date_format(from_unixtime($DAY + 3600), '%H%i') where id = 1;
+        insert into parameters (owner, name, value) values ('epgd', 'timerVpsReserve', '15')"
+}
+
 move()
 {
    echo "== move and take"
@@ -202,6 +212,25 @@ move()
    sql "update timers set state = 'D', action = 'A' where id = 1"
    driver distribute distribute distribute >/dev/null
    is "stable" "1ADA 2APA 10BPA" "$(rows)"
+
+   echo "== VPS timer, stored without margins but the recording may take longer"
+   vps
+   sql "update timers set vps = 0 where id = 1"
+   driver distribute >/dev/null
+   is "no conflict without VPS" "1APA 2APA" "$(rows)"
+   vps
+   driver distribute >/dev/null
+   is "moved due to the reserve" "1APA 2APA 10BUC" "$(rows)"
+   is "the copy uses VPS too" 1 "$(sql "select vps from timers where id = 10")"
+   vps
+   sql "update parameters set value = '5' where name = 'timerVpsReserve'"
+   driver distribute >/dev/null
+   is "smaller reserve, no conflict" "1APA 2APA" "$(rows)"
+   vps
+   sql "update timers set starttime = date_format(from_unixtime($DAY - 300), '%H%i'), endtime = date_format(from_unixtime($DAY + 3900), '%H%i') where id = 1;
+        update parameters set value = '5' where name = 'timerVpsReserve'"
+   driver distribute >/dev/null
+   is "waiting for the VPS time, margins aren't extended" "1APA 2APA" "$(rows)"
 
    echo "== fixed VDR"
    conflict uuidA
