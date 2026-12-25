@@ -129,6 +129,13 @@ create()
    driver search >/dev/null
    is "all created" 5 "$(sql "select count(*) from timers where vdruuid like 'uuid%'")"
 
+   echo "== duration"
+   reset 0
+   event 1 Ca first 0 45; event 2 Ca first 100 60; event 3 Ca first 200 100; event 4 Ca first 400 125; search 1 first uuidA
+   sql "update searchtimers set durationmin = 60, durationmax = 100"
+   driver search >/dev/null
+   is "only the ones within the limits" "2 3" "$(sql "select eventid from timers order by eventid" | xargs)"
+
    echo "== fixed VDR"
    reset
    event 1 Ca first 0; event 2 Cb second 0; search 1 first uuidA; search 2 second uuidA
@@ -449,6 +456,10 @@ recheck()
    planned; sql "update searchtimers set channelids = 'Cb'"; goes "channel"
    planned; sql "update searchtimers set starttime = 2000"; goes "time"
    planned; sql "update searchtimers set year = '2000-2010'; update useevents set sub_year = '1999'"; goes "year"
+
+   planned; sql "update searchtimers set durationmin = 61"; goes "too short"
+   planned; sql "update searchtimers set durationmin = 60, durationmax = 60"; stays "duration at the limits"
+   planned; sql "update searchtimers set durationmax = 59"; goes "too long"
 
    echo "== ... of a timer not to be touched"
    planned uuidA webif; sql "update useevents set sub_title = 'other'"; stays "changed by the user"

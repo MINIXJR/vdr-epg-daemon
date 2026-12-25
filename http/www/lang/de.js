@@ -123,6 +123,8 @@ export default {
             chInclude: "Auf Kanäle einschränken",
             chExclude: "Kanäle ausschließen",
             chRange: "Kanal von/bis",
+            duration: "Dauer von/bis (Minuten)",
+            timeAndDuration: "Sendezeit und Dauer",
             nextDays: "innerhalb der nächsten $field$ Tage",
             confirmSaveBigResult: "Die Suche ergibt $cnt$ Treffer, trotzdem speichern?",
             timerStates: {
