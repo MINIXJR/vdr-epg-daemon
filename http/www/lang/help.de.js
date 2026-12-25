@@ -345,7 +345,7 @@ export const sections = [
          <div id="h_sTime">
             <h4>Sendezeit und Dauer</h4>
             <p>Zeitspanne, in der die Sendung beginnen muss, optional eingeschränkt auf Wochentage.
-            <b>Dauer von/bis</b> berücksichtigt nur Sendungen, die laut EPG mindestens bzw. höchstens so viele Minuten dauern, ein Feld
+            <b>Dauer min./max.</b> berücksichtigt nur Sendungen, die laut EPG mindestens bzw. höchstens so viele Minuten dauern, ein Feld
             kann leer bleiben. Damit lassen sich Spielfilme und Serien auch dann trennen, wenn ihre Kategorie im EPG fehlt oder nicht stimmt.
             Bei gespeicherten Suchen kann das Ergebnis zusätzlich auf die nächsten <i>N</i> Tage begrenzt werden –
             z.B. <i>1</i> für eine „Heute Abend“-Favoritensuche.</p>
