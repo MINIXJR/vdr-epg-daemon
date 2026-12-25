@@ -1956,13 +1956,23 @@ int cSearchTimer::createTimer(int id)
    mapDb->clear();
    mapDb->setValue("CHANNELID", useeventsDb->getStrValue("CHANNELID"));
 
-   if (selectChannelFromMap->find())
-      channelname = mapDb->getStrValue("CHANNELNAME");
+   // and check if VPS is enabled for this channel (at least one of its sources in the channelmap)
 
-   if (isEmpty(channelname))
-      channelname = useeventsDb->getStrValue("CHANNELID");
+   bool channelVps {false};
+   std::string mapName;
+
+   for (int f = selectChannelFromMap->find(); f; f = selectChannelFromMap->fetch())
+   {
+      if (mapName.empty() && !isEmpty(mapDb->getStrValue("CHANNELNAME")))
+         mapName = mapDb->getStrValue("CHANNELNAME");
+
+      if (mapDb->getIntValue("VPS"))
+         channelVps = true;
+   }
 
    selectChannelFromMap->freeResult();
+
+   channelname = !mapName.empty() ? mapName.c_str() : useeventsDb->getStrValue("CHANNELID");
 
    // ------------------------------------------
    // Create timer in timerdistribution ...
@@ -1983,7 +1993,7 @@ int cSearchTimer::createTimer(int id)
    timerRow.setValue("TEMPLATE", tmplExpression);
    timerRow.setValue("CHILDLOCK", searchtimerDb->getIntValue("CHILDLOCK"));
    timerRow.setValue("VDRUUID", searchtimerDb->getStrValue("VDRUUID"));
-   timerRow.setValue("VPS", searchtimerDb->getIntValue("VPS"));
+   timerRow.setValue("VPS", searchtimerDb->getIntValue("VPS") || channelVps ? yes : no);
 
    // without a value at the search timer leave it NULL, then the VDR which takes the timer
    //   uses its own default priority / lifetime (setting 0 here would override them)
