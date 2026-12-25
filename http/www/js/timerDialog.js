@@ -596,10 +596,12 @@ export async function searchForm(t = {}, { embedded = false } = {}) {
 
    // time
 
-   const hasTime = !!(t.starttime || t.endtime || t.weekdays || t.nextdays);
+   const hasTime = !!(t.starttime || t.endtime || t.weekdays || t.nextdays || t.durationmin || t.durationmax);
    const $tStart = $('<input type="time" class="input">').val(t.starttime ? hhmmToStr(t.starttime) : '');
    const $tEnd = $('<input type="time" class="input">').val(t.endtime ? hhmmToStr(t.endtime) : '');
    const week = weekdayPicker(t.weekdays || 0);
+   const $durMin = $('<input type="number" class="input input-num" min="0">').val(t.durationmin || '');
+   const $durMax = $('<input type="number" class="input input-num" min="0">').val(t.durationmax || '');
    const $nextDays = $('<input type="number" class="input input-num" min="0">').val(t.nextdays || '');
 
    const $vdr = vdrSelect(t.vdruuid);
@@ -635,9 +637,10 @@ export async function searchForm(t = {}, { embedded = false } = {}) {
          chExclude.$el, chans.$el,
          $('<div class="row">').append(field(trt.chRange, $('<div class="row row-tight">').append($chMin, '–', $chMax)),
             $('<div class="no-search grow">').append(field(trt.chFormat, $('<span class="input-wrap">').append($chFormat, $chFormats))))),
-      section(tr.dateTimePicker.timeText, hasTime, 'sTime',
+      section(trt.timeAndDuration, hasTime, 'sTime',
          field(tr.dateTimePicker.timeTextBetween, $('<div class="row row-tight">').append($tStart, '–', $tEnd)),
          field('Wochentage', week.$el),
+         field(trt.duration, $('<div class="row row-tight">').append($durMin, '–', $durMax)),
          $('<div class="only-search">').append(field(trt.nextDays.replace('$field$', 'N'), $nextDays))));
 
    if (!embedded)
@@ -660,6 +663,12 @@ export async function searchForm(t = {}, { embedded = false } = {}) {
       if ($part.val()) data.seasonpart = $part.val();
       if ($year.val()) data.year = $year.val();
 
+      const durMin = parseInt($durMin.val(), 10) || 0;
+      const durMax = parseInt($durMax.val(), 10) || 0;
+
+      data.durationmin = durMin || null;   // null, not missing: 'copy' would take the old value
+      data.durationmax = durMax || null;
+
       if (validate) {
          if (!data.expression)
             return validationError(emptyField(trs.searchExpression), $expr);
@@ -669,6 +678,8 @@ export async function searchForm(t = {}, { embedded = false } = {}) {
             return validationError(tr.error.invalid + ' (' + tre.part + ')', $part);
          if (data.year && !/^((19|20)[0-9]{2})?(-|-(19|20)[0-9]{2})?$/.test(data.year))
             return validationError(tr.error.invalid + ' (' + tre.year + ')', $year);
+         if (durMin < 0 || durMax < 0 || (durMax && durMin > durMax))
+            return validationError(tr.error.invalid + ' (' + trt.duration + ')', $durMin);
       }
 
       if (t.id) data.id = parseInt(t.id, 10);

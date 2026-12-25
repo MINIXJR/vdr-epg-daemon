@@ -47,7 +47,7 @@ class cSearchTimer
       int modified();  // check if a search timer is modified by user
       int updateSearchTimers(int force = yes, const char* reason = "");
       int checkTimers();
-      int hasRejectedTimers() { return !rejectedTimers.empty(); }
+      int hasRejectedTimers() { return recheckRejected || !rejectedTimers.empty(); }
       int reportRejectedTimers();
 
       int getSearchMatches(cDbRow* searchTimer, json_t* obj, int start = 0, int max = na, int hideDone = no);
@@ -101,11 +101,27 @@ class cSearchTimer
       const RejectedTimer* findReplacedTimer(const char* file);
       int checkReplacedTimer(int newTimerId, const char* file, const char* channelname);
 
-      cDbStatement* prepareSearchStatement(cDbRow* searchTimer);
+      cDbStatement* prepareSearchStatement(cDbRow* searchTimer, long useid = 0);
       int matchCriterias(cDbRow* searchTimer, cDbRow* event);
       std::string matchKey();
-      int isAlreadyDone(int repeatfields, json_t* obj = 0, int silent = no);
-      int isAlreadyDone(int repeatfields, json_t* obj, int silent, bool corrected);
+      int isAlreadyDone(int repeatfields, json_t* obj = 0, int silent = no, long ignoreId = 0);
+      int isAlreadyDone(int repeatfields, json_t* obj, int silent, long ignoreId, bool corrected);
+      void setDoneTexts();
+
+      // check of a planned timer (current row of timerDb) against its search timer (searchtimerDb)
+      //   and the done entries by the actual data of its event (useeventsDb)
+
+      enum RecheckStep { rsMatching, rsHistory };
+
+      int checkTimers(RecheckStep step);
+      bool recheckTimer(RecheckStep step);
+      bool rejectRechecked(std::string reason);
+      int recheckRejected {0};      // timers rejected by the last checkTimers()
+
+      bool isMatching();
+      bool isDoneShared(long doneid, long timerid);
+      std::string livingTimer(const char* alias);
+      bool rejectDone(const char* info);
       int createTimer(int id);
 
       std::string chooseVdrOfEvent(cDbRow* timerRow);

@@ -123,6 +123,8 @@ export default {
             chInclude: "Auf Kanäle einschränken",
             chExclude: "Kanäle ausschließen",
             chRange: "Kanal von/bis",
+            duration: "Dauer min./max. (Minuten)",
+            timeAndDuration: "Sendezeit und Dauer",
             nextDays: "innerhalb der nächsten $field$ Tage",
             confirmSaveBigResult: "Die Suche ergibt $cnt$ Treffer, trotzdem speichern?",
             timerStates: {
@@ -140,7 +142,7 @@ export default {
                 'F': 'Zuweisung Timer an VDR fehlgeschlagen',
                 'M': 'Timer wurde verändert und muss noch vom VDR verarbeitet werden',
                 'J': 'Sendezeit hat sich geändert, Timer wurde angepasst und muss noch vom VDR übernommen werden',
-                'T': 'Sendung nicht mehr im EPG, Timer wurde verworfen und muss noch im VDR gelöscht werden'
+                'T': 'Sendung nicht mehr im EPG oder passt nicht mehr zum Suchtimer, Timer wurde verworfen und muss noch im VDR gelöscht werden'
             },
             doneStates: {
                 'f': 'Timer konnte nicht erstellt werden',

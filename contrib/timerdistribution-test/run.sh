@@ -5,7 +5,7 @@
 #   it replaces the content of the database, never use a real one. The database needs the
 #   current tables (created by epgd or by a dump without data)
 #
-#   run.sh [group ...]     create, move, web or all of them (default)
+#   run.sh [group ...]     create, move, recheck, web or all of them (default)
 #
 
 DB_HOST=${DB_HOST:-127.0.0.1}
@@ -38,6 +38,7 @@ driver()
 
 passed=0
 failed=0
+expected=0   # database errors provoked by the tests
 
 is()
 {
@@ -56,7 +57,7 @@ DAY=$(date -d "2 days 12:00" +%s)      # start of the test broadcasts
 
 reset()
 {
-   sql "set foreign_key_checks = 0; truncate timers; truncate timersdone; truncate searchtimers; truncate useevents; truncate vdrs;
+   sql "set foreign_key_checks = 0; truncate timers; truncate timersdone; truncate timersdonerules; truncate searchtimers; truncate useevents; truncate vdrs;
         truncate vdrdevices; truncate vdrchannels; truncate parameters; truncate channelmap; truncate messages;
         insert into parameters (owner, name, value) values ('epgd', 'timerVdrOrder', 'A,B,C'), ('epgd', 'timerWakeupHours', '48'),
                                                            ('epgd', 'timerDistribution', '${1:-1}');
@@ -128,6 +129,13 @@ create()
    event 5 Ca other 0; search 1 all any; search 2 other any
    driver search >/dev/null
    is "all created" 5 "$(sql "select count(*) from timers where vdruuid like 'uuid%'")"
+
+   echo "== duration"
+   reset 0
+   event 1 Ca first 0 45; event 2 Ca first 100 60; event 3 Ca first 200 100; event 4 Ca first 400 125; search 1 first uuidA
+   sql "update searchtimers set durationmin = 60, durationmax = 100"
+   driver search >/dev/null
+   is "only the ones within the limits" "2 3" "$(sql "select eventid from timers order by eventid" | xargs)"
 
    echo "== fixed VDR"
    reset
@@ -406,6 +414,150 @@ move()
 }
 
 # ------------------------------------------
+# planned timers are checked again against their search timer and the done entries
+
+planned() # [vdr of the search timer] [source of the timer]: timer 1 of search timer 1 for event 1
+{
+   reset 0
+   event 1 Ca first 0; search 1 first "${1:-uuidA}"
+   timer 1 A 1 Ca 1 101 0 "$2"
+   sql "update timersdone set title = 'first', comptitle = 'first', shorttext = 'part1', compshorttext = 'PART1';
+        alter table timers auto_increment = 10; alter table timersdone auto_increment = 1000"
+}
+
+late()    { sql "update timersdone set shorttext = null, compshorttext = null where id = ${1:-101}"; }     # created without a shorttext
+history() # <id> <state> <compshorttext> [compshorttext of table timersdonerules]
+{
+   sql "insert into timersdone (id, state, source, title, comptitle, shorttext, compshorttext) values ($1, '$2', 'epgd', 'first', 'first', '$3', '$3')"
+   [ -z "$4" ] || sql "insert into timersdonerules (doneid, comptitle, compshorttext) values ($1, 'first', '$4')"
+}
+actions() { sql "select concat(id, action) from timers order by id" | tr '\n' ' ' | sed 's/ $//'; }
+done1()   { sql "select concat_ws(' ', state, ifnull(shorttext, '-'), ifnull(compshorttext, '-'), if(ifnull(info, '') = '', 'no info', 'info')) from timersdone where id = 101"; }
+
+stays() # <name>
+{
+   driver search >"$WORK/$DB_NAME.out"
+   is "$1" "1A|C part1 PART1 no info" "$(actions)|$(done1)"
+}
+
+goes() # <name>
+{
+   driver search >"$WORK/$DB_NAME.out"
+   is "$1" "1T|J part1 PART1 info" "$(actions)|$(done1)"
+   is "... without a message" 0 "$(grep -c "^message" "$WORK/$DB_NAME.out")"
+}
+
+recheck()
+{
+   echo "== search criteria"
+   planned; stays "still matching"
+   planned; sql "update useevents set sub_title = 'other', sub_comptitle = 'other'"; goes "title"
+   planned; sql "update searchtimers set category = '\\'Spielfilm\\''; update useevents set sub_category = 'Serie'"; goes "category"
+   planned; sql "update searchtimers set category = '\\'Spielfilm\\''; update useevents set sub_category = 'Spielfilm'"; stays "same category"
+   planned; sql "update searchtimers set channelids = 'Cb'"; goes "channel"
+   planned; sql "update searchtimers set starttime = 2000"; goes "time"
+   planned; sql "update searchtimers set year = '2000-2010'; update useevents set sub_year = '1999'"; goes "year"
+
+   planned; sql "update searchtimers set durationmin = 61"; goes "too short"
+   planned; sql "update searchtimers set durationmin = 60, durationmax = 60"; stays "duration at the limits"
+   planned; sql "update searchtimers set durationmax = 59"; goes "too long"
+   planned; sql "update searchtimers set durationmax = 60; update useevents set cnt_duration = 3659"; stays "only seconds above the maximum"
+   planned; sql "update searchtimers set durationmin = 60; update useevents set cnt_duration = 3599"; goes "a second below the minimum"
+
+   echo "== ... of a timer not to be touched"
+   planned uuidA webif; sql "update useevents set sub_title = 'other'"; stays "changed by the user"
+   planned; sql "update useevents set sub_title = 'other'; update timers set state = 'R'"; stays "recording"
+   planned; sql "update searchtimers set active = 0, channelids = 'Cb'"; stays "search timer switched off"
+   planned; sql "update searchtimers set state = 'D', channelids = 'Cb'"; stays "search timer deleted"
+   planned; sql "update channelmap set unknownatvdr = 1"; stays "channel temporarily unknown at a VDR"
+   planned; sql "truncate channelmap"; stays "channelmap just loaded"
+   planned; sql "update searchtimers set expression = '(', searchmode = 2"; stays "invalid expression"; expected=$((expected+2))
+   planned; sql "update useevents set sub_title = 'other', cnt_starttime = unix_timestamp() + 600;
+                 update timers set evtstarttime = unix_timestamp() + 600"; stays "starts in a few minutes"
+
+   echo "== matching again"
+   planned; sql "update searchtimers set channelids = 'Cb'"; driver search >/dev/null
+   sql "update timers set action = 'A', state = 'D'; update searchtimers set channelids = null"
+   driver search >/dev/null
+   is "new timer" "1A 10C" "$(actions)"
+   planned; sql "update searchtimers set channelids = 'Cb'"; driver search >/dev/null
+   sql "update searchtimers set channelids = null"; driver search >/dev/null
+   is "... also if the VDR hasn't removed the old one yet" "1T 10C" "$(actions)"
+   planned; sql "update timers set action = 'A', state = 'D'; update timersdone set state = 'J'"
+   driver search >/dev/null
+   is "none if it was deleted otherwise" "1A" "$(actions)"
+
+   echo "== shorttext arrives after the creation"
+   planned; late; stays "new episode, shorttext stored at the done entry"
+   planned; late; history 50 R PART1; driver search >"$WORK/$DB_NAME.out"
+   is "already recorded" "1T|J part1 PART1 info" "$(actions)|$(done1)"
+   is "... without a message" 0 "$(grep -c "^message" "$WORK/$DB_NAME.out")"
+   sql "update timers set action = 'A', state = 'D'"; driver search >/dev/null
+   is "... and not created again" "1A" "$(actions)"
+   planned; late; history 50 R X PART1; driver search >/dev/null
+   is "already recorded with a text changed by the EPG rules" "1T" "$(actions)"
+   planned; late; history 50 F PART1; stays "recording has failed"
+   planned uuidA webif; late; history 50 R PART1; stays "changed by the user"
+   planned; late; history 50 R PART1; sql "update searchtimers set repeatfields = 0"; driver search >/dev/null
+   is "repeats are wanted" "1A|C - - no info" "$(actions)|$(done1)"
+   planned; late; history 50 R PART1; sql "update searchtimers set repeatfields = 1; update timersdone set comptitle = 'x' where id = 50"; driver search >/dev/null
+   is "only the title is compared" "1A|C - - no info" "$(actions)|$(done1)"
+
+   planned; late; event 2 Cb first 0; timer 2 A 2 Cb 1 102 0; late 102
+   sql "update timersdone set title = 'first', comptitle = 'first'; update useevents set sub_shorttext = 'part1', sub_compshorttext = 'PART1'"
+   driver search >/dev/null
+   is "planned twice, one is left" "1 1" "$(sql "select concat(sum(action = 'A'), ' ', sum(action = 'T')) from timers")"
+   is "... with the shorttext" "C part1" "$(sql "select concat(d.state, ' ', d.shorttext) from timersdone d, timers t where t.doneid = d.id and t.action = 'A'")"
+   driver search >/dev/null
+   is "... also after the next run" "1 1" "$(sql "select concat(sum(action = 'A'), ' ', sum(action = 'T')) from timers")"
+
+   echo "== ... and the other timer of the episode doesn't record it"
+   other() # <name> <sql>: timer 2 of the same episode with a shorttext
+   {
+      planned; late; event 2 Cb first 0; timer 2 A 2 Cb 1 102 0; history 50 F X
+      sql "update timersdone set title = 'first', comptitle = 'first', shorttext = 'part1', compshorttext = 'PART1' where id = 102;
+           update useevents set sub_shorttext = 'part1', sub_compshorttext = 'PART1'; $2"
+      driver search >/dev/null
+      is "$1" "A C part1" "$(sql "select concat_ws(' ', t.action, d.state, d.shorttext) from timers t, timersdone d where t.id = 1 and d.id = 101")"
+   }
+   other "deleted by the user" "update timers set state = 'D' where id = 2; update timersdone set state = 'D' where id = 102"
+   other "deletion requested" "update timers set action = 'D' where id = 2"
+   other "switched off" "update timers set active = 0 where id = 2"
+   other "its done entry is left only" "delete from timers where id = 2"
+   other "removed in the same run" "update searchtimers set channelids = 'Ca'"
+   planned; late; event 2 Cb first 0; timer 2 B 2 Cb 1 102 0; late 102
+   sql "update timersdone set title = 'first', comptitle = 'first'; update useevents set sub_shorttext = 'part1', sub_compshorttext = 'PART1'; update searchtimers set channelids = 'Cb'"
+   driver search >/dev/null
+   is "... the other way round" "1T 2A" "$(actions)"
+   other "only switches the channel" "update timers set type = 'V' where id = 2"
+   other "broadcast is over, VDR was off" "update timers set evtstarttime = unix_timestamp() - 259200 where id = 2; update useevents set cnt_starttime = unix_timestamp() - 259200 where cnt_useid = 2"
+
+   echo "== the event is replaced by an other one at the same time"
+   planned uuidA webif; late; sql "update useevents set cnt_useid = 7, sub_title = 'other', sub_comptitle = 'other'"; driver search >/dev/null
+   is "the entry of the user's timer keeps its texts" "C - - no info" "$(done1)"
+
+   echo "== database error"
+   planned; late; history 50 F X; sql "update useevents set sub_episodecomppartname = 'a\\'b'"; stays "check of the history fails"; expected=$((expected+3))
+
+   echo "== done entry shared with an other timer (move in progress)"
+   planned; late; timer 2 B 1 Ca 1 102 0; sql "update timers set doneid = 101 where id = 2; delete from timersdone where id = 102"
+   history 50 R PART1; driver search >/dev/null
+   is "waits until the move is finished" "1A 2A|C - - no info" "$(actions)|$(done1)"
+   sql "delete from timers where id = 2"; driver search >/dev/null
+   is "... then it's removed" "1T|J part1 PART1 info" "$(actions)|$(done1)"
+   planned; timer 2 B 1 Ca 1 102 0 webif; sql "update timers set doneid = 101 where id = 2; delete from timersdone where id = 102; update searchtimers set channelids = 'Cb'"
+   driver search >/dev/null
+   is "the entry stays for the timer of the user" "C part1 PART1 no info" "$(done1)"
+
+   echo "== long name with umlauts"
+   planned; sql "update searchtimers set channelids = 'Cb', name = concat('x', repeat('ü', 99))"; goes "reason is stored"; expected=$((expected+1))   # the name is cut within a character
+
+   echo "== shorttext has changed"
+   planned; history 50 R PART2; sql "update useevents set sub_shorttext = 'part2', sub_compshorttext = 'PART2'"
+   stays "already recorded, but may be a general text"
+}
+
+# ------------------------------------------
 # timers of the web frontend, needs a config directory of a test epghttpd (CONF) for the database
 
 web()
@@ -459,10 +611,10 @@ web()
 }
 
 : >"$WORK/$DB_NAME.log"
-for g in ${*:-create move web}; do $g; done
+for g in ${*:-create move recheck web}; do $g; done
 
 errors=$(grep -ciE "sql-error|errors? in" "$WORK/$DB_NAME.log")
-is "no database error" 0 "$errors"
+is "no unexpected database error" "$expected" "$errors"
 
 is "each run has finished" "$(grep -c "^start$" "$WORK/$DB_NAME.log")" "$(grep -c "^done$" "$WORK/$DB_NAME.log")"
 
