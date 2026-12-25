@@ -101,11 +101,21 @@ class cSearchTimer
       const RejectedTimer* findReplacedTimer(const char* file);
       int checkReplacedTimer(int newTimerId, const char* file, const char* channelname);
 
-      cDbStatement* prepareSearchStatement(cDbRow* searchTimer);
+      cDbStatement* prepareSearchStatement(cDbRow* searchTimer, long useid = 0);
       int matchCriterias(cDbRow* searchTimer, cDbRow* event);
       std::string matchKey();
-      int isAlreadyDone(int repeatfields, json_t* obj = 0, int silent = no);
-      int isAlreadyDone(int repeatfields, json_t* obj, int silent, bool corrected);
+      int isAlreadyDone(int repeatfields, json_t* obj = 0, int silent = no, long ignoreId = 0);
+      int isAlreadyDone(int repeatfields, json_t* obj, int silent, long ignoreId, bool corrected);
+      void setDoneTexts();
+
+      // check of a planned timer (current row of timerDb) against its search timer (searchtimerDb)
+      //   and the done entries by the actual data of its event (useeventsDb)
+
+      bool recheckTimer();
+      bool isMatching();
+      bool isDoneShared(long doneid, long timerid);
+      std::string livingTimer(const char* alias);
+      bool rejectDone(const char* info);
       int createTimer(int id);
 
       std::string chooseVdrOfEvent(cDbRow* timerRow);

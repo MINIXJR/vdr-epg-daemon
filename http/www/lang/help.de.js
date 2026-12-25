@@ -256,6 +256,7 @@ export const sections = [
             <li><b>Auftragshistorie</b> – alle jemals aufgenommenen Timer. Neue Treffer von Suchtimern werden damit verglichen
                 und verworfen, wenn sie schon aufgenommen wurden. Status <i>Timer abgelehnt</i>: die Sendung eines
                 Suchtimer-Timers ist nicht mehr im EPG (entfallen oder vom Anbieter neu angelegt), der Timer wurde daher wieder entfernt.
+                Oder sie passt nicht mehr zum Suchtimer, siehe <i>Prüfung geplanter Timer</i>.
                 Über die Auswahl im Spaltenkopf <i>Status</i> filterst du nach Status. Mit <i>bearbeiten</i> kannst du Einträge
                 markieren – auch alle oder eine ganze Status-Gruppe – und gemeinsam löschen.</li>
             <li><b>asynchrone Aufträge</b> – neue oder gelöschte Timer, die ein VDR noch nicht abgeholt hat.</li>
@@ -263,6 +264,16 @@ export const sections = [
                 oder löschen. Ältere Meldungen löscht epgd nach der unter <i>Einstellungen → System</i> eingestellten Zahl von Tagen.</li>
          </ul>
          <div id="h_sTimer">
+            <h4>Prüfung geplanter Timer</h4>
+            <p>Nach jeder Änderung des EPG prüft epgd auch die schon geplanten Timer der Suchtimer. Ein Timer wird entfernt,</p>
+            <ul>
+               <li>wenn seine Sendung nicht mehr zum Suchtimer passt, z.B. weil sich Titel, Kategorie oder Uhrzeit geändert haben
+                   oder du die Suche geändert hast,</li>
+               <li>wenn der Untertitel beim Anlegen noch fehlte, inzwischen im EPG steht und die Folge schon aufgenommen oder geplant
+                   ist. Das gilt nur, wenn der Suchtimer Wiederholungen nach Titel und Kurztext vermeidet.</li>
+            </ul>
+            <p>Der Grund steht in der Auftragshistorie, eine Mail gibt es dafür nicht. Nicht entfernt werden selbst angelegte oder
+               im WebIf geänderte Timer, Timer von ausgeschalteten Suchtimern und Timer, deren Sendung in weniger als 30 Minuten beginnt.</p>
             <h4>Der Suchtimer-Dialog</h4>
             <p>Die Suchkriterien entsprechen denen der <a href="#help?t=search">Suche</a>. Zusätzlich:</p>
          </div>
