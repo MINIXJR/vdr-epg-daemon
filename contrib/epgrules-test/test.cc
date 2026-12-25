@@ -452,9 +452,108 @@ static void parseTests()
    is("condition with a changed field", fields("title?title~m/a/=s/a/b/\nshorttext?title~m/a/=s/a/b/\n"), "title shorttext");
 }
 
+//***************************************************************************
+// Placeholder {title}
+//***************************************************************************
+
+static void titleTests()
+{
+   const char* line = "shorttext=s/^{title}(?:[\\s:|\\/]+|$)//iu";
+
+   auto apply = [](const char* rule, cEpgRuleEvent e)
+   {
+      compiled(rulesOf(rule)).apply(e);
+      return e.shortText;
+   };
+
+   is("title in front", apply(line, event("Die Mumie", "Die Mumie Action, USA 1999")), "Action, USA 1999");
+   is("title and colon", apply(line, event("Tatort", "Tatort: Silvester")), "Silvester");
+   is("title only", apply(line, event("Galileo", "Galileo")), "");
+   is("other case", apply(line, event("ÄRZTE", "Ärzte | Folge 1")), "Folge 1");
+   is("part of a word", apply(line, event("News", "Newsroom")), "Newsroom");
+   is("compound word", apply(line, event("News", "News-Magazin")), "News-Magazin");
+   is("not in front", apply(line, event("Mumie", "Die Mumie")), "Die Mumie");
+   is("without title", apply(line, event("", " Folge 1")), " Folge 1");
+   is("special characters", apply(line, event("$ (1/2) [a] {title} *+?.^|\\E", "$ (1/2) [a] {title} *+?.^|\\E Folge")), "Folge");
+   is("flag x", apply("shorttext=s/^ {title} \\s+ //x", event("A #b", "A #b c")), "c");
+   is("flag x, byte 0x85", apply("shorttext=s/^{title}\\s+//x", event("Ångström", "Ångström Folge")), "Folge");
+   is("flags xu, U+0085 and U+200E", apply("shorttext=s/^{title}\\s+//xu", event("a\u0085b\u200Ec", "a\u0085b\u200Ec Folge")), "Folge");
+   is("reference to the group title", apply("shorttext=s/^(?<title>\\w+) \\k{title}$/$1/", event("x", "ab ab")), "ab");
+   is("escaped brace", apply("shorttext=s/^\\{title}//", event("x", "{title}y")), "y");
+   is("escaped backslash", apply("shorttext=s/^\\\\{title}//", event("x", "\\xy")), "y");
+   is("group numbers", apply("shorttext=s/^(\\w+) {title} (\\w+)$/$2 $1/", event("(x)", "a (x) b")), "b a");
+   is("quantifier", apply("shorttext=s/^{title}?-//", event("ab", "a-b")), "a-b");
+   is("quantifier, without the title", apply("shorttext=s/^{title}?-//", event("ab", "-b")), "b");
+   is("condition", apply("shorttext?shorttext~m/^{title}/=s/$/!/", event("ab", "ab c")), "ab c!");
+   is("condition fails", apply("shorttext?shorttext~m/^{title}/=s/$/!/", event("ab", "c")), "c");
+
+   // the title as left by the rules before, one rule with changing titles
+
+   {
+      auto r = compiled(rulesOf((std::string("title=s/ \\(\\d+\\)$//\n") + line).c_str()));
+      auto e = event("Panda (3)", "Panda Folge 3");
+      is("changed title mask", r.apply(e), rfTitle | rfShortText);
+      is("changed title", e.shortText, "Folge 3");
+      e = event("Tatort", "Tatort Silvester");
+      r.apply(e);
+      is("next title", e.shortText, "Silvester");
+      e = event("Panda", "Tatort Silvester");
+      r.apply(e);
+      is("not the last title", e.shortText, "Tatort Silvester");
+   }
+
+   // the title itself can't be removed
+
+   {
+      auto e = event("Tatort", "x");
+      is("never empty", compiled(rulesOf("title=s/{title}//")).apply(e), 0);
+   }
+
+   {
+      auto r = compiled(rulesOf("shorttext=m/^{title} (?<shorttext>.*)$/"));
+      auto e = event("Dune", "Dune Teil 2");
+      r.apply(e);
+      is("named groups", e.shortText, "Teil 2");
+   }
+
+   // broken pattern, a title which isn't UTF-8
+
+   {
+      cEpgRule rule;
+      std::string error;
+      rule.field = "shorttext";
+      rule.substitute = true;
+      rule.pattern = "{title}(";
+      is("broken", cEpgRules::check(rule, error), fail);
+
+      auto r = compiled(rulesOf(line));
+      auto e = event("a\xff", "a\xff b");
+      is("invalid title", r.apply(e), 0);
+      is("invalid title warning", r.takeWarnings().size(), 1);
+   }
+
+   // effort
+
+   {
+      auto r = compiled(rulesOf(line));
+      const auto start = std::chrono::steady_clock::now();
+
+      for (int i = 0; i < 50000; i++)
+      {
+         auto e = event(("Eine ziemlich lange Sendung " + std::to_string(i)).c_str(), "Untertitel");
+         r.apply(e);
+      }
+
+      const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - start).count();
+      printf("{title}: 50000 titles in %d ms\n", (int)ms);
+      is("effort", r.tooExpensive().size(), 0);
+   }
+}
+
 int main(int argc, char** argv)
 {
    applyTests();
+   titleTests();
    parseTests();
 
    if (argc > 1)

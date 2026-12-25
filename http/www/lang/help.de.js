@@ -412,6 +412,9 @@ export const sections = [
                <li><b>Text ersetzen</b>: Der Treffer des Musters wird durch den Ersatztext ersetzt, ein leerer Ersatztext löscht ihn.
                    <code>$1</code> steht für die erste Klammer des Musters. Sind mehrere Felder angekreuzt, wird in jedem für sich
                    ersetzt.</li>
+               <li><code>{title}</code> im Muster steht für den Titel der Sendung, wie ihn die Regeln darüber hinterlassen haben. So
+                   lässt sich ein Titel entfernen, den der Sender vor dem Untertitel wiederholt: Feld <i>Untertitel</i>, Muster
+                   <code>^{title}(?:[\\s:|\\/]+|$)</code>, Ersatztext leer.</li>
                <li><b>Benannte Gruppen übernehmen</b>: Teile eines Feldes gehen in andere Felder, z.B.
                    <code>^(?&lt;title&gt;Tatort): (?&lt;shorttext&gt;.*)$</code>. Möglich sind <code>title</code>,
                    <code>shorttext</code> und <code>description</code>. Mit <code>a</code> davor wird angehängt, mit <code>p</code>
