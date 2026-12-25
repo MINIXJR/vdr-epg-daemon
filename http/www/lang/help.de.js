@@ -649,6 +649,12 @@ export const sections = [
             <p>Ausgeschaltet übernimmt einen Timer mit VDR <i>Auto</i> der VDR, der ihn zuerst abholt. Das gilt immer für
             Umschalt-Timer und für wöchentliche Timer ohne Tag.</p>
          </div>
+         <div id="h_p_timerVpsReserve" class="help-param">
+            <h5>Reserve um VPS-Aufnahmen</h5>
+            <p>Eine VPS-Aufnahme hat keinen Vor- und Nachlauf, sie folgt dem Signal des Senders und kann deshalb früher beginnen
+            oder länger dauern als im Programm steht. Die Konfliktprüfung hält das Empfangsgerät um so viele Minuten vor und
+            nach der Sendung frei, wie hier angegeben (0 bis 60). Auf die Aufnahme selbst hat der Wert keinen Einfluss.</p>
+         </div>
          <div id="h_p_timerVdrOrder" class="help-param">
             <h5>Reihenfolge der VDR beim Verteilen und Verschieben von Timern</h5>
             <p>Bei einem Timerkonflikt schlägt epgd vor, einen Timer auf einen anderen VDR zu verschieben. Die Liste zeigt
