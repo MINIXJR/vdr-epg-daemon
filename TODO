@@ -45,7 +45,7 @@ Erste Spalte 'Backend', Zweite Spalte 'Frontend'
    Schemaänderung vorher mit horchi abstimmen
 
 -- Timerkonflikte auch im OSD von epg2vdr anzeigen und auflösen (Timer-Verteilung Schritt 3b) (2026-12-22)
-   Beide Repos pr/timer-conflict-osd: Meldung und Seite 'Timerkonflikte' wie bei epgsearch, zusätzlich verschieben
+   Beide Repos fork/feature/timer-conflict-osd: Meldung und Seite 'Timerkonflikte' wie bei epgsearch, zusätzlich verschieben
    Rechnung bleibt in epgd: epg2vdr holt die Konflikte von epghttpd (data/timerconflicts), nicht aus der Datenbank
      -> immer aktuell, keine neuen Tabellen; Adresse und Zugangsschlüssel liegen in parameters (webifUrl, vdrToken)
    Entwurf: docs/superpowers/specs/2026-12-22-timer-conflict-osd-design.md
@@ -99,28 +99,28 @@ Erste Spalte 'Backend', Zweite Spalte 'Frontend'
  Fertig:
 -----------------------------------
 
-== Timer entfernter Kanäle wanderten auf einen falschen Kanal (pr/channelmap-rename-vdr, 2026-12-24)
+== Timer entfernter Kanäle wanderten auf einen falschen Kanal (fix/channelmap-rename-vdr, 2026-12-24)
    -> Kanäle ohne Anbieter haben alle dieselbe externe ID, daran ist eine geänderte Kanal-ID nicht zu erkennen
       Kandidat für die monatliche Bugfix-Liste (Code von horchi)
 == Wiki im epgd-Fork (MINIXJR/vdr-epg-daemon) als Nutzer-Doku für alle drei Forks (2026-12-24)
    -> Achtung: eigenes Repository, wandert nicht mit den Branches mit; bei Änderungen an Funktionen nachziehen
-== Timer automatisch auf die VDRs verteilen (pr/timer-distribution, Parameter timerDistribution im Tab System, 2026-12-24)
+== Timer automatisch auf die VDRs verteilen (fork/feature/timer-distribution, Parameter timerDistribution im Tab System, 2026-12-24)
    -> neue Timer ohne festen VDR bekommen einen VDR ohne Konflikt, spätere Konflikte löst epgd durch Verschieben
       Entwurf: docs/superpowers/specs/2026-12-23-timer-distribution-design.md
-      Braucht epg2vdr mit pr/delete-last-timer: sonst trägt ein VDR seinen einzigen Timer wieder ein, statt ihn zu löschen
+      Braucht epg2vdr mit fork/fix/delete-last-timer: sonst trägt ein VDR seinen einzigen Timer wieder ein, statt ihn zu löschen
       Bekannt: löscht der User eine Kopie und der Konflikt besteht nach 2 Tagen noch (epg2vdr hat die Zeile dann entfernt),
         wird noch einmal verschoben; entfällt eine Sendung während der Verschiebung, kann 'kein Ersatz gefunden' zu viel gemeldet werden
 == Massen-Rescrap von Aufnahmen blockierte die Timer-Aufträge von epg2vdr stundenlang (gefunden 2026-12-10)
    -> nur noch vorhandene Aufnahmen bekannter VDRs werden neu markiert (2026-12-21: 1937 statt 18867)
-   -> Scraping in Etappen von etwa 60 s mit Commit, dazwischen mindestens 30 s Pause für die VDRs (pr/recording-rescrap, 2026-12-21)
+   -> Scraping in Etappen von etwa 60 s mit Commit, dazwischen mindestens 30 s Pause für die VDRs (fix/recording-rescrap, 2026-12-21)
       Kandidat für die monatliche Bugfix-Liste (Code von horchi)
 == WebIf Übersicht 'Laufende Aufnahmen' zeigte deaktivierte Timer und Umschalt-Timer
-   -> das Zeitfenster zählt nur noch für aktive Aufnahme-Timer, state 'R' wie bisher (pr/overview-running-timers, 2026-12-21)
+   -> das Zeitfenster zählt nur noch für aktive Aufnahme-Timer, state 'R' wie bisher (fix/overview-running-timers, 2026-12-21)
       Kandidat für die monatliche Bugfix-Liste (Code von horchi)
 == eplists 'Disney Classic Cartoons' 83x1 (Nr. 676): Titel fehlte in der Datei, epgd speicherte '2003' als Titel
    -> auf eplists korrigiert (2026-12-21, 30x4 / Nr. 449 am 2026-12-10)
 == Doppelte Aufnahmen bei VDRs, die Aufnahmen eines anderen VDR per NFS einbinden (z.B. yavdr 'Recordings_on_<host>(nfs)')
-   -> gelöst mit der epg2vdr Option UseCommonRecFolder = 'automatisch (Netzlaufwerke)' (pr/common-recordings, 2026-12-21)
+   -> gelöst mit der epg2vdr Option UseCommonRecFolder = 'automatisch (Netzlaufwerke)' (fork/feature/common-recordings, 2026-12-21)
       Aufnahmen im Video-Verzeichnis eines anderen VDR listet nur dieser, erkannt am Mount (host:/verzeichnis)
       bei 'nein' und 'ja' bleibt es beim bisherigen Verhalten
 == channelmap (Zuordnung der EPG Quellen zu den Kanälen) im WEBIF auf der Kanäle-Seite bearbeiten
