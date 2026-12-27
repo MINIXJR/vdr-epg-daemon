@@ -4,7 +4,7 @@
 #
 #   Called by epghttpd ('Wecken' in the web frontend) for a VDR whose host is running
 #   but the VDR is not (SVDRP port refuses the connection), e.g. a VDR started on demand.
-#   Configure it as epgd parameter 'vdrStartScript' (web frontend: Einstellungen > System).
+#   Configure it as 'VdrStartScript' in the epgd.conf.
 #
 #   Default: starts the systemd unit 'vdr' on the host via ssh as root - the user running
 #   epghttpd needs a key based login there (ssh-copy-id root@<ip>).

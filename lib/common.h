@@ -310,6 +310,7 @@ std::string strReplace(const std::string& what, const std::string& with, const s
 std::string strReplace(const std::string& what, long with, const std::string& subject);
 std::string strReplace(const std::string& what, double with, const std::string& subject);
 char* strReplace(char* buffer, char from, char to);
+std::string shellQuote(const std::string& value);
 
 int rangeFrom(const char* s);
 int rangeTo(const char* s);

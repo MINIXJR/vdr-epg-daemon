@@ -2731,8 +2731,7 @@ int cEpgHttpd::wakeupVdr(const char* uuid)
 int cEpgHttpd::startVdr(const char* uuid, std::string& result)
 {
    const char* script = EpgdConfig.vdrStartScript;
-   std::string name, ip;
-   char* command {};
+   std::string name, ip, dbUuid;
    char buf[256] {};
 
    if (isEmpty(script))
@@ -2754,6 +2753,7 @@ int cEpgHttpd::startVdr(const char* uuid, std::string& result)
    {
       name = vdrDb->getStrValue("NAME");
       ip = vdrDb->getStrValue("IP");
+      dbUuid = vdrDb->getStrValue("UUID");
    }
 
    vdrDb->reset();
@@ -2764,16 +2764,12 @@ int cEpgHttpd::startVdr(const char* uuid, std::string& result)
       return fail;
    }
 
-   // the values come from the database -> no quotes inside
+   // the uuid of the request may differ from the found one (cut, trailing blanks) -> only values of the database
 
-   for (auto* v : { &name, &ip })
-      v->erase(std::remove(v->begin(), v->end(), '\''), v->end());
+   std::string command = std::string(script) + " " + shellQuote(name) + " " + shellQuote(ip) + " " + shellQuote(dbUuid) + " 2>&1";
+   tell(eloInfo, "Starting VDR '%s' by '%s'", name.c_str(), command.c_str());
 
-   asprintf(&command, "%s '%s' '%s' '%s' 2>&1", script, name.c_str(), ip.c_str(), uuid);
-   tell(eloInfo, "Starting VDR '%s' by '%s'", name.c_str(), command);
-
-   FILE* fp = popen(command, "r");
-   free(command);
+   FILE* fp = popen(command.c_str(), "r");
 
    if (!fp)
    {

@@ -557,6 +557,26 @@ char* allTrim(char* buf)
 }
 
 
+//***************************************************************************
+// Shell Quote
+//  - quote a value as a single argument of a shell command
+//***************************************************************************
+
+std::string shellQuote(const std::string& value)
+{
+   std::string result = "'";
+
+   for (char c : value)
+   {
+      if (c == '\'')
+         result += "'\\''";
+      else
+         result += c;
+   }
+
+   return result + "'";
+}
+
 //*************************************************************************
 // All At Position
 //*************************************************************************
