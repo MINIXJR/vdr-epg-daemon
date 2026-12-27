@@ -547,8 +547,15 @@ int cEpgd::initDb()
 
    loadCachePath();       // needed by the initDb() of the plugins
    EpgdConfig.loadParameters(this, true);
-   checkOldScript("mailScript", "MailScript", EpgdConfig.mailScript);
-   checkOldScript("vdrStartScript", "VdrStartScript", EpgdConfig.vdrStartScript);
+
+   static bool scriptsChecked {false};       // once, not at each re-connect
+
+   if (!scriptsChecked)
+   {
+      checkOldScript("mailScript", "MailScript", EpgdConfig.mailScript);
+      checkOldScript("vdrStartScript", "VdrStartScript", EpgdConfig.vdrStartScript);
+      scriptsChecked = true;
+   }
 
    // ------------------------------------
    // check if epglv/epglvr are installed

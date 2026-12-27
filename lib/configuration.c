@@ -238,21 +238,6 @@ static std::string withoutControls(std::string value)      // no additional mail
    return value;
 }
 
-static std::string shellQuote(const std::string& value)
-{
-   std::string result = "'";
-
-   for (char c : value)
-   {
-      if (c == '\'')
-         result += "'\\''";
-      else
-         result += c;
-   }
-
-   return result + "'";
-}
-
 int cFrame::execMailScript(const char* script, const char* subject, const char* body, const char* mimeType, const char* receivers)
 {
    std::string command = std::string(script) + " " + shellQuote(withoutControls(subject)) + " " + shellQuote(body)
