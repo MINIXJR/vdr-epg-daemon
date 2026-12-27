@@ -1,0 +1,229 @@
+#!/usr/bin/python3 -I
+#
+# clean-epgd-conf [--apply] [--plugin <name>]... [<file>]
+#
+#   Removes the entries of the epgd.conf which are not used anymore:
+#     - settings moved to the web interface by epgd 1.4.41, only if epgd has already
+#       imported them to the database
+#     - options which epgd doesn't know anymore
+#   Comments directly above a removed entry are removed with it.
+#
+#   Without --apply it only shows what would be removed. With --apply the old file is
+#   kept as <file>.<date>-<time>, no restart is needed.
+#
+#   --plugin <name>  remove the entries of this epgd plugin too (e.g. epgdata), refused
+#                    as long as a channel uses it as source
+
+import argparse
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+
+# stored as parameter of 'epgd' since 1.4.41, see configParameters in epgdconfig.c
+
+MOVED = ['updateTime', 'checkInitial', 'daysInAdvance', 'daysToUpdate', 'xmlStoreToFs', 'updateThreshold',
+         'getEpgImages', 'maxImagesPerEvent', 'seriesEnabled', 'seriesUrl', 'seriesPort', 'seriesMail',
+         'seriesStoreToFs', 'scrapEpg', 'scrapRecordings', 'scrapMovieDbApiKey', 'netDevice']
+
+ALIAS = {'serieshost': 'seriesurl'}
+
+# removed without a replacement in the epgd.conf
+
+DROPPED = ['EpgImageSize', 'LogLevel', 'UseProxy', 'HttpUser', 'HttpPass', 'HttpPath']
+
+KNOWN = ['DbHost', 'DbPort', 'DbName', 'DbUser', 'DbPass', 'MailScript', 'VdrStartScript', 'EpgView', 'EpgViewWeb',
+         'TheTvDBView', 'CachePath', 'HttpProxy', 'UserName', 'Password', 'HttpDevice', 'HttpPort', 'HttpTls']
+
+ENTRY = re.compile(r'^\s*([A-Za-z][\w.-]*)\s*=\s*(.*?)\s*$')
+COMMENTED = re.compile(r'^\s*#+\s*([A-Za-z][\w.-]*)\s*=')
+
+
+def fail(message):
+    sys.exit('Error: ' + message)
+
+
+def value(text):
+    """value like epgd reads it: cut at a comment sign which isn't masked"""
+
+    return re.split(r'(?<!\\)#', text)[0].replace('\\#', '#').strip()
+
+
+def query(conf, sql):
+    host = conf.get('dbhost', 'localhost')
+    port = [] if host == 'localhost' else ['-P', conf.get('dbport', '3306')]      # a port would disable the socket
+    cmd = ['mysql', '--no-defaults', '-N', '-B', '-h', host, *port, '-u', conf.get('dbuser', 'epg2vdr'),
+           '-e', sql, conf.get('dbname', 'epg2vdr')]
+    env = dict(os.environ, MYSQL_PWD=conf.get('dbpass', 'epg'))
+
+    try:
+        res = subprocess.run(cmd, env=env, capture_output=True, text=True, timeout=30)
+    except (OSError, subprocess.TimeoutExpired) as e:
+        fail(f'Database query failed, nothing changed: {e}')
+
+    if res.returncode:
+        fail('Database query failed, nothing changed: ' + res.stderr.strip())
+
+    return res.stdout.split()
+
+
+def clean(lines, obsolete, plugins):
+    """returns the remaining lines and the removed ones as (line number, text to show)"""
+
+    out, removed, pending = [], [], []
+    cut = False                  # something was removed since the last line of out
+
+    def flush():
+        nonlocal cut
+        if pending:
+            out.extend(text for _, text in pending)
+            pending.clear()
+            cut = False
+
+    def drop(no, text):
+        nonlocal cut
+        removed.extend((n, t.strip()) for n, t in pending)
+        pending.clear()
+        removed.append((no, text))
+        cut = True
+
+    def is_obsolete(name):
+        name = name.lower()
+        return name in obsolete or name.split('.')[0] in plugins and '.' in name
+
+    def is_banner():
+        text = [re.sub(r'[\s#*-]+', ' ', t).strip().lower() for _, t in pending]
+        return [t for t in text if t] in [[f'{p} plugin'] for p in plugins]
+
+    for no, line in enumerate(lines, 1):
+        entry, commented = ENTRY.match(line), COMMENTED.match(line)
+
+        if entry or commented:
+            name = (entry or commented).group(1)
+
+            if is_obsolete(name):
+                drop(no, name if entry else '# ' + name)
+            else:
+                flush()
+                out.append(line)
+                cut = False
+        elif line.lstrip().startswith('#'):
+            pending.append((no, line))
+        elif not line.strip():
+            if is_banner():
+                no_last, last = pending.pop()
+                drop(no_last, last.strip())
+
+            flush()
+
+            if not (cut and (not out or not out[-1].strip())):      # no double blank lines at the gap
+                out.append(line)
+        else:
+            flush()
+            out.append(line)
+            cut = False
+
+    flush()
+
+    while cut and out and not out[-1].strip():
+        out.pop()
+
+    return out, removed
+
+
+def write(path, lines, encoding):
+    backup = f'{path}.{time.strftime("%Y%m%d-%H%M%S")}'
+
+    if os.path.exists(backup):
+        fail(f"'{backup}' already exists, nothing changed")
+
+    st = os.stat(path)
+
+    try:
+        shutil.copy2(path, backup)
+        os.chown(backup, st.st_uid, st.st_gid)
+
+        fd, tmp = tempfile.mkstemp(dir=os.path.dirname(path), prefix='.epgd.conf.')
+
+        try:
+            with os.fdopen(fd, 'w', encoding=encoding, newline='') as f:
+                f.writelines(lines)
+                f.flush()
+                os.fsync(f.fileno())
+
+            os.chown(tmp, st.st_uid, st.st_gid)
+            os.chmod(tmp, st.st_mode & 0o7777)
+            os.replace(tmp, path)
+        except BaseException:
+            os.unlink(tmp)
+            raise
+    except OSError as e:
+        fail(f'Writing failed, the file is unchanged: {e}')
+
+    return backup
+
+
+def main():
+    parser = argparse.ArgumentParser(description='Remove unused entries of the epgd.conf (without --apply only show them)')
+    parser.add_argument('--apply', action='store_true', help='write the file, the old one is kept as backup')
+    parser.add_argument('--plugin', action='append', default=[], metavar='NAME', help='remove the entries of this epgd plugin too')
+    parser.add_argument('file', nargs='?', default='/etc/epgd/epgd.conf')
+    args = parser.parse_args()
+
+    path = os.path.realpath(args.file)
+    encoding = 'latin-1'         # keeps every byte as it is
+
+    try:
+        with open(path, encoding=encoding, newline='') as f:
+            lines = f.readlines()
+    except OSError as e:
+        fail(str(e))
+
+    conf = {m.group(1).lower(): value(m.group(2)) for m in map(ENTRY.match, lines) if m}
+    stored = {p.lower() for p in query(conf, "select name from parameters where owner = 'epgd'")}
+    plugins = {p.lower() for p in args.plugin}
+
+    if plugins:
+        used = {s.lower() for s in query(conf, 'select distinct source from channelmap')} & plugins
+
+        if used:
+            fail(f"Plugin {', '.join(sorted(used))} is still used by the channelmap, nothing changed")
+
+    moved = {m.lower() for m in MOVED}
+    obsolete = (moved & stored) | {d.lower() for d in DROPPED} | {a for a, p in ALIAS.items() if p in stored}
+    waiting = moved | set(ALIAS)
+    known = {k.lower() for k in KNOWN}
+
+    out, removed = clean(lines, obsolete, plugins)
+
+    for m in filter(None, map(ENTRY.match, out)):
+        name = m.group(1)
+
+        if name.lower() in waiting:
+            print(f"Keeping '{name}', not imported to the database yet (start epgd >= 1.4.41 first)")
+        elif '.' not in name and name.lower() not in known:
+            print(f"Keeping '{name}', unknown option")
+
+    if not removed:
+        print(f"Nothing to remove in '{path}'")
+        return
+
+    print(f"{'Removing' if args.apply else 'Would remove'} from '{path}':")
+
+    for no, text in removed:
+        print(f'  {no:4}  {text}')
+
+    if any('ANSIBLE MANAGED' in line for line in lines):
+        print('Notice: The file is managed by Ansible, clean the template too - else the next run restores the entries')
+
+    if args.apply:
+        print(f"Done, backup is '{write(path, out, encoding)}'")
+    else:
+        print('Nothing changed, use --apply to remove them')
+
+
+if __name__ == '__main__':
+    main()
