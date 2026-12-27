@@ -2112,6 +2112,7 @@ int cSearchTimer::createTimer(int id)
             doneid = 0;
       }
 
+      timersDoneDb->getValue("INFO")->setNull();      // the error of the refused request is obsolete
       timersDoneDb->setCharValue("STATE", tdsTimerRequested);
       timersDoneDb->setValue("SOURCE", "epgd");
       timersDoneDb->setValue("CHANNELID", useeventsDb->getStrValue("CHANNELID"));

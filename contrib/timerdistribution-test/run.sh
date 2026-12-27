@@ -158,6 +158,7 @@ create()
    driver search >/dev/null
    is "requested again with the same timer" "$id uuidA $fresh 1" "$(sql "select id, vdruuid, state, action, retrys from timers" | xargs)"
    is "same done entry" "Q $id" "$(sql "select state, timerid from timersdone" | xargs)"
+   is "old error removed from the done entry" "no info" "$(sql "select ifnull(info, 'no info') from timersdone")"
    driver search >/dev/null
    is "pending request isn't touched" "$fresh 1" "$(sql "select state, action, retrys from timers" | xargs)"
    take "$id"
