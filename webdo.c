@@ -1231,7 +1231,6 @@ int cEpgHttpd::doVdrs(MHD_Connection* tcp, json_t* obj)
    int all = getIntParameter(tcp, "all", 0);       // 1 -> all rows of the table (not only the ones shared in web)
    int probe = getIntParameter(tcp, "probe", 0);   // 1 -> 'hoststate' of the not attached VDRs
    std::vector<HostProbe> probes;
-   char script[255+TB] {};
 
    vdrDb->clear();
 
@@ -1281,8 +1280,7 @@ int cEpgHttpd::doVdrs(MHD_Connection* tcp, json_t* obj)
    getParameter("epgd", "channelListVersion", listVersion);
    json_object_set_new(obj, "channellistversion", json_integer(listVersion));
 
-   getParameter("epgd", "vdrStartScript", script);
-   json_object_set_new(obj, "vdrstart", json_integer(!isEmpty(script)));
+   json_object_set_new(obj, "vdrstart", json_integer(!isEmpty(EpgdConfig.vdrStartScript)));
    json_object_set_new(obj, "vdrs", oVdrs);
 
    return MHD_HTTP_OK;
@@ -2857,7 +2855,7 @@ int cEpgHttpd::doSearch(json_t* jInData, json_t* response)
 
 int cEpgHttpd::doSendMail(json_t* jInData, json_t* response)
 {
-   char mailScript[255+TB] {};
+   const char* mailScript = EpgdConfig.mailScript;
 
    const char* receiver = getStringFromJson(jInData, "receiver", "");
    const char* body = getStringFromJson(jInData, "body", "test mail");
@@ -2866,8 +2864,6 @@ int cEpgHttpd::doSendMail(json_t* jInData, json_t* response)
 
    if (isEmpty(mimeType))
       mimeType = "text/plain";
-
-   getParameter("epgd", "mailScript", mailScript);
 
    if (isEmpty(mailScript))
       return buildResponse(response, MHD_HTTP_BAD_REQUEST, "Missing mailScript in configuration");

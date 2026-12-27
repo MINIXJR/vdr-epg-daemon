@@ -500,7 +500,7 @@ export const sections = [
                    <i>Host an, VDR aus</i> (Verbindung abgelehnt) oder <i>VDR läuft, nicht verbunden</i>.</li>
                <li><b>Wecken</b> schickt bei ausgeschaltetem Host ein Wake-on-LAN (nur mit bekannter MAC-Adresse).
                    Läuft der Host und nur VDR nicht (z.B. ein VDR, der nur bei Bedarf gestartet wird), heißt der Knopf
-                   <b>VDR starten</b> und ruft das <a href="#help?t=p_vdrStartScript">Start-Skript</a> auf – nur wenn eines eingestellt ist.</li>
+                   <b>VDR starten</b> und ruft das Start-Skript auf – nur wenn in der <code>epgd.conf</code> eines eingestellt ist (<code>VdrStartScript</code>, mitgeliefert wird <code>epgd-startvdr</code>).</li>
                <li><b>Fernbedienung</b> öffnet die Fernbedienung des osd2web-Plugins (<code>http://&lt;IP&gt;:&lt;osd2web-Port&gt;/fb.html</code>)
                    in einem Dialog. Der Knopf ist nur aktiv, wenn
                   <ul>
@@ -779,19 +779,6 @@ export const sections = [
             nicht verschoben. Im <i>Verzeichnis für Browser-Streams</i> liegen die Segmente laufender Aufnahmen und des
             Live-TV (Standard <code>/var/tmp/epghttpd-hls</code>), sie werden nach dem Abspielen gelöscht. Eine Änderung gilt
             ab dem nächsten Stream.</p>
-         </div>
-         <div id="h_p_mailScript" class="help-param">
-            <h5>Skript für den Mailversand</h5>
-            <p>Das Programm, über das epgd Mails verschickt (Standard: <code>epgd-sendmail</code> im bin-Verzeichnis
-            des epgd). Es muss auf dem epgd-Host den Mailversand erledigen können.</p>
-         </div>
-         <div id="h_p_vdrStartScript" class="help-param">
-            <h5>Skript zum Starten eines VDR</h5>
-            <p>Für VDRs, deren Rechner immer läuft, VDR selbst aber nur bei Bedarf gestartet wird. Ist der Host erreichbar und
-            nur der SVDRP-Port zu, ruft <b>VDR starten</b> (Übersicht und Einstellungen › VDRs) dieses Programm mit Name, IP
-            und UUID des VDR auf; die Ausgabe wird angezeigt, ein Exit-Code ungleich 0 gilt als Fehler. Mitgeliefert wird
-            <code>epgd-startvdr</code> im bin-Verzeichnis des epgd, es startet per ssh als root <code>systemctl start vdr</code>
-            (dafür muss sich der Benutzer von epghttpd per Schlüssel auf dem VDR-Host anmelden können). Leer = aus.</p>
          </div>
          <div id="h_p_eloquence" class="help-param">
             <h5>Log-Ausgaben</h5>
