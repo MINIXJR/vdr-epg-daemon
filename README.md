@@ -12,7 +12,7 @@ Einige Themen brauchen passende Änderungen in epg2vdr ([MINIXJR/vdr-plugin-epg2
 
 | Branch | Inhalt | baut auf | passt zu epg2vdr |
 |---|---|---|---|
-| `all-fixes` | alles zusammen, so wie ich es installiere | – | `fix/eventid-no-writeback` |
+| `all-fixes` | alles zusammen, so wie ich es installiere | – | `all-fixes` |
 | `fork/feature/vdr-tables` | neue Tabellen für die Empfangsgeräte der VDRs, ihren Empfang je Kanal und ihre Aufnahmeordner | – | `fork/feature/tuner-capabilities` |
 | `fork/feature/timer-conflict-check` | Timerkonflikte anhand der tatsächlichen Geräte prüfen (Tuner an einem Satkabel, IPTV), statt nur Transponder und Geräte zu zählen | `fork/feature/vdr-tables` | `fork/feature/tuner-capabilities` |
 | `fork/feature/webif-timer-conflicts` | Konflikte im WebIf: als Status der Timer, als Filter der Timerliste und in der Übersicht; Link in der Konflikt-Mail korrigiert | `fork/feature/timer-conflict-check` | `fork/feature/tuner-capabilities` |
