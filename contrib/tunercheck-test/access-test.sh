@@ -60,6 +60,18 @@ sql "update vdrs set svdrp = 0 where svdrp > 0"          # never trigger the rea
 sql "delete from parameters where owner = 'epgd' and name in ('webifUrl', 'vdrToken')"
 oldLogin=$(parameter webif needLogin)
 
+# own config with a mail script which writes its arguments
+
+SOURCE_CONF=$CONF
+CONF=$WORK/conf
+rm -rf "$CONF"
+mkdir -p "$CONF"
+cp "$SOURCE_CONF"/* "$CONF/" 2>/dev/null
+printf '#!/bin/bash\nprintf "%%s\\n" "$@" >"%s/mail.txt"\n' "$WORK" >"$WORK/mail.sh"
+printf '#!/bin/bash\ntouch "%s/other"\n' "$WORK" >"$WORK/other.sh"
+chmod +x "$WORK/mail.sh" "$WORK/other.sh"
+echo "MailScript = $WORK/mail.sh" >>"$CONF/epgd.conf"
+
 HTTPD=
 start()                                                 # eloquence 63: with the headers and the stored values
 {
@@ -112,12 +124,8 @@ check "file above of the web directory, url without leading slash" 404 "$(curl -
 
 needLogin 0
 
-# mails: nothing of the request may be executed, the test script writes its arguments
+# mails: nothing of the request may be executed
 
-oldMail=$(parameter epgd mailScript)
-printf '#!/bin/bash\nprintf "%%s\\n" "$@" >"%s/mail.txt"\n' "$WORK" >"$WORK/mail.sh"
-chmod +x "$WORK/mail.sh"
-sql "replace into parameters (owner, name, value, inssp, updsp) values ('epgd', 'mailScript', '$WORK/mail.sh', unix_timestamp(), unix_timestamp())"
 sendmail() { rm -f "$WORK/mail.txt" "$WORK/injected"; post sendmail "$(jq -n --arg r "$1" --arg s "$2" '{receiver: $r, subject: $s, body: "a \"b\" $(c)", mimetype: "text/plain"}')"; }
 
 check "mail" 200 "$(sendmail 'a@example.org b@example.org' "it's a test")"
@@ -137,7 +145,27 @@ check "invalid receiver ignored, the other one kept" "200 a@example.org" "$(send
 check "list with comma" "200 a@example.org,root" "$(sendmail 'a@example.org,root' test) $(tail -1 "$WORK/mail.txt")"
 sendmail a@example.org $'x\nBcc: b@example.org' >/dev/null
 check "no additional header by the subject" "x Bcc: b@example.org" "$(head -1 "$WORK/mail.txt")"
-sql "update parameters set value = '$oldMail' where owner = 'epgd' and name = 'mailScript'"
+
+# the scripts are set by the epgd.conf only, not by the web interface or the database
+
+for name in mailScript vdrStartScript; do
+   old=$(sql "select count(*), ifnull(max(value),'') from parameters where owner = 'epgd' and name = '$name'")
+   check "save $name rejected" 409 "$(post save-parameters "{\"parameters\":[{\"owner\":\"epgd\",\"name\":\"$name\",\"value\":\"$WORK/other.sh\"}]}")"
+   check "$name unchanged" "$old" "$(sql "select count(*), ifnull(max(value),'') from parameters where owner = 'epgd' and name = '$name'")"
+   sql "replace into parameters (owner, name, value, inssp, updsp) values ('epgd', '$name', '$WORK/other.sh', unix_timestamp(), unix_timestamp())"
+done
+
+rm -f "$WORK/other"
+check "mail with a script at the database" "200 a@example.org" "$(sendmail a@example.org test) $(tail -1 "$WORK/mail.txt" 2>/dev/null)"
+uuid=$(sql "select uuid from vdrs where uuid not in ('epgd', 'epghttpd') limit 1")
+sql "update vdrs set svdrp = 1, ip = '127.0.0.1', mac = null where uuid = '$uuid'"          # host running, VDR not
+check "start of a VDR without script" 500 "$(get "wakeupvdr?uuid=$uuid")"
+check "no script configured" "Host läuft, VDR ist nicht gestartet - kein Start-Skript konfiguriert" "$(jq -r '.. | .message? // empty' "$WORK/out.json")"
+sql "update vdrs set svdrp = 0 where uuid = '$uuid'"
+check "script of the database not executed" no "$([ -e "$WORK/other" ] && echo yes || echo no)"
+sql "delete from parameters where owner = 'epgd' and name in ('mailScript', 'vdrStartScript')"
+get parameters >/dev/null
+check "parameters without the scripts" 0 "$(grep -cE 'mailScript|vdrStartScript' "$WORK/out.json")"
 
 check "parameters delivered" 200 "$(get parameters)"
 check "parameters without the hidden ones" 0 "$(grep -cE 'vdrToken|webifUrl' "$WORK/out.json")"
