@@ -224,7 +224,9 @@ int cEpgHttpd::init()
    cDbConnection::setPass(EpgdConfig.dbPass);
    cDbConnection::setConfPath(confDir);
 
-   initDb();
+   if (initDb() != success)
+      exitDb();                     // retried by checkConnection() on the next request
+
    initLiveStreamUrl();             // preset of the live TV stream URL (streamdev-server of an attached VDR)
    initVdrAccess();                 // before the listener is started, its thread uses the same database connection
 
