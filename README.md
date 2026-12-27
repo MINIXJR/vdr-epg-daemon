@@ -11,18 +11,18 @@ Einige Themen brauchen passende Änderungen in epg2vdr ([MINIXJR/vdr-plugin-epg2
 | Branch | Inhalt | baut auf | passt zu epg2vdr |
 |---|---|---|---|
 | `all-fixes` | alles zusammen, so wie ich es installiere | – | `fix/eventid-no-writeback` |
-| `pr/vdr-tables` | neue Tabellen für die Empfangsgeräte der VDRs, ihren Empfang je Kanal und ihre Aufnahmeordner | – | `pr/tuner-capabilities` |
-| `pr/timer-conflict-check` | Timerkonflikte anhand der tatsächlichen Geräte prüfen (Tuner an einem Satkabel, IPTV), statt nur Transponder und Geräte zu zählen | `pr/vdr-tables` | `pr/tuner-capabilities` |
-| `pr/webif-timer-conflicts` | Konflikte im WebIf: als Status der Timer, als Filter der Timerliste und in der Übersicht; Link in der Konflikt-Mail korrigiert | `pr/timer-conflict-check` | `pr/tuner-capabilities` |
-| `pr/recording-errors` | Fehlerstellen der Aufnahmen im WebIf (Aufnahmen und Übersicht), Einstellung für die regelmäßige Prüfung | – | `pr/recording-errors` |
-| `pr/overview-recordings-once` | die Übersicht zeigt jede Aufnahme nur einmal statt einmal je VDR | – | – |
-| `pr/overview-finished-recordings` | unter „Letzte Aufnahmen“ in der Übersicht nur beendete Aufnahmen zeigen, keine laufenden | `pr/overview-recordings-once` | – |
-| `pr/overview-running-timers` | Fehlerkorrektur: unter „Laufende Aufnahmen“ in der Übersicht keine deaktivierten Timer und keine Umschalt-Timer mehr zeigen | – | – |
-| `pr/common-recordings` | gemeinsame Aufnahmeordner (NAS): ein Eintrag je Aufnahme, Abspielen, Umbenennen und Löschen über jeden VDR mit Zugriff | `pr/vdr-tables`, `pr/recording-errors`, `pr/overview-recordings-once` | `pr/common-recordings` |
+| `fork/feature/vdr-tables` | neue Tabellen für die Empfangsgeräte der VDRs, ihren Empfang je Kanal und ihre Aufnahmeordner | – | `fork/feature/tuner-capabilities` |
+| `fork/feature/timer-conflict-check` | Timerkonflikte anhand der tatsächlichen Geräte prüfen (Tuner an einem Satkabel, IPTV), statt nur Transponder und Geräte zu zählen | `fork/feature/vdr-tables` | `fork/feature/tuner-capabilities` |
+| `fork/feature/webif-timer-conflicts` | Konflikte im WebIf: als Status der Timer, als Filter der Timerliste und in der Übersicht; Link in der Konflikt-Mail korrigiert | `fork/feature/timer-conflict-check` | `fork/feature/tuner-capabilities` |
+| `fork/feature/recording-errors` | Fehlerstellen der Aufnahmen im WebIf (Aufnahmen und Übersicht), Einstellung für die regelmäßige Prüfung | – | `fork/feature/recording-errors` |
+| `fix/overview-recordings-once` | die Übersicht zeigt jede Aufnahme nur einmal statt einmal je VDR | – | – |
+| `fix/overview-finished-recordings` | unter „Letzte Aufnahmen“ in der Übersicht nur beendete Aufnahmen zeigen, keine laufenden | `fix/overview-recordings-once` | – |
+| `fix/overview-running-timers` | Fehlerkorrektur: unter „Laufende Aufnahmen“ in der Übersicht keine deaktivierten Timer und keine Umschalt-Timer mehr zeigen | – | – |
+| `fork/feature/common-recordings` | gemeinsame Aufnahmeordner (NAS): ein Eintrag je Aufnahme, Abspielen, Umbenennen und Löschen über jeden VDR mit Zugriff | `fork/feature/vdr-tables`, `fork/feature/recording-errors`, `fix/overview-recordings-once` | `fork/feature/common-recordings` |
 | `pr/webif-timer-defaults` | Vorgaben für Priorität, Lebensdauer und Weckzeit neuer Timer | – | – |
-| `pr/timer-move-proposals` | Vorschläge, einen Timer bei einem Konflikt auf einen anderen VDR zu verschieben; Warnung beim Speichern im Timerdialog; bevorzugte Reihenfolge der VDRs; auf Wunsch bleibt ein Tuner für Live-TV frei | `pr/webif-timer-conflicts`, `pr/webif-timer-defaults` | `pr/tuner-capabilities`, `pr/keep-live-tuner` |
+| `fork/feature/timer-move-proposals` | Vorschläge, einen Timer bei einem Konflikt auf einen anderen VDR zu verschieben; Warnung beim Speichern im Timerdialog; bevorzugte Reihenfolge der VDRs; auf Wunsch bleibt ein Tuner für Live-TV frei | `fork/feature/webif-timer-conflicts`, `pr/webif-timer-defaults` | `fork/feature/tuner-capabilities`, `fork/feature/keep-live-tuner` |
 | `pr/http-path` | Fehlerkorrektur: den Ordner des WebIf aus `HttpPath` in der `epgd.conf` lesen, bisher war er fest `/var/epgd/www` | – | – |
-| `pr/recording-rescrap` | Fehlerkorrektur: nach einem Voll-Import der Episoden nur noch vorhandene Aufnahmen neu scrapen, und zwar in Etappen von etwa einer Minute, damit die VDRs zwischendurch ihre Timer-Aufträge erledigen | – | – |
+| `fix/recording-rescrap` | Fehlerkorrektur: nach einem Voll-Import der Episoden nur noch vorhandene Aufnahmen neu scrapen, und zwar in Etappen von etwa einer Minute, damit die VDRs zwischendurch ihre Timer-Aufträge erledigen | – | – |
 
 `pr/webif-timer-defaults` liegt bei horchi als PR #34.
 
