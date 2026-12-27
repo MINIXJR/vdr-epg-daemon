@@ -208,15 +208,17 @@ create()
 
    echo "== missed broadcasts"
    reset
-   for i in 1 2 3 4 5 6 7 8; do timer $((100+i)) A $i Ca 1 $((900+i)) 0; done
+   for i in 1 2 3 4 5 6 7 8 10; do timer $((100+i)) A $i Ca 1 $((900+i)) 0; done
    event 4 Ca t 0; event 9 Ca t 600; search 1 t uuidA       # 9 is a repeat of 'done901'
    sql "update useevents set sub_shorttext = 'done901', sub_compshorttext = 'DONE901' where cnt_eventid = 9;
         update timersdone set starttime = unix_timestamp() - 7200, duration = 3600;
         update timersdone set starttime = unix_timestamp() - 4500 where id = 908;
-        update timers set state = 'F', info = 'cleanuped' where id in (101, 107, 108);
+        update timers set state = 'F', info = 'cleanuped' where id in (101, 107, 108, 110);
         update timers set state = 'u', action = 'C', evtstarttime = unix_timestamp() - 7200 where id = 102;
         update timers set state = 'u', action = 'C', evtstarttime = unix_timestamp() + 3600 where id = 103;
         update timers set state = 'R' where id = 105; delete from timers where id = 106;
+        update vdrs set state = 'detached' where uuid = 'uuidB'; update timers set vdruuid = 'uuidB' where id = 101;
+        update timers set action = 'D' where id = 104;
         update timersdone set state = 'Q' where id in (902, 903); update timersdone set state = 'R' where id = 907"
    driver search >/dev/null
    done_() { sql "select state from timersdone where id = $1"; }
@@ -224,7 +226,8 @@ create()
    is "... the repeat is planned" 1 "$(sql "select count(*) from timers where eventid = 9")"
    is "never taken" F "$(done_ 902)"
    is "never taken, but broadcast postponed" Q "$(done_ 903)"
-   is "timer still planned" C "$(done_ 904)"
+   is "delete request still open" C "$(done_ 904)"
+   is "closed by epgd, but its VDR is running" C "$(done_ 910)"
    is "still recording" C "$(done_ 905)"
    is "timer is gone" F "$(done_ 906)"
    is "recorded" R "$(done_ 907)"

@@ -1641,9 +1641,12 @@ void cEpgd::loop()
                               " and from_unixtime(updsp) < (now() - interval 5 minute);");
 
 
+            // but keep an open delete request, the VDR processes it (and the done entry) as soon as it's running again
+
             connection->query(" update timers set"
                               " state = 'F', action = 'A', info = 'cleanuped'"
                               " where (state = 'R' or state = 'P')"
+                              " and ifnull(action, 'A') not in ('D', 'T')"
                               " and from_unixtime(_endtime) < (now() - interval 5 minute);");
 
             connection->commit();

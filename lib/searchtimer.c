@@ -3256,19 +3256,23 @@ int cSearchTimer::closeMissedDones()
    const char* tDoneId = timerDb->getField("DONEID")->getDbName();
 
    // the timer still counts if it's planned or running, or if its request is open and the broadcast
-   //   (which may have moved since the done entry was created) isn't over
+   //   (which may have moved since the done entry was created) isn't over.
+   // A timer closed by epgd ('cleanuped') may still be recording if its VDR is running, e.g. a VPS broadcast
+   //   which takes longer. This VDR closes the done entry itself
 
    return connection->query("update %s d set d.%s = '%c', d.%s = '%s', d.%s = unix_timestamp()"
                             " where d.%s in ('%c','%c') and d.%s > 0 and d.%s + ifnull(d.%s, 0) < unix_timestamp() - %d"
                             " and not exists (select 1 from %s t where t.%s = d.%s"
                             " and (t.%s in ('%c','%c') or (ifnull(t.%s, '%c') not in ('%c','%c','%c','%c')"
-                            " and t.%s + ifnull(d.%s, 0) >= unix_timestamp() - %d)))",
+                            " and t.%s + ifnull(d.%s, 0) >= unix_timestamp() - %d)"
+                            " or (t.%s = '%c' and t.%s = 'cleanuped' and t.%s in (select v.uuid from vdrs v where v.state = 'attached'))))",
                             timersDoneDb->TableName(), state, tdsRecordingFailed, info, infoMissed,
                             timersDoneDb->getField("UPDSP")->getDbName(),
                             state, tdsTimerRequested, tdsTimerCreated, start, start, duration, missedMinTime,
                             timerDb->TableName(), tDoneId, id,
                             tState, tsPending, tsRunning, tAction, taAssumed, taAssumed, taFailed, taDelete, taReject,
-                            tEvtStart, duration, missedMinTime);
+                            tEvtStart, duration, missedMinTime,
+                            tState, tsFinished, timerDb->getField("INFO")->getDbName(), timerDb->getField("VDRUUID")->getDbName());
 }
 
 //***************************************************************************
