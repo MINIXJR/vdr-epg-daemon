@@ -2056,6 +2056,9 @@ bool cEpgd::loadUpdateAt()
    int minute {0};
    int at {na};
 
+   if (!dbConnected())        // init failed, called again by checkConnection()
+      return false;
+
    getParameter("epgd", "updateAt", value);
 
    if (sscanf(value, "%d:%d", &hour, &minute) == 2)
@@ -2084,7 +2087,9 @@ void cEpgd::reloadSettings()
 
    bool reschedule = loadUpdateAt();
 
-   if (reschedule || updatetime != EpgdConfig.updatetime)
+   // don't delay an update which is already scheduled for the next seconds
+
+   if ((reschedule || updatetime != EpgdConfig.updatetime) && nextUpdateAt > time(0) + tmeSecondsPerMinute)
       scheduleAutoUpdate();
 
    // start, stop or restart (with the new key) the scrapers
@@ -2096,7 +2101,10 @@ void cEpgd::reloadSettings()
       exitScrapers();
 
       if (needScrapers && initScrapers() != success)
-         tell(eloWarning, "Warning: Init of the scrapers failed");
+      {
+         exitScrapers();      // never use them half initialized
+         tell(eloWarning, "Warning: Init of the scrapers failed, scraping is off until the next change of the settings");
+      }
    }
 }
 
