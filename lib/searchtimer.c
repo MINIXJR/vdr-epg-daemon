@@ -25,6 +25,11 @@ static const char* infoRechecked = "removed by the check of the search timer";
 
 static const int maxRetrys = 3;
 
+// info of done entries whose broadcast is over without a recording, see closeMissedDones()
+
+static const char* infoMissed = "Not recorded, the broadcast was missed";
+const int missedMinTime {30 * tmeSecondsPerMinute};       // after the end of the event, more than the usual margin
+
 // recheckTimer() doesn't touch a timer whose recording may start any moment
 
 const int recheckMinTime {30 * tmeSecondsPerMinute};
@@ -1630,6 +1635,7 @@ int cSearchTimer::updateSearchTimers(int force, const char* reason)
    //   as the loop below
 
    restoreRefusedDones();       // a refused move must not lead to an additional timer for a repeat
+   closeMissedDones();          // but a missed broadcast must not block the repeat
    distribution.reset();
 
    if (isDistributionOn())
@@ -3228,6 +3234,41 @@ int cSearchTimer::restoreRefusedDones()
                             timerDb->getField("STATE")->getDbName(), tsPending,
                             timerDb->getField("ACTION")->getDbName(), taAssumed,
                             timerDb->getField("ACTIVE")->getDbName());
+}
+
+//***************************************************************************
+// Close Missed Dones
+//  - done entries still requested or planned although the broadcast is over and no timer is left which
+//    could record it: no VDR has taken the timer or its VDR was off. They would block the episode forever
+//  - a recording judged later by its VDR overwrites the state again
+//***************************************************************************
+
+int cSearchTimer::closeMissedDones()
+{
+   const char* state = timersDoneDb->getField("STATE")->getDbName();
+   const char* info = timersDoneDb->getField("INFO")->getDbName();
+   const char* id = timersDoneDb->getField("ID")->getDbName();
+   const char* start = timersDoneDb->getField("STARTTIME")->getDbName();
+   const char* duration = timersDoneDb->getField("DURATION")->getDbName();
+   const char* tState = timerDb->getField("STATE")->getDbName();
+   const char* tAction = timerDb->getField("ACTION")->getDbName();
+   const char* tEvtStart = timerDb->getField("EVTSTARTTIME")->getDbName();
+   const char* tDoneId = timerDb->getField("DONEID")->getDbName();
+
+   // the timer still counts if it's planned or running, or if its request is open and the broadcast
+   //   (which may have moved since the done entry was created) isn't over
+
+   return connection->query("update %s d set d.%s = '%c', d.%s = '%s', d.%s = unix_timestamp()"
+                            " where d.%s in ('%c','%c') and d.%s > 0 and d.%s + ifnull(d.%s, 0) < unix_timestamp() - %d"
+                            " and not exists (select 1 from %s t where t.%s = d.%s"
+                            " and (t.%s in ('%c','%c') or (ifnull(t.%s, '%c') not in ('%c','%c','%c','%c')"
+                            " and t.%s + ifnull(d.%s, 0) >= unix_timestamp() - %d)))",
+                            timersDoneDb->TableName(), state, tdsRecordingFailed, info, infoMissed,
+                            timersDoneDb->getField("UPDSP")->getDbName(),
+                            state, tdsTimerRequested, tdsTimerCreated, start, start, duration, missedMinTime,
+                            timerDb->TableName(), tDoneId, id,
+                            tState, tsPending, tsRunning, tAction, taAssumed, taAssumed, taFailed, taDelete, taReject,
+                            tEvtStart, duration, missedMinTime);
 }
 
 //***************************************************************************
