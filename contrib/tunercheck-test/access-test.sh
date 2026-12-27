@@ -126,7 +126,17 @@ sendmail "x; touch $WORK/injected" test >/dev/null
 check "command in the receiver not executed" no "$([ -e "$WORK/injected" ] && echo yes || echo no)"
 sendmail a@example.org "x'; touch $WORK/injected; '" >/dev/null
 check "command in the subject not executed" no "$([ -e "$WORK/injected" ] && echo yes || echo no)"
-check "option as receiver rejected" 400 "$(sendmail '--exec=x' test)"
+
+# the mail command takes '-x' as option, '|x' as program and '/x' as file
+
+for r in --exec=x '|/bin/sh' '|/bin/sh ,' /tmp/x; do
+   check "receiver '$r' rejected" "400 no" "$(sendmail "$r" test) $([ -e "$WORK/mail.txt" ] && echo yes || echo no)"
+done
+
+check "invalid receiver ignored, the other one kept" "200 a@example.org" "$(sendmail '|/bin/sh,a@example.org' test) $(tail -1 "$WORK/mail.txt")"
+check "list with comma" "200 a@example.org,root" "$(sendmail 'a@example.org,root' test) $(tail -1 "$WORK/mail.txt")"
+sendmail a@example.org $'x\nBcc: b@example.org' >/dev/null
+check "no additional header by the subject" "x Bcc: b@example.org" "$(head -1 "$WORK/mail.txt")"
 sql "update parameters set value = '$oldMail' where owner = 'epgd' and name = 'mailScript'"
 
 check "parameters delivered" 200 "$(get parameters)"
