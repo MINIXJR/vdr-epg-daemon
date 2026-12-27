@@ -108,7 +108,26 @@ for path in /../../../../../../../etc/hostname /..%2f..%2f..%2f..%2f..%2f..%2f..
    check "file outside of the web directory: $path" 404 "$(curl -k -s --path-as-is -o /dev/null -w '%{http_code}' "$BASE$path")"
 done
 
+check "file above of the web directory, url without leading slash" 404 "$(curl -k -s --request-target ../www/index.html -o /dev/null -w '%{http_code}' "$BASE")"
+
 needLogin 0
+
+# mails: nothing of the request may be executed, the test script writes its arguments
+
+oldMail=$(parameter epgd mailScript)
+printf '#!/bin/bash\nprintf "%%s\\n" "$@" >"%s/mail.txt"\n' "$WORK" >"$WORK/mail.sh"
+chmod +x "$WORK/mail.sh"
+sql "replace into parameters (owner, name, value, inssp, updsp) values ('epgd', 'mailScript', '$WORK/mail.sh', unix_timestamp(), unix_timestamp())"
+sendmail() { rm -f "$WORK/mail.txt" "$WORK/injected"; post sendmail "$(jq -n --arg r "$1" --arg s "$2" '{receiver: $r, subject: $s, body: "a \"b\" $(c)", mimetype: "text/plain"}')"; }
+
+check "mail" 200 "$(sendmail 'a@example.org b@example.org' "it's a test")"
+check "arguments of the mail script" "it's a test|a \"b\" \$(c)|text/plain|a@example.org|b@example.org|" "$(tr '\n' '|' <"$WORK/mail.txt")"
+sendmail "x; touch $WORK/injected" test >/dev/null
+check "command in the receiver not executed" no "$([ -e "$WORK/injected" ] && echo yes || echo no)"
+sendmail a@example.org "x'; touch $WORK/injected; '" >/dev/null
+check "command in the subject not executed" no "$([ -e "$WORK/injected" ] && echo yes || echo no)"
+check "option as receiver rejected" 400 "$(sendmail '--exec=x' test)"
+sql "update parameters set value = '$oldMail' where owner = 'epgd' and name = 'mailScript'"
 
 check "parameters delivered" 200 "$(get parameters)"
 check "parameters without the hidden ones" 0 "$(grep -cE 'vdrToken|webifUrl' "$WORK/out.json")"
@@ -134,6 +153,17 @@ check "address corrected at restart" "$BASE" "$(parameter epgd webifUrl)"
 
 check "headers logged" yes "$(grep -qi "Header: 'X-Epg2vdr-Token'" "$WORK/httpd.log" && echo yes)"
 check "token not logged" 0 "$(grep -c "$token" "$WORK/httpd.log")"
+
+# start without a usable database: wait for it instead of a crash
+
+stop
+mkdir -p "$WORK/nodb"
+cp "$CONF"/* "$WORK/nodb/" 2>/dev/null
+sed -i "s/^DbName.*/DbName = ${DB_NAME}_missing/" "$WORK/nodb/epgd.conf"
+"$SRC/epghttpd" -w "$SRC/http/www" -n -t -c "$WORK/nodb" -l 7 -i "$WORK/pid" >"$WORK/nodb.log" 2>&1 </dev/null &
+HTTPD=$!
+sleep 4
+check "running without a usable database" yes "$(kill -0 $HTTPD 2>/dev/null && echo yes || echo no)"
 
 echo "$passed passed, $failed failed"
 [ $failed = 0 ]
