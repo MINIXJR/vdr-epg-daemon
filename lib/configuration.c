@@ -5,6 +5,8 @@
  *
  */
 
+#include <sstream>
+
 #include "configuration.h"
 
 time_t cSystemNotification::lastWatchdogAt = time(0);
@@ -201,35 +203,67 @@ int cSystemNotification::getWatchdogState(int minInterval)
 int cFrame::sendMail(const char* mimeType, const char* receivers,
                      const char* subject, const char* body)
 {
-   int res;
-   char* command = 0;
    char mailScript[255+TB] = "";
-   std::string mailBody;
 
    getParameter("epgd", "mailScript", mailScript);
 
    if (isEmpty(mailScript) || isEmpty(receivers))
       return done;
 
-   // ' Zeichen maskieren sonst knallt es beim Versenden
-
-   mailBody = strReplace("\"", "'", body);
-   // mailBody = strReplace("!", "", mailBody);
-
    tell(eloInfo, "Send mail '%s' with [%s] to '%s' (%s)", subject, body, receivers, mimeType);
 
-   asprintf(&command, "%s \"%s\" \"%s\" \"%s\" %s", mailScript,
-            subject, mailBody.c_str(), mimeType, receivers);
-
-   if ((res = system(command)) != 0)
-   {
-      if (res == -1)
-         tell("Error: Command '%s' failed, can't fork process, result was (%s)", command, strerror(errno));
-      else
-         tell("Error: Result of command '%s' was (%d)", mailScript, res);
-   }
-
-   free(command);
+   execMailScript(mailScript, subject, body, mimeType, receivers);
 
    return success;
+}
+
+//***************************************************************************
+// Exec Mail Script
+//  - subject, body (e.g. titles of the EPG) and receivers never reach the
+//    shell unquoted
+//  - returns the result of the script or -1 if it wasn't started
+//***************************************************************************
+
+static std::string shellQuote(const std::string& value)
+{
+   std::string result = "'";
+
+   for (char c : value)
+   {
+      if (c == '\'')
+         result += "'\\''";
+      else
+         result += c;
+   }
+
+   return result + "'";
+}
+
+int cFrame::execMailScript(const char* script, const char* subject, const char* body, const char* mimeType, const char* receivers)
+{
+   std::string command = std::string(script) + " " + shellQuote(subject) + " " + shellQuote(body) + " " + shellQuote(mimeType);
+   std::istringstream list(receivers);
+   std::string receiver;
+
+   // each receiver is an own argument of the script, never an option of the mail command
+
+   while (list >> receiver)
+   {
+      if (receiver[0] == '-')
+      {
+         tell("Error: Invalid mail receiver '%s'", receiver.c_str());
+         return -1;
+      }
+
+      command += " " + shellQuote(receiver);
+   }
+
+   int res = system(command.c_str());
+
+   if (res == -1)
+      tell("Error: Command '%s' failed, can't fork process, result was (%s)", script, strerror(errno));
+   else if (res)
+      tell("Error: Result of command '%s' was (%d)", script, res);
+
+   return res;
 }
