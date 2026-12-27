@@ -314,7 +314,8 @@ export default {
                     { label: "Bilder zum EPG", params: ['getEpgImages', 'maxImagesPerEvent'] },
                     { label: "Serien (eplists)", params: ['seriesEnabled', 'seriesUrl', 'seriesPort', 'seriesMail', 'seriesStoreToFs'] },
                     { label: "Scraper (TheTVDB, TheMovieDB)", params: ['scrapEpg', 'scrapRecordings', 'scrapMovieDbApiKey'] },
-                    { label: "Timer und Aufnahmen", params: ['manualTimer2Done', 'timerJobFailedHistory', 'recCompleteMinPct', 'recCompleteMinPctVps', 'recCheckLateManualTimer'] },
+                    { label: "Timer und Aufnahmen", params: ['manualTimer2Done', 'timerJobFailedHistory', 'timerWakeupHours', 'timerDistribution', 'timerVdrOrder', 'timerVpsReserve',
+                        'recCompleteMinPct', 'recCompleteMinPctVps', 'recCheckLateManualTimer', 'recErrorTolerance', 'recErrorCheckDays'] },
                     { label: "Kanallogos", params: ['logoPath', 'logoSuffix', 'logoById', 'logoUpperCase', 'logoShowName'] },
                     { label: "Streaming im Browser", params: ['liveStreamUrl', 'streamEncoder', 'streamX264Preset', 'streamMaxHeight', 'hlsPath'] },
                     { label: "Allgemein", params: ['messageHistory', 'netDevice', 'cachePath', 'eloquence'] }
