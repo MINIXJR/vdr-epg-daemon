@@ -2428,6 +2428,16 @@ int cEpgd::cleanupEvents()
    eventsDb->deleteWhere("%s", where);
    free(where);
 
+   // delete fileref entrys of all other sources, as soon as no event is left which refers to them. The format of
+   //  the name depends on the plugin, so it can't be used here. Keep new entries, their events may follow
+
+   asprintf(&where, "source <> 'epgdata' and updsp < %ld and not exists"
+            " (select 1 from %s e where e.source = %s.source and e.fileref = %s.fileref)",
+            time(0) - 2 * tmeSecondsPerDay, eventsDb->TableName(), fileDb->TableName(), fileDb->TableName());
+   tell(eloInfo, "Delete fileref [%s]", where);
+   fileDb->deleteWhere("%s", where);
+   free(where);
+
    asprintf(&where, "cnt_starttime+cnt_duration < %ld", minEventTime);
    tell(eloInfo, "Delete useevents [%s]", where);
    useeventsDb->deleteWhere("%s", where);
