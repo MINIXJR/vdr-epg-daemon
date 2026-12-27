@@ -130,6 +130,7 @@ class cSearchTimer
       int withdrawCopy(const cTccTimer& copy);
       int withdrawCancelledCopies();
       int restoreRefusedDones();
+      int closeMissedDones();
       int requestDelete(const cTccTimer& timer);
       void readRefused(cTccState& state);
       int modifyCreateTimer(cDbRow* timerRow, int& newid, int createRetry = no);
