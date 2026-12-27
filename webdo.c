@@ -2662,9 +2662,7 @@ int cEpgHttpd::doSearch(json_t* jInData, json_t* response)
 
 int cEpgHttpd::doSendMail(json_t* jInData, json_t* response)
 {
-   char* command {};
    char mailScript[255+TB] {};
-   int res;
 
    const char* receiver = getStringFromJson(jInData, "receiver", "");
    const char* body = getStringFromJson(jInData, "body", "test mail");
@@ -2686,21 +2684,8 @@ int cEpgHttpd::doSendMail(json_t* jInData, json_t* response)
 
    tell(eloInfo, "Send mail '%s' with [%s] to '%s' (%s)", subject, body, receiver, mimeType);
 
-   asprintf(&command, "%s '%s' '%s' '%s' %s", mailScript,
-            subject, body, mimeType, receiver);
-
-   if ((res = system(command)) != 0)
-   {
-      if (res == -1)
-         return buildResponse(response, MHD_HTTP_BAD_REQUEST,
-                              "Error: Command '%s' failed, can't fork process, result was (%s)",
-                              command, strerror(errno));
-      else
-         return buildResponse(response, MHD_HTTP_BAD_REQUEST,
-                              "Error: Result of command '%s' was (%d)", command, res);
-   }
-
-   free(command);
+   if (int res = execMailScript(mailScript, subject, body, mimeType, receiver))
+      return buildResponse(response, MHD_HTTP_BAD_REQUEST, "Error: Result of command '%s' was (%d)", mailScript, res);
 
    return buildResponse(response, MHD_HTTP_OK, "done");
 }
