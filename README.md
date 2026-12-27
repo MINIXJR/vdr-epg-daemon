@@ -10,6 +10,8 @@ Die Dokumentation für epgd, epg2vdr und scraper2vdr steht im [Wiki](https://git
 
 ## Branches
 
+`fix/` (Fehlerkorrektur) und `feature/` (neue Funktion) setzen auf dem Stand von horchi auf und lassen sich ohne meine übrigen Änderungen übernehmen. Baut ein Branch auf einem anderen auf, steht das dabei. `fork/fix/` und `fork/feature/` sind für meinen Fork gedacht und brauchen meist weitere Änderungen daraus. Branches mit `pr/` stammen noch aus der Zeit vor diesem Schema.
+
 | Branch | Inhalt | baut auf | passt zu epg2vdr |
 |---|---|---|---|
 | `MINIXJR` | alles zusammen, mein letzter Stand (gleich `all-fixes`) | – | `MINIXJR` |
