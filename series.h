@@ -87,6 +87,14 @@ class cEpisodeFile : public cListObject
       {
          struct stat fs;
 
+         // the names are sent by the server, never leave the directory
+
+         if (name.empty() || name.find('/') != std::string::npos || link.find('/') != std::string::npos)
+         {
+            tell(eloWarning, "Warning: SERIES: Ignoring invalid file name '%s' (link '%s')", name.c_str(), link.c_str());
+            return -1;
+         }
+
          if (stat(aPath, &fs) != 0 || !S_ISDIR(fs.st_mode))
          {
             tell(eloInfo, "Initially creating directory '%s'", aPath);
