@@ -192,6 +192,21 @@ check "address corrected at restart" "$BASE" "$(parameter epgd webifUrl)"
 check "headers logged" yes "$(grep -qi "Header: 'X-Epg2vdr-Token'" "$WORK/httpd.log" && echo yes)"
 check "token not logged" 0 "$(grep -c "$token" "$WORK/httpd.log")"
 
+# start of a VDR by the script of the epgd.conf, only with values of the database
+
+printf '#!/bin/bash\necho "started $1|$2|$3"\n' >"$WORK/startvdr.sh"
+chmod +x "$WORK/startvdr.sh"
+echo "VdrStartScript = $WORK/startvdr.sh" >>"$CONF/epgd.conf"
+stop
+start
+needLogin 0
+sql "update vdrs set svdrp = 1, name = 'it\\'s; one' where uuid = '$uuid'"
+check "start of a VDR" "200 started it's; one|127.0.0.1|$uuid" "$(get "wakeupvdr?uuid=$uuid") $(jq -r '.. | .message? // empty' "$WORK/out.json")"
+rm -f "$WORK/other"
+curl -k -s -G -o /dev/null --data-urlencode "uuid=$(printf '%-40s' "$uuid")'; $WORK/other.sh; '" "$URL/wakeupvdr"
+check "command in the uuid not executed" no "$([ -e "$WORK/other" ] && echo yes || echo no)"
+sql "update vdrs set svdrp = 0, name = 'test' where uuid = '$uuid'"
+
 # start without a usable database: wait for it instead of a crash
 
 stop
