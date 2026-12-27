@@ -6,7 +6,7 @@
 #   each with an own database <DB_NAME>_<group>, which are created if missing. The functions epglv and epglvr
 #   (mariadb-plugin-epglv) have to be installed at the server
 #
-#   db-test.sh [store|reapply|failure|history|dvb ...]      default all
+#   db-test.sh [store|reapply|failure|history|dvb|cleanup ...]      default all
 #
 
 DB_HOST=${DB_HOST:-127.0.0.1}
@@ -21,7 +21,7 @@ if [ "$DB_PORT" = 3306 ] || [ "$DB_NAME" = epg2vdr ]; then
    exit 2
 fi
 
-GROUPS_ALL="store reapply failure history dvb"
+GROUPS_ALL="store reapply failure history dvb cleanup"
 
 # without a group (internal: GROUP) build the driver and start all groups
 
@@ -125,6 +125,42 @@ row() { sql "select $2 from events where eventid = $1"; }
 
 sums() { sql "select md5(group_concat(concat_ws('|', eventid, channelid, ifnull(title,'-'), ifnull(shorttext,'-'), ifnull(longdescription,'-'), ifnull(comptitle,'-'),
                  ifnull(compshorttext,'-'), ifnull(complongdescription,'-')) order by eventid, channelid)) from events ${1:+where $1}"; }
+
+# ------------------------------------------
+# old fileref entries
+
+fileref() # <name> <source> <days since the last change> [tag]
+{
+   sql "insert into fileref set name = '$1', source = '$2', extid = '1', fileref = '$1-x', tag = '${4:-x}', inssp = 1, updsp = unix_timestamp() - $3 * 86400 - 60"
+}
+
+event() # <eventid> <source> <fileref> <start, days from now>
+{
+   sql "insert into events set masterid = $1, useid = $1, eventid = $1, source = '$2', channelid = 'Ca', fileref = '$3-x', updflg = 'A', title = 'test',
+           starttime = unix_timestamp() + $4 * 86400, duration = 3600, inssp = 1, updsp = 1"
+}
+
+cleanup()
+{
+   local past=$(date -d "3 days ago" +%Y%m%d) next=$(date -d "5 days" +%Y%m%d)
+
+   reset; sql "truncate fileref"
+
+   fileref 1-$past sngtv 3;           event 1 sngtv 1-$past -3        # the event is removed by the same clean-up
+   fileref 1-$next sngtv 10;          event 2 sngtv 1-$next 5
+   fileref 2-$next sngtv 1                                            # no events, but new
+   fileref 3-$next sngtv 3;           event 3 xmltv 3-$next 5         # used by an other source only
+   fileref xml-$past xmltv 3
+   fileref __FILE__-xmltv-$past xmltv 3
+   fileref ${past}_de_qy.zip epgdata 0
+   fileref ${next}_de_qy.zip epgdata 3
+
+   driver cleanup
+
+   echo "== entries of all sources without events are removed"
+   is "remaining" "1-$next 2-$next ${next}_de_qy.zip" "$(sql "select group_concat(name order by name separator ' ') from fileref")"
+   is "events" "2 3" "$(sql "select group_concat(eventid order by eventid separator ' ') from events")"
+}
 
 # ------------------------------------------
 # events stored by a plugin

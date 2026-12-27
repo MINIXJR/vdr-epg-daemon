@@ -12,6 +12,7 @@
  *   search-standby                                the same, the VDRs are in standby
  *   retry                                         the same three times, the wait time is over before the last one
  *   late <sql>                                    the same, twice with the statement in between
+ *   cleanup                                       remove old events and fileref entries like before an import
  *   import <regexp.conf>                          replace all rules by the ones of the file
  *
  * See the README file for copyright information
@@ -104,6 +105,9 @@ int main(int argc, char** argv)
       epgd.connection->query("%s", argv[3]);
       epgd.updateSearchTimers(yes, "test");
    }
+
+   else if (cmd == "cleanup")
+      return epgd.cleanupEvents() == success ? 0 : 1;
 
    else if (cmd == "search")
       epgd.updateSearchTimers(yes, "test");
