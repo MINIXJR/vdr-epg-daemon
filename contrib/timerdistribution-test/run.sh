@@ -143,6 +143,77 @@ create()
    driver search >/dev/null
    is "stays also with conflict" "uuidA uuidA" "$(byEvent 1) $(byEvent 2)"
 
+   echo "== request refused by the VDR"
+   reset
+   event 1 Ca first 0; search 1 first uuidA
+   driver search >/dev/null
+   refuse()
+   {
+      sql "update timers set state = 'E', action = '${1:-F}', info = 'Error: missing event' where eventid = 1;
+           update timersdone set state = 'f', info = 'Error: missing event'"
+   }
+   id=$(sql "select id from timers")
+   fresh=$(sql "select state, action from timers" | xargs)
+   refuse
+   driver search >/dev/null
+   is "requested again with the same timer" "$id uuidA $fresh 1" "$(sql "select id, vdruuid, state, action, retrys from timers" | xargs)"
+   is "same done entry" "Q $id" "$(sql "select state, timerid from timersdone" | xargs)"
+   driver search >/dev/null
+   is "pending request isn't touched" "$fresh 1" "$(sql "select state, action, retrys from timers" | xargs)"
+   take "$id"
+   driver search >/dev/null
+   is "taken timer isn't touched" "P A 1" "$(sql "select state, action, retrys from timers" | xargs)"
+   for i in 1 2 3 4 5; do refuse; driver search >/dev/null; done
+   is "given up after four retries" "E F 4 1" "$(sql "select state, action, retrys, (select count(*) from timersdone) from timers" | xargs)"
+
+   echo "== request refused by the VDR, now another one is chosen"
+   reset
+   event 1 Ca first 0; search 1 first any
+   driver search >/dev/null
+   refuse
+   timer 100 A 90 Cb 9 900 0
+   driver search >/dev/null
+   is "requested at the other VDR" "uuidB C" "$(sql "select vdruuid, action from timers where eventid = 1 and ifnull(state, '') <> 'E'" | xargs)"
+   driver search >/dev/null
+   is "only once" 1 "$(sql "select count(*) from timers where eventid = 1 and ifnull(state, '') <> 'E'")"
+
+   # the other refused requests have the same state and action
+
+   echo "== delete request of the user refused"
+   reset 0
+   event 1 Ca first 0; search 1 first any
+   driver search >/dev/null
+   refuse
+   sql "update timers set source = 'webif'"
+   driver search >/dev/null
+   is "stays deleted" "E F" "$(sql "select state, action from timers" | xargs)"
+
+   echo "== timer switched off, request refused"
+   reset
+   event 1 Ca first 0; search 1 first uuidA
+   driver search >/dev/null
+   refuse
+   sql "update timers set active = 0"
+   driver search >/dev/null
+   is "stays switched off" "E F 0" "$(sql "select state, action, active from timers" | xargs)"
+
+   echo "== modify request refused, the VDR still has the timer"
+   reset
+   event 1 Ca first 0; search 1 first any
+   timer 100 A 1 Ca 1 900 0
+   timer 101 A 90 Cb 9 901 0
+   refuse
+   driver search >/dev/null
+   is "no second timer at the other VDR" "100 uuidA E F" "$(sql "select id, vdruuid, state, action from timers where eventid = 1" | xargs)"
+
+   echo "== recording failed"
+   reset
+   event 1 Ca first 0; search 1 first uuidA
+   driver search >/dev/null
+   refuse A
+   driver search >/dev/null
+   is "isn't requested again" "E A" "$(sql "select state, action from timers" | xargs)"
+
    echo "== no VDR receives the channel"
    reset
    event 1 Cz first 0; search 1 first any
