@@ -2372,17 +2372,15 @@ int cEpgHttpd::wakeupVdr(const char* uuid)
 //***************************************************************************
 // Start VDR
 //   for a VDR started on demand on an always running host: call the
-//   configured 'vdrStartScript' with name, ip and uuid of the VDR
+//   'VdrStartScript' of the epgd.conf with name, ip and uuid of the VDR
 //***************************************************************************
 
 int cEpgHttpd::startVdr(const char* uuid, std::string& result)
 {
-   char script[255+TB] {};
+   const char* script = EpgdConfig.vdrStartScript;
    std::string name, ip;
    char* command {};
    char buf[256] {};
-
-   getParameter("epgd", "vdrStartScript", script);
 
    if (isEmpty(script))
    {
@@ -2588,7 +2586,7 @@ int cEpgHttpd::message(int level, char type, const char* title, const char* form
          receivers += receiver + std::string(",");
    }
 
-   sendMail("text/plain", receivers.c_str(), title, message);
+   sendMail(EpgdConfig.mailScript, "text/plain", receivers.c_str(), title, message);
 
    free(message);
 
@@ -2615,6 +2613,9 @@ int cEpgHttpd::atConfigItem(const char* Name, const char* Value)
    else if (!strcasecmp(Name, "HttpDevice"))         sstrcpy(EpgdConfig.httpDevice, Value, sizeof(EpgdConfig.httpDevice));
    else if (!strcasecmp(Name, "HttpPort"))           EpgdConfig.httpPort = atoi(Value);
    else if (!strcasecmp(Name, "HttpTls"))            EpgdConfig.httpUseTls = atoi(Value);
+
+   else if (!strcasecmp(Name, "MailScript"))         sstrcpy(EpgdConfig.mailScript, Value, sizeof(EpgdConfig.mailScript));
+   else if (!strcasecmp(Name, "VdrStartScript"))     sstrcpy(EpgdConfig.vdrStartScript, Value, sizeof(EpgdConfig.vdrStartScript));
 
    return success;
 }

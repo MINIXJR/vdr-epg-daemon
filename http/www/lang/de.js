@@ -283,7 +283,7 @@ export default {
                     { label: "Timer und Aufnahmen", params: ['manualTimer2Done', 'timerJobFailedHistory', 'recCompleteMinPct', 'recCompleteMinPctVps', 'recCheckLateManualTimer'] },
                     { label: "Kanallogos", params: ['logoPath', 'logoSuffix', 'logoById', 'logoUpperCase', 'logoShowName'] },
                     { label: "Streaming im Browser", params: ['liveStreamUrl', 'streamEncoder', 'streamX264Preset', 'streamMaxHeight', 'hlsPath'] },
-                    { label: "Allgemein", params: ['messageHistory', 'mailScript', 'vdrStartScript', 'netDevice', 'cachePath', 'eloquence'] }
+                    { label: "Allgemein", params: ['messageHistory', 'netDevice', 'cachePath', 'eloquence'] }
                 ],
                 others: "Sonstiges",
                 // titles of the epgd parameters
@@ -319,8 +319,6 @@ export default {
                     logoShowName: "Kanalname neben dem Logo anzeigen",
                     cachePath: "Cache-Verzeichnis des epgd (leer = CachePath der epgd.conf)",
                     hlsPath: "Verzeichnis für Browser-Streams (leer = /var/tmp/epghttpd-hls)",
-                    mailScript: "Skript für den Mailversand",
-                    vdrStartScript: "Skript zum Starten eines VDR bei laufendem Host (leer = aus)",
                     liveStreamUrl: "Live-TV im Browser: Stream-URL von streamdev-server (z.B. http://vdr:3000/TS/, leer = aus)",
                     streamEncoder: "Browser-Streams umkodieren mit",
                     streamX264Preset: "x264-Preset (schneller = weniger CPU-Last, höhere Bitrate)",
@@ -351,8 +349,6 @@ export default {
                     recCompleteMinPctVps: "eine Zahl von 0 bis 100",
                     cachePath: "absoluter Pfad auf dem epgd-Host, höchstens 150 Zeichen, nur Buchstaben, Ziffern und . _ + - / (leer = Standard)",
                     hlsPath: "absoluter Pfad auf dem epgd-Host, höchstens 150 Zeichen, nur Buchstaben, Ziffern und . _ + - / (leer = Standard)",
-                    mailScript: "höchstens 150 Zeichen",
-                    vdrStartScript: "höchstens 150 Zeichen, z.B. /usr/local/bin/epgd-startvdr"
                 },
                 // labels of the select boxes (values from the backend: data/parameters -> options)
                 paramOptions: {

@@ -200,19 +200,15 @@ int cSystemNotification::getWatchdogState(int minInterval)
 // Send Mail
 //***************************************************************************
 
-int cFrame::sendMail(const char* mimeType, const char* receivers,
+int cFrame::sendMail(const char* script, const char* mimeType, const char* receivers,
                      const char* subject, const char* body)
 {
-   char mailScript[255+TB] = "";
-
-   getParameter("epgd", "mailScript", mailScript);
-
-   if (isEmpty(mailScript) || isEmpty(receivers))
+   if (isEmpty(script) || isEmpty(receivers))
       return done;
 
    tell(eloInfo, "Send mail '%s' with [%s] to '%s' (%s)", subject, body, receivers, mimeType);
 
-   execMailScript(mailScript, subject, body, mimeType, receivers);
+   execMailScript(script, subject, body, mimeType, receivers);
 
    return success;
 }

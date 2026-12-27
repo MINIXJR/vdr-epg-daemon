@@ -19,7 +19,7 @@ export function vdrState(v, canStart) {
 
       case 'up':
          return { online: false, text: 'Host an, VDR aus', cls: 'vs-half',
-                  action: canStart ? { label: 'VDR starten', title: 'VDR über das Start-Skript (vdrStartScript) starten' } : null };
+                  action: canStart ? { label: 'VDR starten', title: 'VDR über das Start-Skript (VdrStartScript in der epgd.conf) starten' } : null };
 
       case 'down':
          return { online: false, text: 'Host aus', cls: 'vs-off',
