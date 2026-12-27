@@ -1760,9 +1760,9 @@ int cEpgHttpd::performHttpGet(MHD_Connection* tcp, const char* inurl, MemoryStru
    int statusCode = MHD_HTTP_OK;
    std::string path = inurl;
 
-   // never leave the directory of the web files (the url is already decoded)
+   // never leave the directory of the web files (the url is already decoded and may miss the leading '/')
 
-   if ((path + "/").find("/../") != std::string::npos)
+   if (("/" + path + "/").find("/../") != std::string::npos)
    {
       tell(eloWarning, "Warning: Rejecting request of '%s'", inurl);
       return MHD_HTTP_NOT_FOUND;
