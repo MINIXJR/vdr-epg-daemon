@@ -221,8 +221,26 @@ int cFrame::sendMail(const char* mimeType, const char* receivers,
 // Exec Mail Script
 //  - subject, body (e.g. titles of the EPG) and receivers never reach the
 //    shell unquoted
+//  - each receiver (list separated by blanks or commas) must be a plain address,
+//    the mail command takes '-x' as option, '|x' as program and '/x' as file
 //  - returns the result of the script or -1 if it wasn't started
 //***************************************************************************
+
+static bool isMailAddress(const std::string& address)
+{
+   const char* allowed = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789._%+=@-";
+
+   return !address.empty() && isalnum((unsigned char)address[0]) && address.find_first_not_of(allowed) == std::string::npos;
+}
+
+static std::string withoutControls(std::string value)      // no additional mail header by a line break
+{
+   for (char& c : value)
+      if (iscntrl((unsigned char)c))
+         c = ' ';
+
+   return value;
+}
 
 static std::string shellQuote(const std::string& value)
 {
@@ -241,21 +259,45 @@ static std::string shellQuote(const std::string& value)
 
 int cFrame::execMailScript(const char* script, const char* subject, const char* body, const char* mimeType, const char* receivers)
 {
-   std::string command = std::string(script) + " " + shellQuote(subject) + " " + shellQuote(body) + " " + shellQuote(mimeType);
+   std::string command = std::string(script) + " " + shellQuote(withoutControls(subject)) + " " + shellQuote(body)
+      + " " + shellQuote(withoutControls(mimeType));
    std::istringstream list(receivers);
-   std::string receiver;
+   std::string word;
+   int count {0};
 
-   // each receiver is an own argument of the script, never an option of the mail command
+   // each word of the list stays an own argument of the script
 
-   while (list >> receiver)
+   while (list >> word)
    {
-      if (receiver[0] == '-')
+      std::istringstream parts(word);
+      std::string address;
+      std::string addresses;
+
+      while (std::getline(parts, address, ','))
       {
-         tell("Error: Invalid mail receiver '%s'", receiver.c_str());
-         return -1;
+         if (address.empty())
+            continue;
+
+         if (!isMailAddress(address))         // don't block the mail of the other users
+         {
+            tell("Error: Ignoring invalid mail receiver '%s'", address.c_str());
+            continue;
+         }
+
+         addresses += (addresses.empty() ? "" : ",") + address;
       }
 
-      command += " " + shellQuote(receiver);
+      if (addresses.empty())
+         continue;
+
+      command += " " + shellQuote(addresses);
+      count++;
+   }
+
+   if (!count)
+   {
+      tell("Error: No valid mail receiver");
+      return -1;
    }
 
    int res = system(command.c_str());
