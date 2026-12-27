@@ -21,6 +21,10 @@ static const char* infoMoved = "moved automatically";
 
 static const char* infoRechecked = "removed by the check of the search timer";
 
+// a failed timer is requested again as long as its counter (RETRYS) isn't above this value
+
+static const int maxRetrys = 3;
+
 // recheckTimer() doesn't touch a timer whose recording may start any moment
 
 const int recheckMinTime {30 * tmeSecondsPerMinute};
@@ -267,6 +271,13 @@ int cSearchTimer::initDb()
    // select *
    //    from timers where
    //     eventid = ? and not ((state = 'D' or action = 'T') and ifnull(info, '') = infoRechecked)
+   //      and not (ifnull(state, '') = 'E' and ifnull(action, '') = 'F' and ifnull(retrys, 0) <= maxRetrys
+   //               and ifnull(source, '') = 'epgd' and ifnull(active, 0) = 1 and day is null)
+   //
+   // timers whose create request was refused by the VDR (e.g. the event wasn't loaded yet) must not
+   //   be found here, else the retry of createTimer() is never reached. Refused modify and delete requests
+   //   have the same state and action, they must not be requested again: the VDR may still have the timer
+   //   ('day' is set as soon as a VDR has taken it) or the user has changed or deleted it (source, active)
 
    selectRPTimerByEvent = new cDbStatement(timerDb);
 
@@ -278,6 +289,14 @@ int cSearchTimer::initDb()
                                timerDb->getField("STATE")->getDbName(), tsDeleted,
                                timerDb->getField("ACTION")->getDbName(), taReject,
                                timerDb->getField("INFO")->getDbName(), infoRechecked);
+   selectRPTimerByEvent->build(" and not (ifnull(%s, '') = '%c' and ifnull(%s, '') = '%c' and ifnull(%s, 0) <= %d",
+                               timerDb->getField("STATE")->getDbName(), tsError,
+                               timerDb->getField("ACTION")->getDbName(), taFailed,
+                               timerDb->getField("RETRYS")->getDbName(), maxRetrys);
+   selectRPTimerByEvent->build(" and ifnull(%s, '') = 'epgd' and ifnull(%s, 0) = 1 and %s is null)",
+                               timerDb->getField("SOURCE")->getDbName(),
+                               timerDb->getField("ACTIVE")->getDbName(),
+                               timerDb->getField("DAY")->getDbName());
    status += selectRPTimerByEvent->prepare();
 
    // select *
@@ -2050,7 +2069,7 @@ int cSearchTimer::createTimer(int id)
 
       if (selectFailedTimerByEvent->find())
       {
-         if (timerDb->getIntValue("RETRYS") > 3)
+         if (timerDb->getIntValue("RETRYS") > maxRetrys)
          {
             tell("Error: AUTOTIMER: Aborting timer create for event %ld, already %ld attempts failed ",
                  timerDb->getIntValue("EVENTID"),
