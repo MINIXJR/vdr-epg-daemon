@@ -28,7 +28,6 @@
 #include "httpd.h"
 
 const char* logPrefix {LOG_PREFIX};
-const char* realm {"Maintenance"};
 
 thread_local Python* cEpgHttpd::ptyRecName {};
 
@@ -47,18 +46,18 @@ const char* confDir {confDirDefault};
 cEpgHttpd::UserRight cEpgHttpd::userrights[] =
 {
    { "/data/parameters",        umAll|umNologin          },
-   { "/data/channels",          umAll|umNologin          },
-   { "/data/vdrs",              umAll|umNologin          },
+   { "/data/channels",          umAll                    },
+   { "/data/vdrs",              umAll                    },
    { "/data/login",             umAll|umNologin          },
 
-   { "/data/channellogo",       umAll|umNologin          },
+   { "/data/channellogo",       umAll                    },
    { "/data/channellogoinfo",   umAll                    },
-   { "/data/eventimg",          umAll|umNologin          },
-   { "/data/moviemedia",        umAll|umNologin          },
-   { "/data/seriesmedia",       umAll|umNologin          },
-   { "/data/genres",            umAll|umNologin          },
-   { "/data/categories",        umAll|umNologin          },
-   { "/data/tipps",             umAll|umNologin          },
+   { "/data/eventimg",          umAll                    },
+   { "/data/moviemedia",        umAll                    },
+   { "/data/seriesmedia",       umAll                    },
+   { "/data/genres",            umAll                    },
+   { "/data/categories",        umAll                    },
+   { "/data/tipps",             umAll                    },
 
    { "/data/events",            umAll                    },
    { "/data/event",             umAll                    },
@@ -85,7 +84,7 @@ cEpgHttpd::UserRight cEpgHttpd::userrights[] =
    { "/data/livehlsstart",      umRecordings             },     // live TV via streamdev (state/stop/segments as rechls*)
    { "/data/channelswitch",     umAll                    },
    { "/data/hitkey",            umAll                    },
-   { "/data/log",               umAll|umNologin          },
+   { "/data/log",               umAll                    },
    { "/data/debug",             umAll                    },
    { "/data/proxy",             umAll                    },
    { "/data/wakeupvdr",         umAll                    },
@@ -479,6 +478,7 @@ int cEpgHttpd::initDb()
    tell(eloAlways, "Info: Eloquence set to '%s' => 0x%04x", elo, EpgdConfig.eloquence);
 
    loadHlsPath();
+   EpgdConfig.loadParameters(this, false);     // import is done by the epgd
 
    // ----------
    // select *
@@ -1952,6 +1952,14 @@ int cEpgHttpd::performHttpGet(MHD_Connection* tcp, const char* inurl, MemoryStru
    int statusCode = MHD_HTTP_OK;
    std::string path = inurl;
 
+   // never leave the directory of the web files (the url is already decoded)
+
+   if ((path + "/").find("/../") != std::string::npos)
+   {
+      tell(eloWarning, "Warning: Rejecting request of '%s'", inurl);
+      return MHD_HTTP_NOT_FOUND;
+   }
+
    if (!path.empty() && path.back() == '/')   // directory -> its index.html (e.g. "/" or "/next/")
       path += "index.html";
 
@@ -2163,9 +2171,13 @@ MHD_Result cEpgHttpd::dispatcher(void* cls, MHD_Connection* tcp,
    if (strncmp(url, "/sid", 4) == 0)
    {
       char* session = 0;
+      const char* path = strchr(url+4, '/');
 
-      asprintf(&session, "%.*s", (int)(strchr(url+4, '/') - url - 4), url + 4);
-      url = strchr(url+4, '/');
+      if (!path)
+         path = "/";
+
+      asprintf(&session, "%.*s", (int)strcspn(url+4, "/"), url + 4);
+      url = path;
 
       tell(eloDebug, "SESSION: '%s'", session);
       singleton->setSession(session);
@@ -2187,12 +2199,6 @@ MHD_Result cEpgHttpd::dispatcher(void* cls, MHD_Connection* tcp,
       {
          *con_cls = (void*) new MemoryStruct;
          return MHD_YES;
-      }
-
-      if (EpgdConfig.httpUseTls && !isEmpty(EpgdConfig.httpUser))
-      {
-         if (!isAuthenticated(tcp, EpgdConfig.httpUser, EpgdConfig.httpPass))
-            return askForAuthentication(tcp, realm);
       }
 
       MemoryStruct* postData = (MemoryStruct*)*con_cls;
@@ -2235,12 +2241,6 @@ MHD_Result cEpgHttpd::dispatcher(void* cls, MHD_Connection* tcp,
       {
          *con_cls = &getStarted;
          return MHD_YES;
-      }
-
-      if (EpgdConfig.httpUseTls && !isEmpty(EpgdConfig.httpUser) && !singleton->vdrAccess)
-      {
-         if (!isAuthenticated(tcp, EpgdConfig.httpUser, EpgdConfig.httpPass))
-            return askForAuthentication(tcp, realm);
       }
 
       if (EpgdConfig.eloquence & eloDebug)
@@ -2966,8 +2966,6 @@ int cEpgHttpd::atConfigItem(const char* Name, const char* Value)
    else if (!strcasecmp(Name, "HttpDevice"))         sstrcpy(EpgdConfig.httpDevice, Value, sizeof(EpgdConfig.httpDevice));
    else if (!strcasecmp(Name, "HttpPort"))           EpgdConfig.httpPort = atoi(Value);
    else if (!strcasecmp(Name, "HttpTls"))            EpgdConfig.httpUseTls = atoi(Value);
-   else if (!strcasecmp(Name, "HttpUser"))           sstrcpy(EpgdConfig.httpUser, Value, sizeof(EpgdConfig.httpUser));
-   else if (!strcasecmp(Name, "HttpPass"))           sstrcpy(EpgdConfig.httpPass, Value, sizeof(EpgdConfig.httpPass));
 
    return success;
 }

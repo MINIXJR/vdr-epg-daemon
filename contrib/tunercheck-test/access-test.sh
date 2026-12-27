@@ -3,7 +3,7 @@
 # test of the access of the VDRs to data/timerconflicts (address and token at the parameters table)
 #   against a TEST database (copy of real data) with a TEST epghttpd (call from the source root)
 #
-#   TLS=1: the same with TLS and basic authentication (HttpTls, HttpUser and HttpPass of the test config)
+#   TLS=1: the same with TLS (HttpTls of the test config)
 #
 
 SRC=${SRC:-$(pwd)}
@@ -54,9 +54,7 @@ check()
 get() { local u=$1; shift; curl -k -s -o "$WORK/out.json" -w '%{http_code}' "$@" "$URL/$u"; }
 post() { local u=$1 d=$2; shift 2; curl -k -s -o "$WORK/out.json" -w '%{http_code}' -H 'Content-Type: application/json' -d "$d" "$@" "$URL/$u"; }
 
-# a refused POST: with basic authentication epghttpd closes the connection before the data was sent (000)
-
-refused() { [ "$1" = "401" ] || { [ "$TLS" = "1" ] && [ "$1" = "000" ]; } && echo refused || echo "$1"; }
+refused() { [ "$1" = "401" ] && echo refused || echo "$1"; }
 
 sql "update vdrs set svdrp = 0 where svdrp > 0"          # never trigger the real VDRs
 sql "delete from parameters where owner = 'epgd' and name in ('webifUrl', 'vdrToken')"
@@ -65,7 +63,7 @@ oldLogin=$(parameter webif needLogin)
 HTTPD=
 start()                                                 # eloquence 63: with the headers and the stored values
 {
-   "$SRC/epghttpd" -n -t -c "$CONF" -l 63 -i "$WORK/pid" >>"$WORK/httpd.log" 2>&1 </dev/null &
+   "$SRC/epghttpd" -w "$SRC/http/www" -n -t -c "$CONF" -l 63 -i "$WORK/pid" >>"$WORK/httpd.log" 2>&1 </dev/null &
    HTTPD=$!
 
    for i in $(seq 1 30); do
@@ -90,11 +88,7 @@ check "vdrToken has at least 32 characters" yes "$([ ${#token} -ge 32 ] && echo 
 
 needLogin 0
 
-if [ "$TLS" = "1" ]; then
-   check "basic authentication, without token" 401 "$(get timerconflicts)"
-else
-   check "no login needed, without token" 200 "$(get timerconflicts)"
-fi
+check "no login needed, without token" 200 "$(get timerconflicts)"
 
 needLogin 1
 
@@ -110,23 +104,25 @@ check "right token, post save-timer" refused "$(refused "$(post save-timer '{"ti
 check "right token, post timerconflicts" refused "$(refused "$(post timerconflicts '{}' "${right[@]}")")"
 check "the token isn't kept for the next request" 401 "$(get timerconflicts)"
 
+for path in /../../../../../../../etc/hostname /..%2f..%2f..%2f..%2f..%2f..%2f..%2fetc/hostname; do
+   check "file outside of the web directory: $path" 404 "$(curl -k -s --path-as-is -o /dev/null -w '%{http_code}' "$BASE$path")"
+done
+
 needLogin 0
 
-if [ "$TLS" != "1" ]; then
-   check "parameters delivered" 200 "$(get parameters)"
-   check "parameters without the hidden ones" 0 "$(grep -cE 'vdrToken|webifUrl' "$WORK/out.json")"
+check "parameters delivered" 200 "$(get parameters)"
+check "parameters without the hidden ones" 0 "$(grep -cE 'vdrToken|webifUrl' "$WORK/out.json")"
 
-   for name in vdrToken webifUrl; do
-      old=$(parameter epgd $name)
-      check "save $name rejected" 409 "$(post save-parameters "{\"parameters\":[{\"owner\":\"epgd\",\"name\":\"$name\",\"value\":\"x\"}]}")"
-      check "$name unchanged" "$old" "$(parameter epgd $name)"
-   done
+for name in vdrToken webifUrl; do
+   old=$(parameter epgd $name)
+   check "save $name rejected" 409 "$(post save-parameters "{\"parameters\":[{\"owner\":\"epgd\",\"name\":\"$name\",\"value\":\"x\"}]}")"
+   check "$name unchanged" "$old" "$(parameter epgd $name)"
+done
 
-   old=$(parameter epgd messageHistory)
-   check "save of a visible parameter" 200 "$(post save-parameters '{"parameters":[{"owner":"epgd","name":"messageHistory","value":"31"}]}')"
-   check "visible parameter stored" 31 "$(parameter epgd messageHistory)"
-   sql "update parameters set value = '${old:-30}' where owner = 'epgd' and name = 'messageHistory'"
-fi
+old=$(parameter epgd messageHistory)
+check "save of a visible parameter" 200 "$(post save-parameters '{"parameters":[{"owner":"epgd","name":"messageHistory","value":"31"}]}')"
+check "visible parameter stored" 31 "$(parameter epgd messageHistory)"
+sql "update parameters set value = '${old:-30}' where owner = 'epgd' and name = 'messageHistory'"
 
 # restart: token kept, a changed address is corrected
 

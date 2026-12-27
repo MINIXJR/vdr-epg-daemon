@@ -53,7 +53,7 @@ OBJS += scraper/tvdbscraper/tvdbseries.o
 OBJS += scraper/moviedbscraper/themoviedbscraper.o scraper/moviedbscraper/moviedbmovie.o
 OBJS += scraper/moviedbscraper/moviedbactor.o
 
-HTTPOBJS += epgdconfig.o channelmapfile.o webstore.o webdo.o webstream.o webremote.o webrules.o webauth.o webtools.o httpd.o svdrpclient.o
+HTTPOBJS += epgdconfig.o channelmapfile.o webstore.o webdo.o webstream.o webremote.o webrules.o webtools.o httpd.o svdrpclient.o
 
 # rules:
 
@@ -147,7 +147,7 @@ cppcd:
 # dependencies
 #--------------------------------------------------------
 
-HEADER = lib/db.h lib/common.h lib/config.h epgd.h series.h svdrpclient.h lib/curl.h HISTORY.h
+HEADER = lib/db.h lib/common.h lib/config.h lib/parameters.h epgd.h epgdconfig.h series.h svdrpclient.h lib/curl.h HISTORY.h
 
 # epgd.h and httpd.h include lib/searchtimer.h (with lib/tccfit.h and lib/tunercheck.h)
 
@@ -163,17 +163,16 @@ svdrpclient.o   :  svdrpclient.c 	 $(HEADER) svdrpclient.h
 update.o        :  update.c      	 $(HEADER)
 rules.o         :  rules.c       	 $(HEADER)
 plugin.o        :  plugin.c      	 $(HEADER)
-epgdconfig.o    :  epgdconfig.c  	 $(HEADER) epgdconfig.h Make.config
+epgdconfig.o    :  epgdconfig.c  	 $(HEADER) Make.config
 httpd.o         :  httpd.c       	 $(HEADER) httpd.h channelmapfile.h
 webstore.o      :  webstore.c    	 $(HEADER) httpd.h channelmapfile.h
 webdo.o         :  webdo.c       	 $(HEADER) httpd.h channelmapfile.h
-webauth.o       :  webauth.c       	 $(HEADER) httpd.h channelmapfile.h
 webtools.o      :  webtools.c    	 $(HEADER) httpd.h channelmapfile.h
 webstream.o     :  webstream.c   	 $(HEADER) httpd.h channelmapfile.h
 webremote.o     :  webremote.c   	 $(HEADER) httpd.h channelmapfile.h
 webrules.o      :  webrules.c    	 $(HEADER) httpd.h channelmapfile.h
 
-SCRHEADER = lib/curl.h
+SCRHEADER = lib/curl.h epgdconfig.h
 
 tvdbmanager.o                                 : $(SCRHEADER) tvdbmanager.h tvdbmanager.c lib/epgservice.h lib/epgservice.c lib/db.h lib/db.c
 moviedbmanager.o                              : $(SCRHEADER) moviedbmanager.h moviedbmanager.c lib/epgservice.h lib/epgservice.c lib/db.h lib/db.c

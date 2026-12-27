@@ -135,6 +135,7 @@ class cEpgd : public cFrame, public cSystemNotification
       int initUuid();
       void loop();
       void scheduleAutoUpdate(int wait = 0);
+      time_t calcNextUpdate(time_t now);
       int atConfigItem(const char* Name, const char* Value) override;
       int parseEvent(cDbRow* event, xmlNode* node);
 
@@ -148,6 +149,8 @@ class cEpgd : public cFrame, public cSystemNotification
       static void triggerF(int aSignal);
       void loadEloquence();
       void loadCachePath();
+      bool loadUpdateAt();
+      void reloadSettings();
 
       int wakeupVdr(const char* uuid);
       int wakeupVdrsForTimers();
@@ -203,9 +206,11 @@ class cEpgd : public cFrame, public cSystemNotification
       cDbStatement* selectWebUsers {};
       cDbStatement* cleanupTimerActions {};
       cDbStatement* selectNotAssumedTimers {};
+      cDbStatement* countMergedImages {};
 
       cDbValue changeCount;
       cDbValue newRecCount;
+      cDbValue mergedImageCount;
       cDbValue maxLvDistance;
 
       cDbProcedure* procMergeEpg {};
@@ -279,6 +284,7 @@ class cEpgd : public cFrame, public cSystemNotification
       bool withutf8 {false};
       bool scrapAndExit {false};
       time_t nextUpdateAt {0};
+      int updateAtMinute {na};              // time of the daily update (minute of the day), na -> not set
       time_t lastUpdateAt {0};
       time_t lastMergeAt {0};
       time_t lastTccMailAt {0};
