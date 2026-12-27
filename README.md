@@ -13,18 +13,18 @@ Die Dokumentation für epgd, epg2vdr und scraper2vdr steht im [Wiki](https://git
 | Branch | Inhalt | baut auf | passt zu epg2vdr |
 |---|---|---|---|
 | `MINIXJR` | alles zusammen, mein letzter Stand (gleich `all-fixes`) | – | `MINIXJR` |
-| `pr/vdr-tables` | neue Tabellen für die Empfangsgeräte der VDRs, ihren Empfang je Kanal und ihre Aufnahmeordner | – | `pr/tuner-capabilities` |
-| `pr/timer-conflict-check` | Timerkonflikte anhand der tatsächlichen Geräte prüfen (Tuner an einem Satkabel, IPTV), statt nur Transponder und Geräte zu zählen | `pr/vdr-tables` | `pr/tuner-capabilities` |
-| `pr/webif-timer-conflicts` | Konflikte im WebIf: als Status der Timer, als Filter der Timerliste und in der Übersicht; Link in der Konflikt-Mail korrigiert | `pr/timer-conflict-check` | `pr/tuner-capabilities` |
-| `pr/recording-errors` | Fehlerstellen der Aufnahmen im WebIf (Aufnahmen und Übersicht), Einstellung für die regelmäßige Prüfung | – | `pr/recording-errors` |
-| `pr/overview-recordings-once` | die Übersicht zeigt jede Aufnahme nur einmal statt einmal je VDR | – | – |
-| `pr/common-recordings` | gemeinsame Aufnahmeordner (NAS): ein Eintrag je Aufnahme, Abspielen, Umbenennen und Löschen über jeden VDR mit Zugriff | `pr/vdr-tables`, `pr/recording-errors`, `pr/overview-recordings-once` | `pr/common-recordings` |
-| `pr/timer-distribution` | Timer ohne festen VDR automatisch so auf die VDRs verteilen, dass möglichst keine Konflikte entstehen, auch nachträglich (abschaltbar) | `all-fixes` | `fix/eventid-no-writeback` |
-| `pr/epg-rules` | EPG-Regeln: Titel, Untertitel und Beschreibung externer Quellen durch eigene Regeln korrigieren (wie epgfixer), im WebIf bearbeitbar, mit Vorschau | `all-fixes` | – |
+| `fork/feature/vdr-tables` | neue Tabellen für die Empfangsgeräte der VDRs, ihren Empfang je Kanal und ihre Aufnahmeordner | – | `fork/feature/tuner-capabilities` |
+| `fork/feature/timer-conflict-check` | Timerkonflikte anhand der tatsächlichen Geräte prüfen (Tuner an einem Satkabel, IPTV), statt nur Transponder und Geräte zu zählen | `fork/feature/vdr-tables` | `fork/feature/tuner-capabilities` |
+| `fork/feature/webif-timer-conflicts` | Konflikte im WebIf: als Status der Timer, als Filter der Timerliste und in der Übersicht; Link in der Konflikt-Mail korrigiert | `fork/feature/timer-conflict-check` | `fork/feature/tuner-capabilities` |
+| `fork/feature/recording-errors` | Fehlerstellen der Aufnahmen im WebIf (Aufnahmen und Übersicht), Einstellung für die regelmäßige Prüfung | – | `fork/feature/recording-errors` |
+| `fix/overview-recordings-once` | die Übersicht zeigt jede Aufnahme nur einmal statt einmal je VDR | – | – |
+| `fork/feature/common-recordings` | gemeinsame Aufnahmeordner (NAS): ein Eintrag je Aufnahme, Abspielen, Umbenennen und Löschen über jeden VDR mit Zugriff | `fork/feature/vdr-tables`, `fork/feature/recording-errors`, `fix/overview-recordings-once` | `fork/feature/common-recordings` |
+| `fork/feature/timer-distribution` | Timer ohne festen VDR automatisch so auf die VDRs verteilen, dass möglichst keine Konflikte entstehen, auch nachträglich (abschaltbar) | `all-fixes` | `fix/eventid-no-writeback` |
+| `fork/feature/epg-rules` | EPG-Regeln: Titel, Untertitel und Beschreibung externer Quellen durch eigene Regeln korrigieren (wie epgfixer), im WebIf bearbeitbar, mit Vorschau | `all-fixes` | – |
 | `pr/webif-timer-defaults` | Vorgaben für Priorität, Lebensdauer und Weckzeit neuer Timer | – | – |
-| `pr/webif-quick-select` | WebIf: einheitlich „Schnellwahl“ statt „Schnellzeiten“ | – | – |
-| `pr/channelmap-rename-vdr` | Änderungen der `channelmap.conf`: Timer wandern nicht mehr auf einen falschen Kanal, wenn Kanäle zugleich entfernt und angelegt werden | – | – |
-| `pr/import-epgsearchdone-config` | `epgsearchdone.pl` liest den Zugang zur Datenbank aus der `epgd.conf` | – | – |
+| `fork/fix/webif-quick-select` | WebIf: einheitlich „Schnellwahl“ statt „Schnellzeiten“ | – | – |
+| `fix/channelmap-rename-vdr` | Änderungen der `channelmap.conf`: Timer wandern nicht mehr auf einen falschen Kanal, wenn Kanäle zugleich entfernt und angelegt werden | – | – |
+| `fork/fix/import-epgsearchdone-config` | `epgsearchdone.pl` liest den Zugang zur Datenbank aus der `epgd.conf` | – | – |
 
 `pr/webif-timer-defaults` liegt bei horchi als PR #34.
 
