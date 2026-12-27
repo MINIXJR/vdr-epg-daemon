@@ -21,7 +21,7 @@ Die Dokumentation für epgd, epg2vdr und scraper2vdr steht im [Wiki](https://git
 | `fork/feature/recording-errors` | Fehlerstellen der Aufnahmen im WebIf (Aufnahmen und Übersicht), Einstellung für die regelmäßige Prüfung | – | `fork/feature/recording-errors` |
 | `fix/overview-recordings-once` | die Übersicht zeigt jede Aufnahme nur einmal statt einmal je VDR | – | – |
 | `fork/feature/common-recordings` | gemeinsame Aufnahmeordner (NAS): ein Eintrag je Aufnahme, Abspielen, Umbenennen und Löschen über jeden VDR mit Zugriff | `fork/feature/vdr-tables`, `fork/feature/recording-errors`, `fix/overview-recordings-once` | `fork/feature/common-recordings` |
-| `fork/feature/timer-distribution` | Timer ohne festen VDR automatisch so auf die VDRs verteilen, dass möglichst keine Konflikte entstehen, auch nachträglich (abschaltbar) | `all-fixes` | `fix/eventid-no-writeback` |
+| `fork/feature/timer-distribution` | Timer ohne festen VDR automatisch so auf die VDRs verteilen, dass möglichst keine Konflikte entstehen, auch nachträglich (abschaltbar) | `all-fixes` | `all-fixes` |
 | `fork/feature/epg-rules` | EPG-Regeln: Titel, Untertitel und Beschreibung externer Quellen durch eigene Regeln korrigieren (wie epgfixer), im WebIf bearbeitbar, mit Vorschau | `all-fixes` | – |
 | `pr/webif-timer-defaults` | Vorgaben für Priorität, Lebensdauer und Weckzeit neuer Timer | – | – |
 | `fork/fix/webif-quick-select` | WebIf: einheitlich „Schnellwahl“ statt „Schnellzeiten“ | – | – |
