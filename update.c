@@ -2128,7 +2128,9 @@ void cEpgd::reloadSettings()
 
    bool reschedule = loadUpdateAt();
 
-   if (reschedule || updatetime != EpgdConfig.updatetime)
+   // don't delay an update which is already scheduled for the next seconds
+
+   if ((reschedule || updatetime != EpgdConfig.updatetime) && nextUpdateAt > time(0) + tmeSecondsPerMinute)
       scheduleAutoUpdate();
 
    // start, stop or restart (with the new key) the scrapers
