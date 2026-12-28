@@ -33,7 +33,8 @@ fi
 
 sql() { mariadb -N -B -h"$DB_HOST" -P"$DB_PORT" -u"$DB_USER" -p"$DB_PASS" "$DB_NAME" -e "$1"; }
 parameter() { sql "select ifnull(value,'') from parameters where owner = '$1' and name = '$2'"; }
-needLogin() { sql "replace into parameters (owner, name, value, inssp, updsp) values ('webif', 'needLogin', '$1', unix_timestamp(), unix_timestamp())"; }
+setParameter() { sql "replace into parameters (owner, name, value, inssp, updsp) values ('$1', '$2', '$3', unix_timestamp(), unix_timestamp())"; }
+needLogin() { setParameter webif needLogin "$1"; }
 
 failed=0
 passed=0
@@ -70,7 +71,8 @@ cp "$SOURCE_CONF"/* "$CONF/" 2>/dev/null
 printf '#!/bin/bash\nprintf "%%s\\n" "$@" >"%s/mail.txt"\n' "$WORK" >"$WORK/mail.sh"
 printf '#!/bin/bash\ntouch "%s/other"\n' "$WORK" >"$WORK/other.sh"
 chmod +x "$WORK/mail.sh" "$WORK/other.sh"
-echo "MailScript = $WORK/mail.sh" >>"$CONF/epgd.conf"
+setParameter epgd mailScript "$WORK/mail.sh"
+setParameter epgd vdrStartScript ""
 
 HTTPD=
 start()                                                 # eloquence 63: with the headers and the stored values
@@ -129,7 +131,7 @@ needLogin 0
 sendmail() { rm -f "$WORK/mail.txt" "$WORK/injected"; post sendmail "$(jq -n --arg r "$1" --arg s "$2" '{receiver: $r, subject: $s, body: "a \"b\" $(c)", mimetype: "text/plain"}')"; }
 
 check "mail" 200 "$(sendmail 'a@example.org b@example.org' "it's a test")"
-check "arguments of the mail script" "it's a test|a \"b\" \$(c)|text/plain|a@example.org|b@example.org|" "$(tr '\n' '|' <"$WORK/mail.txt")"
+check "arguments of the mail script" "it's a test|a \"b\" \$(c)|text/plain|a@example.org,b@example.org|" "$(tr '\n' '|' <"$WORK/mail.txt")"
 sendmail "x; touch $WORK/injected" test >/dev/null
 check "command in the receiver not executed" no "$([ -e "$WORK/injected" ] && echo yes || echo no)"
 sendmail a@example.org "x'; touch $WORK/injected; '" >/dev/null
@@ -146,26 +148,66 @@ check "list with comma" "200 a@example.org,root" "$(sendmail 'a@example.org,root
 sendmail a@example.org $'x\nBcc: b@example.org' >/dev/null
 check "no additional header by the subject" "x Bcc: b@example.org" "$(head -1 "$WORK/mail.txt")"
 
-# the scripts are set by the epgd.conf only, not by the web interface or the database
+# critical parameters and users only by an admin, with and without the login
 
-for name in mailScript vdrStartScript; do
-   old=$(sql "select count(*), ifnull(max(value),'') from parameters where owner = 'epgd' and name = '$name'")
-   check "save $name rejected" 409 "$(post save-parameters "{\"parameters\":[{\"owner\":\"epgd\",\"name\":\"$name\",\"value\":\"$WORK/other.sh\"}]}")"
-   check "$name unchanged" "$old" "$(sql "select count(*), ifnull(max(value),'') from parameters where owner = 'epgd' and name = '$name'")"
-   sql "replace into parameters (owner, name, value, inssp, updsp) values ('epgd', '$name', '$WORK/other.sh', unix_timestamp(), unix_timestamp())"
+md5() { printf '%s' "$1" | md5sum | cut -c1-32; }
+login() { post login "{\"key\":\"$(md5 "$1")\"}" >/dev/null; jq -r '.. | .session? // empty' "$WORK/out.json" | head -1; }
+save() { post "$1data/save-parameters" "{\"parameters\":[{\"owner\":\"$2\",\"name\":\"$3\",\"value\":\"$4\"}]}"; }
+
+sql "delete from users where user in ('t-conf', 't-admin', 't-new')"
+sql "insert into users (user, passwd, active, rights, inssp, updsp) values ('t-conf', '$(md5 conf)', 1, 6, 1, 1), ('t-admin', '$(md5 admin)', 1, 6, 1, 1)"
+"$SRC/epghttpd" -c "$CONF" -A t-admin >/dev/null
+check "admin right by the option -A, the other rights kept" 16390 "$(sql "select rights from users where user = 't-admin'")"
+
+ROOT=$URL
+URL=$BASE                                               # the session is in front of 'data'
+
+for lg in 0 1; do
+   needLogin $lg
+   conf="sid$(URL=$ROOT login conf)/"
+   admin="sid$(URL=$ROOT login admin)/"
+
+   for user in "" "$conf"; do
+      who="login $lg, $([ -n "$user" ] && echo 'user with the right to configure' || echo 'without session')"
+
+      for name in mailScript vdrStartScript cachePath hlsPath logoPath; do
+         old=$(parameter epgd $name)
+         save "$user" epgd $name "$WORK/other.sh" >/dev/null
+         check "$who: $name unchanged" "$old" "$(parameter epgd $name)"
+      done
+
+      save "$user" webif needLogin $((1-lg)) >/dev/null
+      check "$who: needLogin unchanged" $lg "$(parameter webif needLogin)"
+      post "${user}data/save-users" '{"users":[{"user":"t-new","passwd":"x","active":1,"rights":16384,"state":"I"}]}' >/dev/null
+      check "$who: no user created" 0 "$(sql "select count(*) from users where user = 't-new'")"
+      check "$who: users not delivered" no "$([ "$(get "${user}data/users")" = "200" ] && echo yes || echo no)"
+   done
+
+   check "login $lg, admin: script saved" "200 $WORK/other.sh" "$(save "$admin" epgd mailScript "$WORK/other.sh") $(parameter epgd mailScript)"
+   save "$admin" epgd mailScript "$WORK/mail.sh" >/dev/null
+   check "login $lg, admin: users delivered" 200 "$(get "${admin}data/users")"
 done
 
-rm -f "$WORK/other"
-check "mail with a script at the database" "200 a@example.org" "$(sendmail a@example.org test) $(tail -1 "$WORK/mail.txt" 2>/dev/null)"
+old=$(parameter epgd messageHistory)
+save "" epgd messageHistory 32 >/dev/null
+check "login needed, common parameter unchanged without session" "$old" "$(parameter epgd messageHistory)"
+URL=$ROOT
+sql "delete from users where user in ('t-conf', 't-admin', 't-new')"
+needLogin 0
+
+# start of a VDR without a script
+
 uuid=$(sql "select uuid from vdrs where uuid not in ('epgd', 'epghttpd') limit 1")
 sql "update vdrs set svdrp = 1, ip = '127.0.0.1', mac = null where uuid = '$uuid'"          # host running, VDR not
 check "start of a VDR without script" 500 "$(get "wakeupvdr?uuid=$uuid")"
 check "no script configured" "Host läuft, VDR ist nicht gestartet - kein Start-Skript konfiguriert" "$(jq -r '.. | .message? // empty' "$WORK/out.json")"
 sql "update vdrs set svdrp = 0 where uuid = '$uuid'"
-check "script of the database not executed" no "$([ -e "$WORK/other" ] && echo yes || echo no)"
-sql "delete from parameters where owner = 'epgd' and name in ('mailScript', 'vdrStartScript')"
-get parameters >/dev/null
-check "parameters without the scripts" 0 "$(grep -cE 'mailScript|vdrStartScript' "$WORK/out.json")"
+
+# long parameters are cut in the log (level debug)
+
+for n in 980 1100 20000; do
+   check "url parameter with $n characters" 200 "$(get "channels?x=$(head -c $n /dev/zero | tr '\0' a)")"
+done
 
 check "parameters delivered" 200 "$(get parameters)"
 check "parameters without the hidden ones" 0 "$(grep -cE 'vdrToken|webifUrl' "$WORK/out.json")"
@@ -192,11 +234,11 @@ check "address corrected at restart" "$BASE" "$(parameter epgd webifUrl)"
 check "headers logged" yes "$(grep -qi "Header: 'X-Epg2vdr-Token'" "$WORK/httpd.log" && echo yes)"
 check "token not logged" 0 "$(grep -c "$token" "$WORK/httpd.log")"
 
-# start of a VDR by the script of the epgd.conf, only with values of the database
+# start of a VDR by the script, only with values of the database
 
 printf '#!/bin/bash\necho "started $1|$2|$3"\n' >"$WORK/startvdr.sh"
 chmod +x "$WORK/startvdr.sh"
-echo "VdrStartScript = $WORK/startvdr.sh" >>"$CONF/epgd.conf"
+setParameter epgd vdrStartScript "$WORK/startvdr.sh"
 stop
 start
 needLogin 0

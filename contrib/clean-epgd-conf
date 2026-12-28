@@ -33,9 +33,9 @@ ALIAS = {'serieshost': 'seriesurl'}
 
 # removed without a replacement in the epgd.conf
 
-DROPPED = ['EpgImageSize', 'LogLevel', 'UseProxy', 'HttpUser', 'HttpPass', 'HttpPath']
+DROPPED = ['MailScript', 'VdrStartScript', 'EpgImageSize', 'LogLevel', 'UseProxy', 'HttpUser', 'HttpPass', 'HttpPath']
 
-KNOWN = ['DbHost', 'DbPort', 'DbName', 'DbUser', 'DbPass', 'MailScript', 'VdrStartScript', 'EpgView', 'EpgViewWeb',
+KNOWN = ['DbHost', 'DbPort', 'DbName', 'DbUser', 'DbPass', 'EpgView', 'EpgViewWeb',
          'TheTvDBView', 'CachePath', 'HttpProxy', 'UserName', 'Password', 'HttpDevice', 'HttpPort', 'HttpTls']
 
 ENTRY = re.compile(r'^\s*([A-Za-z][\w.-]*)\s*=\s*(.*?)\s*$')
