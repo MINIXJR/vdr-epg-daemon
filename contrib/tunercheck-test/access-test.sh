@@ -181,6 +181,7 @@ for lg in 0 1; do
       post "${user}data/save-users" '{"users":[{"user":"t-new","passwd":"x","active":1,"rights":16384,"state":"I"}]}' >/dev/null
       check "$who: no user created" 0 "$(sql "select count(*) from users where user = 't-new'")"
       check "$who: users not delivered" no "$([ "$(get "${user}data/users")" = "200" ] && echo yes || echo no)"
+      check "$who: users not delivered by dataX" no "$([ "$(get "${user}dataX/users")" = "200" ] && echo yes || echo no)"
    done
 
    check "login $lg, admin: script saved" "200 $WORK/other.sh" "$(save "$admin" epgd mailScript "$WORK/other.sh") $(parameter epgd mailScript)"
