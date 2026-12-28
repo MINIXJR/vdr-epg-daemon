@@ -30,7 +30,7 @@ if [ -z "$GROUP" ]; then
 
    g++ -std=c++17 -ggdb -w $(mariadb_config --cflags) $(python3-config --includes) $(xml2-config --cflags) -D_GNU_SOURCE -D__STDC_FORMAT_MACROS \
        -DUSEUUID -DUSEMD5 -DUSELIBXML -DUSELIBARCHIVE -DUSEJSON -DUSEGUNZIP -DSYSDWDIFO -DUSESYSD -DBINDEST='""' -DPLGDIR='"/nonexistent"' -DTARGET='"epgd"' \
-       -I. contrib/epgrules-test/driver.cc $(ls *.o scraper/*/*.o lib/fuzzy.o | grep -vE '^(main|httpd|web.*|eptest)\.o$') -o "$WORK/driver" \
+       -I. contrib/epgrules-test/driver.cc $(ls obj/*.o scraper/*/*.o lib/fuzzy.o | grep -vE '^(obj/)?(main|httpd|web.*|eptest)\.o$') -o "$WORK/driver" \
        -rdynamic -L./lib -lhorchi $(python3-config --embed --ldflags --libs) -lrt -lz -larchive -ldl -lcrypto -luuid -lpcre2-8 $(mariadb_config --libs_r) \
        -ljansson -lcurl -lxml2 -lxslt -lexslt $(pkg-config --libs libsystemd) || exit 2
 
