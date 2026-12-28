@@ -353,7 +353,7 @@ export default {
                     recErrorTolerance: "Fehlerstellen gelten so nah am Beginn oder Ende der Sendung als unsicher (Minuten)",
                     recErrorCheckDays: "Schnittmarken für die Fehlerstellen stündlich prüfen bei Aufnahmen der letzten (Tage, 0 = nie)",
                     recCheckLateManualTimer: "Länge auch bei verspätet gestarteten manuellen Timern ab Timerbeginn prüfen",
-                    recMaxInterruption: "Tolerierte Unterbrechung einer Aufnahme durch einen VDR-Neustart (Sekunden)",
+                    recMaxInterruption: "Tolerierte Unterbrechung einer Aufnahme durch einen VDR-Neustart (Sekunden, 0 = keine)",
                     logoPath: "Verzeichnis der Kanallogos (leer = channellogos der Weboberfläche)",
                     logoSuffix: "Dateiendung der Kanallogos",
                     logoById: "Kanallogos über die Kanal-ID statt den Namen suchen",

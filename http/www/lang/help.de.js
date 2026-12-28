@@ -752,8 +752,9 @@ export const sections = [
             <p>Wird der VDR während einer Aufnahme beendet (oder stürzt er ab) und setzt sie nach dem Neustart fort, fehlt
             ein Stück. Ist die Lücke länger als diese Zeit in Sekunden, gilt die Aufnahme als fehlgeschlagen, auch wenn sie
             insgesamt lang genug ist – Suchtimer können die Sendung dann erneut aufnehmen. Bei einer kürzeren Lücke
-            entscheidet nur der aufgenommene Anteil. Mit 0 wird keine Lücke von einer Sekunde oder mehr toleriert.
-            Standard: 60. Benötigt epg2vdr ab Version 1.2.36.</p>
+            entscheidet nur der aufgenommene Anteil. Mit <i>0</i> gilt jede unterbrochene Aufnahme als fehlgeschlagen, auch bei
+            einer noch so kurzen Lücke. Ausnahme: War der verlangte Anteil schon aufgenommen, als der VDR normal beendet wurde
+            (kein Absturz), bleibt sie vollständig. Standard: 0. Benötigt epg2vdr ab Version 1.2.36.</p>
          </div>
          <div id="h_p_recErrorTolerance" class="help-param">
             <h5>Fehlerstellen am Beginn und Ende der Sendung</h5>
