@@ -139,6 +139,10 @@ class cEpgd : public cFrame, public cSystemNotification
       int atConfigItem(const char* Name, const char* Value) override;
       int parseEvent(cDbRow* event, xmlNode* node);
 
+      // get the event id for the id of the provider, unique over all sources, 0 on error -> skip the event
+
+      tEventId getEventId(const char* source, uint64_t origId);
+
       int dbConnected(int force = no)
       { return connection && connection->isConnected() && (!force || connection->check() == success); }
 
@@ -254,6 +258,8 @@ class cEpgd : public cFrame, public cSystemNotification
       int cleanupImageRefs();
       int updateSearchTimers(int force = yes, const char* reason = "");
       int getPictures();
+      void checkEventIdConflict();
+      int assignEventIdRange(const char* source, int64_t& offset);
       int storeImageRefs(tEventId evtId, const char* source, const char* images, const char* ext, const char* fileref);
       int scrapNewEvents();
       int cleanupSeriesAndMovies();
@@ -277,6 +283,7 @@ class cEpgd : public cFrame, public cSystemNotification
 
       int initScrapers();
       void exitScrapers();
+      void checkScrapers();
       bool checkEventsForRecording(int eventId, const std::string& channelId, int& seriesId, int& episodeId, int& movieId);
 
       // data
@@ -298,6 +305,16 @@ class cEpgd : public cFrame, public cSystemNotification
       cTVDBManager* tvdbManager {};
       cMovieDBManager* movieDbManager {};
       cSearchTimer* search {};
+
+      // each source has its own range of event ids, all below 2^32 since the event id of the VDR has 32 bit
+
+      static constexpr uint64_t eventIdRangeSize {500000000};
+      static constexpr int eventIdRangeCount {8};
+      std::map<std::string,int64_t> eventIdOffsets;      // by source, na -> no range available
+
+      cDbStatement* selectIdConflict {};
+      cDbValue conflictSource;
+      std::map<std::string,size_t> eventIdConflicts;     // by 'source/source', of the current update
 
       static bool shutdown;
       static bool epgTrigger;
