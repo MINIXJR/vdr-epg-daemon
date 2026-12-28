@@ -1934,7 +1934,9 @@ MHD_Result debugPrint(void *cls, enum MHD_ValueKind kind, const char *key, const
 
 MHD_Result parameterInfo(void* cls, enum MHD_ValueKind kind, const char* key, const char* value)
 {
-   if (strlen((char*)cls) < 1000 - strlen(notNull(value)) - strlen(notNull(key)) - 10)
+   // sum on the left, the difference of unsigned values would wrap for long parameters
+
+   if (strlen((char*)cls) + strlen(notNull(value)) + strlen(notNull(key)) + 10 < 1000)
       sprintf(eos((char*)cls), "%s:%s;", notNull(key), notNull(value));
 
    return MHD_YES;
