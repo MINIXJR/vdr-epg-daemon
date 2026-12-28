@@ -59,11 +59,6 @@ struct cEpgdConfig : public cEpgConfig
       int scrapEpg {yes};
       int scrapRecordings {yes};
       bool netDeviceSet {false};           // set by the epgd.conf
-
-      // executed by epgd/epghttpd, never editable by the web interface or the database
-
-      char mailScript[255+TB] {};
-      char vdrStartScript[255+TB] {};
 };
 
 extern cEpgdConfig EpgdConfig;

@@ -69,6 +69,8 @@ cParameters::Parameter cParameters::parameters[] =
    { "epgd",     "cachePath",                      ptAscii,   "",                         "^(/[A-Za-z0-9_.+-][A-Za-z0-9_./+-]{0,148})?$", no, yes },
    { "epgd",     "hlsPath",                        ptAscii,   "",                         "^(/[A-Za-z0-9_.+-][A-Za-z0-9_./+-]{0,148})?$", no, yes },
 
+   { "epgd",     "mailScript",                     ptAscii,   BINDEST"/epgd-sendmail",    "^.{0,150}$",           no,    yes },
+   { "epgd",     "vdrStartScript",                 ptAscii,   "",                         "^.{0,150}$",           no,    yes },
 
    { "epgd",     "liveStreamUrl",                  ptAscii,   "",                         "^(https?://.{1,140})?$", no,  yes },
    { "epgd",     "streamEncoder",                  ptAscii,   "auto",                     "^(auto|vaapi|x264)$",  no,    yes },

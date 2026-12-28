@@ -284,9 +284,6 @@ int cEpgd::atConfigItem(const char* Name, const char* Value)
    else if (!strcasecmp(Name, "DbUser"))             sstrcpy(EpgdConfig.dbUser, Value, sizeof(EpgdConfig.dbUser));
    else if (!strcasecmp(Name, "DbPass"))             sstrcpy(EpgdConfig.dbPass, Value, sizeof(EpgdConfig.dbPass));
 
-   else if (!strcasecmp(Name, "MailScript"))         sstrcpy(EpgdConfig.mailScript, Value, sizeof(EpgdConfig.mailScript));
-   else if (!strcasecmp(Name, "VdrStartScript"))     sstrcpy(EpgdConfig.vdrStartScript, Value, sizeof(EpgdConfig.vdrStartScript));
-
    else if (!strcasecmp(Name, "EpgView"))            sstrcpy(EpgdConfig.epgView, Value, sizeof(EpgdConfig.epgView));
    else if (!strcasecmp(Name, "EpgViewWeb"))         sstrcpy(EpgdConfig.epgViewWeb, Value, sizeof(EpgdConfig.epgViewWeb));
    else if (!strcasecmp(Name, "TheTvDBView"))        sstrcpy(EpgdConfig.theTvDBView, Value, sizeof(EpgdConfig.theTvDBView));
@@ -400,31 +397,6 @@ int cEpgd::checkDbDdl()
 cDbFieldDef changeCountDef("CHG_COUNT", "count(1)", cDBS::ffUInt, 0, cDBS::ftData);
 cDbFieldDef mergedImageCountDef("IMG_COUNT", "count(distinct r.lfn)", cDBS::ffUInt, 0, cDBS::ftData);
 cDbFieldDef maxLvDistanceDef("LV_DISTANCE", "", cDBS::ffUInt, 0, cDBS::ftData);
-
-//***************************************************************************
-// Check Old Script
-//  - the scripts were a parameter of the web interface up to version 1.4.42,
-//    never import them from there, just tell that they aren't used anymore
-//***************************************************************************
-
-void cEpgd::checkOldScript(const char* parameter, const char* option, const char* script)
-{
-   parameterDb->clear();
-   parameterDb->setValue("OWNER", "epgd");
-   parameterDb->setValue("NAME", parameter);
-
-   if (parameterDb->find() && !parameterDb->getValue("VALUE")->isEmpty())
-   {
-      const char* old = parameterDb->getStrValue("VALUE");
-      struct stat a, b;
-      bool same = strcmp(old, script) == 0 || (stat(old, &a) == 0 && stat(script, &b) == 0 && a.st_dev == b.st_dev && a.st_ino == b.st_ino);
-
-      if (!same)
-         tell(eloWarning, "Warning: The script '%s' of the web interface isn't used anymore, set '%s' in the epgd.conf if needed", old, option);
-   }
-
-   parameterDb->reset();
-}
 
 int cEpgd::initDb()
 {
@@ -548,15 +520,6 @@ int cEpgd::initDb()
 
    loadCachePath();       // needed by the initDb() of the plugins
    EpgdConfig.loadParameters(this, true);
-
-   static bool scriptsChecked {false};       // once, not at each re-connect
-
-   if (!scriptsChecked)
-   {
-      checkOldScript("mailScript", "MailScript", EpgdConfig.mailScript);
-      checkOldScript("vdrStartScript", "VdrStartScript", EpgdConfig.vdrStartScript);
-      scriptsChecked = true;
-   }
 
    // ------------------------------------
    // check if epglv/epglvr are installed
@@ -2093,9 +2056,6 @@ bool cEpgd::loadUpdateAt()
    int minute {0};
    int at {na};
 
-   if (!dbConnected())        // init failed, called again by checkConnection()
-      return false;
-
    getParameter("epgd", "updateAt", value);
 
    if (sscanf(value, "%d:%d", &hour, &minute) == 2)
@@ -2124,9 +2084,7 @@ void cEpgd::reloadSettings()
 
    bool reschedule = loadUpdateAt();
 
-   // don't delay an update which is already scheduled for the next seconds
-
-   if ((reschedule || updatetime != EpgdConfig.updatetime) && nextUpdateAt > time(0) + tmeSecondsPerMinute)
+   if (reschedule || updatetime != EpgdConfig.updatetime)
       scheduleAutoUpdate();
 
    // start, stop or restart (with the new key) the scrapers
@@ -2138,10 +2096,7 @@ void cEpgd::reloadSettings()
       exitScrapers();
 
       if (needScrapers && initScrapers() != success)
-      {
-         exitScrapers();      // never use them half initialized
-         tell(eloWarning, "Warning: Init of the scrapers failed, scraping is off until the next change of the settings");
-      }
+         tell(eloWarning, "Warning: Init of the scrapers failed");
    }
 }
 
@@ -3709,7 +3664,7 @@ int cEpgd::message(int level, char type, const char* title, const char* format, 
    if (strstr(message, "DOCTYPE html PUBLIC"))
       mimeType = "text/html";
 
-   sendMail(EpgdConfig.mailScript, mimeType, receivers.c_str(), title, message);
+   sendMail(mimeType, receivers.c_str(), title, message);
    free(message);
 
    return done;

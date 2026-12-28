@@ -150,7 +150,6 @@ class cEpgd : public cFrame, public cSystemNotification
       void loadEloquence();
       void loadCachePath();
       bool loadUpdateAt();
-      void checkOldScript(const char* parameter, const char* option, const char* script);
       void reloadSettings();
 
       int wakeupVdr(const char* uuid);

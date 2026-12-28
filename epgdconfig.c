@@ -29,7 +29,6 @@ cEpgdConfig::cEpgdConfig()
    strcpy(epgViewWeb, "eventsviewplain.sql");
    strcpy(theTvDBView, "thetvdbview.sql");
    strcpy(scrapMovieDbApiKey, defaultMovieDbApiKey);
-   strcpy(mailScript, BINDEST"/epgd-sendmail");
 }
 
 //***************************************************************************

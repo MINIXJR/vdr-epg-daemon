@@ -1231,6 +1231,7 @@ int cEpgHttpd::doVdrs(MHD_Connection* tcp, json_t* obj)
    int all = getIntParameter(tcp, "all", 0);       // 1 -> all rows of the table (not only the ones shared in web)
    int probe = getIntParameter(tcp, "probe", 0);   // 1 -> 'hoststate' of the not attached VDRs
    std::vector<HostProbe> probes;
+   char script[255+TB] {};
 
    vdrDb->clear();
 
@@ -1280,7 +1281,8 @@ int cEpgHttpd::doVdrs(MHD_Connection* tcp, json_t* obj)
    getParameter("epgd", "channelListVersion", listVersion);
    json_object_set_new(obj, "channellistversion", json_integer(listVersion));
 
-   json_object_set_new(obj, "vdrstart", json_integer(!isEmpty(EpgdConfig.vdrStartScript)));
+   getParameter("epgd", "vdrStartScript", script);
+   json_object_set_new(obj, "vdrstart", json_integer(!isEmpty(script)));
    json_object_set_new(obj, "vdrs", oVdrs);
 
    return MHD_HTTP_OK;
@@ -2855,7 +2857,9 @@ int cEpgHttpd::doSearch(json_t* jInData, json_t* response)
 
 int cEpgHttpd::doSendMail(json_t* jInData, json_t* response)
 {
-   const char* mailScript = EpgdConfig.mailScript;
+   char* command {};
+   char mailScript[255+TB] {};
+   int res;
 
    const char* receiver = getStringFromJson(jInData, "receiver", "");
    const char* body = getStringFromJson(jInData, "body", "test mail");
@@ -2864,6 +2868,8 @@ int cEpgHttpd::doSendMail(json_t* jInData, json_t* response)
 
    if (isEmpty(mimeType))
       mimeType = "text/plain";
+
+   getParameter("epgd", "mailScript", mailScript);
 
    if (isEmpty(mailScript))
       return buildResponse(response, MHD_HTTP_BAD_REQUEST, "Missing mailScript in configuration");
@@ -2875,8 +2881,21 @@ int cEpgHttpd::doSendMail(json_t* jInData, json_t* response)
 
    tell(eloInfo, "Send mail '%s' with [%s] to '%s' (%s)", subject, body, receiver, mimeType);
 
-   if (int res = execMailScript(mailScript, subject, body, mimeType, receiver))
-      return buildResponse(response, MHD_HTTP_BAD_REQUEST, "Error: Result of command '%s' was (%d)", mailScript, res);
+   asprintf(&command, "%s '%s' '%s' '%s' %s", mailScript,
+            subject, body, mimeType, receiver);
+
+   if ((res = system(command)) != 0)
+   {
+      if (res == -1)
+         return buildResponse(response, MHD_HTTP_BAD_REQUEST,
+                              "Error: Command '%s' failed, can't fork process, result was (%s)",
+                              command, strerror(errno));
+      else
+         return buildResponse(response, MHD_HTTP_BAD_REQUEST,
+                              "Error: Result of command '%s' was (%d)", command, res);
+   }
+
+   free(command);
 
    return buildResponse(response, MHD_HTTP_OK, "done");
 }

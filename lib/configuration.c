@@ -5,8 +5,6 @@
  *
  */
 
-#include <sstream>
-
 #include "configuration.h"
 
 time_t cSystemNotification::lastWatchdogAt = time(0);
@@ -200,93 +198,38 @@ int cSystemNotification::getWatchdogState(int minInterval)
 // Send Mail
 //***************************************************************************
 
-int cFrame::sendMail(const char* script, const char* mimeType, const char* receivers,
+int cFrame::sendMail(const char* mimeType, const char* receivers,
                      const char* subject, const char* body)
 {
-   if (isEmpty(script) || isEmpty(receivers))
+   int res;
+   char* command = 0;
+   char mailScript[255+TB] = "";
+   std::string mailBody;
+
+   getParameter("epgd", "mailScript", mailScript);
+
+   if (isEmpty(mailScript) || isEmpty(receivers))
       return done;
+
+   // ' Zeichen maskieren sonst knallt es beim Versenden
+
+   mailBody = strReplace("\"", "'", body);
+   // mailBody = strReplace("!", "", mailBody);
 
    tell(eloInfo, "Send mail '%s' with [%s] to '%s' (%s)", subject, body, receivers, mimeType);
 
-   execMailScript(script, subject, body, mimeType, receivers);
+   asprintf(&command, "%s \"%s\" \"%s\" \"%s\" %s", mailScript,
+            subject, mailBody.c_str(), mimeType, receivers);
+
+   if ((res = system(command)) != 0)
+   {
+      if (res == -1)
+         tell("Error: Command '%s' failed, can't fork process, result was (%s)", command, strerror(errno));
+      else
+         tell("Error: Result of command '%s' was (%d)", mailScript, res);
+   }
+
+   free(command);
 
    return success;
-}
-
-//***************************************************************************
-// Exec Mail Script
-//  - subject, body (e.g. titles of the EPG) and receivers never reach the
-//    shell unquoted
-//  - each receiver (list separated by blanks or commas) must be a plain address,
-//    the mail command takes '-x' as option, '|x' as program and '/x' as file
-//  - returns the result of the script or -1 if it wasn't started
-//***************************************************************************
-
-static bool isMailAddress(const std::string& address)
-{
-   const char* allowed = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789._%+=@-";
-
-   return !address.empty() && isalnum((unsigned char)address[0]) && address.find_first_not_of(allowed) == std::string::npos;
-}
-
-static std::string withoutControls(std::string value)      // no additional mail header by a line break
-{
-   for (char& c : value)
-      if (iscntrl((unsigned char)c))
-         c = ' ';
-
-   return value;
-}
-
-int cFrame::execMailScript(const char* script, const char* subject, const char* body, const char* mimeType, const char* receivers)
-{
-   std::string command = std::string(script) + " " + shellQuote(withoutControls(subject)) + " " + shellQuote(body)
-      + " " + shellQuote(withoutControls(mimeType));
-   std::istringstream list(receivers);
-   std::string word;
-   int count {0};
-
-   // each word of the list stays an own argument of the script
-
-   while (list >> word)
-   {
-      std::istringstream parts(word);
-      std::string address;
-      std::string addresses;
-
-      while (std::getline(parts, address, ','))
-      {
-         if (address.empty())
-            continue;
-
-         if (!isMailAddress(address))         // don't block the mail of the other users
-         {
-            tell("Error: Ignoring invalid mail receiver '%s'", address.c_str());
-            continue;
-         }
-
-         addresses += (addresses.empty() ? "" : ",") + address;
-      }
-
-      if (addresses.empty())
-         continue;
-
-      command += " " + shellQuote(addresses);
-      count++;
-   }
-
-   if (!count)
-   {
-      tell("Error: No valid mail receiver");
-      return -1;
-   }
-
-   int res = system(command.c_str());
-
-   if (res == -1)
-      tell("Error: Command '%s' failed, can't fork process, result was (%s)", script, strerror(errno));
-   else if (res)
-      tell("Error: Result of command '%s' was (%d)", script, res);
-
-   return res;
 }
