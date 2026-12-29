@@ -1272,7 +1272,7 @@ int cEpgHttpd::storeSearchTimer(json_t* jInData, json_t* response)
    int searchfields = getIntFromJson(jInData, "searchfields", sfTitle);
    int namingmode = getIntFromJson(jInData, "namingmode", tnmAuto);
    const char* vdruuid = getStringFromJson(jInData, "vdruuid", "any");
-   int nameChanged = !insert && searchtimerDb->hasValue("NAME", name);
+   int nameChanged = !insert && !searchtimerDb->hasValue("NAME", name);
 
    searchtimerDb->setValue("NAME", name);
    searchtimerDb->setValue("STATE", "");
