@@ -30,10 +30,13 @@ class cTVDBScraper
       cTVDBSeries* getSeries(int seriesID);
       int getUpdates(time_t since, std::set<int>& seriesIds);
 
+      static int findSeriesId(json_t* jData, const char* seriesName, const std::string& lang);
+      static std::string toTvdbLanguage(const std::string& lang);
+
    private:
 
       int readSeriesId(const char* seriesName);
 
-      std::string language;
-      static std::map<std::string,std::string> languages;
+      std::string language;              // id of thetvdb.com, like 'deu'
+      static const std::map<std::string,std::string> languages;
 };
