@@ -96,6 +96,7 @@ export default {
             inactive: "Inaktiv",
             timerInactive: "deaktiviert",
             timerGone: "Der Timer wurde inzwischen gelöscht, verschoben oder von einem VDR übernommen",
+            timerExists: "Für diese Sendung gibt es bereits einen Timer (VDR: $vdr$). Trotzdem noch einen anlegen?",
             newTimer: "Neuen Timer anlegen",
             namingMode: "Ermittlung des Dateinamens",
             namingModes: ["VDR", "Auto", "Constable", "Serie", "Kategorisiert", "Usermode", "Template"],

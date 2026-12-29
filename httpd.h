@@ -204,6 +204,7 @@ class cEpgHttpd : public cFrame, public cWebTools, public cSystemNotification
 
       // tools
 
+      int findTimerOfEvent(int timerid, const char* type, const char* vdruuid);
       int modifyCreateTimer(cDbRow* timerRow);
       json_t* tccTimers2Json(const std::vector<cTccTimer>& timers);
       void fillDoneFromEvent(char state, const char* channelname);

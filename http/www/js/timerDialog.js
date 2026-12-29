@@ -37,6 +37,8 @@ function changed(msg = tr.dataSaved) {
    $(window).trigger('timers:changed');
 }
 
+// resolves to false if the event has a timer meanwhile and the user doesn't want another one
+
 export async function saveTimer(data) {
    try {
       await postResult('data/save-timer', data);
@@ -45,11 +47,21 @@ export async function saveTimer(data) {
       if (e.status !== 409)
          throw e;
 
-      $(window).trigger('timers:changed');      // deleted, moved or taken meanwhile -> the shown timers are outdated
-      throw new Error(trt.timerGone);
+      $(window).trigger('timers:changed');      // the shown timers are outdated
+
+      if (e.data?.vdruuid === undefined)        // deleted, moved or taken meanwhile
+         throw new Error(trt.timerGone);
+
+      const vdr = state.vdrs[e.data?.vdruuid]?.name || 'Auto';
+
+      if (!await confirmBox(trt.timerExists.replace('$vdr$', () => vdr)))
+         return false;
+
+      await postResult('data/save-timer', { ...data, force: 1 });
    }
 
    changed();
+   return true;
 }
 
 // check an active recording timer before saving (data/check-timer), null if there is nothing to warn about:
@@ -100,8 +112,13 @@ function conflictWarning(data, check, saved) {
    const save = (d) => ($w) => {
       const $buttons = $w.find('.dlg-foot .btn').prop('disabled', true);
 
-      saveTimer(d).then(() => { $w[0].close(); saved(); },
-                        (e) => { toastError(e); $buttons.prop('disabled', false); });
+      saveTimer(d).then((stored) => {
+         if (!stored)                           // another timer for the event not wanted
+            return $buttons.prop('disabled', false);
+
+         $w[0].close();
+         saved();
+      }, (e) => { toastError(e); $buttons.prop('disabled', false); });
       return false;
    };
 
@@ -536,7 +553,7 @@ export async function openTimerDialog(t = {}) {
          if (check)
             conflictWarning(data, check, () => $d[0].close());
          else
-            return saveTimer(data).then(() => $d[0].close());
+            return saveTimer(data).then((saved) => saved && $d[0].close());
       }).catch(toastError).finally(() => $save.prop('disabled', false));
 
       return false;
