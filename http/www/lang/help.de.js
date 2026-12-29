@@ -153,7 +153,7 @@ export const sections = [
             <li><b>Suche</b> – ab zwei Zeichen werden alle Ordner durchsucht (Name, Titel, Untertitel, Ordner).
                 Mehrere Wörter müssen alle vorkommen, z.B. <i>tatort borowski</i>.</li>
             <li><b>Sortierung</b> – nach Datum oder Titel; die Auswahl wird im Browser gespeichert.</li>
-            <li>Ein Klick auf eine Aufnahme öffnet die Detailansicht mit <b>Abspielen</b> (auf dem VDR, danach mit einem Knopf zum Stoppen),
+            <li>Ein Klick auf eine Aufnahme öffnet die Detailansicht mit <b>Abspielen</b> (auf dem VDR, danach stoppt derselbe Knopf),
                 <b>Im Browser abspielen</b>
                 (siehe <a href="#help?t=streaming">Streaming im Browser</a>), <b>Umbenennen/Verschieben</b> und <b>Löschen</b>.</li>
             <li><b>Auswählen</b> schaltet in den Auswahlmodus: mehrere Aufnahmen auf einmal verschieben oder löschen.</li>

@@ -164,7 +164,6 @@ function frame() {
    const $tools = $('<header class="dlg-head ed-toolbar">').append(
       iconButton('alarm', tre.record).addClass('ed-record').on('click', doRecord),
       iconButton('tv', tre.ch_switch).addClass('ed-play').on('click', doPlay),
-      iconButton('stop', '').addClass('ed-stop').on('click', stopReplay),
       iconButton('film', 'Im Browser abspielen').addClass('ed-stream').on('click', () => playRecording(event)),
       iconButton('live', 'Live im Browser ansehen').addClass('ed-live')
          .on('click', () => playLiveEvent(event)),
@@ -413,7 +412,7 @@ async function doRecordAgain() {
 async function doPlay() {
    try {
       if (kind === 'rec')
-         return await replayRecording(event);
+         return await (replayVdr(event) ? stopReplay(event) : replayRecording(event));
 
       if (nowUnix() < event.starttime) {
          await busy(createSwitchTimer(event));
@@ -432,40 +431,51 @@ async function replayRecording(r) {
    const uuid = r.vdrs?.includes(current) ? current : r.vdrs?.[0] || r.vdruuid || current;
    const res = await busy(get('data/replayrecording?' + new URLSearchParams({ vdruuid: uuid || '', starttime: r.starttime, md5path: r.md5path, owner: r.owner || '' })));
    toast((state.vdrs[uuid]?.name || 'VDR') + ': ' + (res.result?.message || 'OK'));
-   setReplayVdr(uuid);
-   $dlg.find('.ed-stop').toggle(kind === 'rec' && !!replayVdr()).attr('title', stopTitle());
+   setReplay(uuid, replayKey(r));
+   showPlayButton();
 }
 
-// VDR on which this browser tab has started a recording (kept in the sessionStorage, survives a reload).
+// recordings started by this browser tab, VDR uuid -> recording (kept in the sessionStorage, survives a reload),
+//   the play button of these recordings is a stop button.
 //   VDR doesn't tell if it is still playing, but the stop key has no effect if it isn't
 
-let replayUuid = null;
+let replays = {};
 
-function replayVdr() {
-   try { replayUuid = sessionStorage.getItem('replayVdr') || replayUuid; }
+const replayKey = (r) => [r.md5path, r.starttime, r.owner || ''].join('/');
+
+function replayVdr(r) {
+   try { replays = JSON.parse(sessionStorage.getItem('replays')) || replays; }
    catch (e) { /* works without storage too */ }
 
-   return state.vdrs[replayUuid] ? replayUuid : null;
+   return Object.keys(replays).find((uuid) => state.vdrs[uuid] && replays[uuid] === replayKey(r)) || null;
 }
 
-function setReplayVdr(uuid) {
-   replayUuid = uuid || null;
+function setReplay(uuid, key) {
+   if (key)
+      replays[uuid] = key;
+   else
+      delete replays[uuid];
 
-   try { uuid ? sessionStorage.setItem('replayVdr', uuid) : sessionStorage.removeItem('replayVdr'); }
+   try { sessionStorage.setItem('replays', JSON.stringify(replays)); }
    catch (e) { /* works without storage too */ }
 }
 
-const stopTitle = () => 'Wiedergabe auf ' + (state.vdrs[replayVdr()]?.name || 'dem VDR') + ' stoppen';
-
-async function stopReplay() {
-   const uuid = replayVdr();
-
-   if (!uuid)
+function showPlayButton() {
+   if (kind !== 'rec')
       return;
+
+   const uuid = replayVdr(event);
+
+   $dlg.find('.ed-play').html(icon(uuid ? 'stop' : 'play'))
+      .attr('title', uuid ? 'Wiedergabe auf ' + state.vdrs[uuid].name + ' stoppen' : tre.play + ' (VDR)');
+}
+
+async function stopReplay(r) {
+   const uuid = replayVdr(r);
 
    try {
       await busy(get('data/hitkey?' + new URLSearchParams({ vdruuid: uuid, key: 'Stop' })));
-      toast((state.vdrs[uuid]?.name || 'VDR') + ': Wiedergabe gestoppt');
+      toast(state.vdrs[uuid].name + ': Wiedergabe gestoppt');
    }
    catch (e) {
       toastError(e);
@@ -474,8 +484,8 @@ async function stopReplay() {
          return;
    }
 
-   setReplayVdr(null);
-   $dlg.find('.ed-stop').hide();
+   setReplay(uuid, null);
+   showPlayButton();
 }
 
 // url of the previous / next event or recording
@@ -557,9 +567,9 @@ function render() {
    $d.find('.ed-headline').text(e.title || e.name || '');
    $d.find('.ed-record').toggleClass('has-timer', !!e.timerid).toggle(hasRight(rights.timer))
       .attr('title', kind === 'event' ? tre.record : tr.pages.records.similarTimer);
-   $d.find('.ed-play').toggle(!!playable).html(icon(isRec ? 'play' : 'tv'))
-      .attr('title', isRec ? tre.play + ' (VDR)' : (isFuture ? tr.pages.timerList.newTimer + ': ' : '') + tre.ch_switch);
-   $d.find('.ed-stop').toggle(isRec && !!replayVdr()).attr('title', stopTitle());
+   $d.find('.ed-play').toggle(!!playable).html(icon('tv'))
+      .attr('title', (isFuture ? tr.pages.timerList.newTimer + ': ' : '') + tre.ch_switch);
+   showPlayButton();
    $d.find('.ed-stream').toggle(isRec && hasRight(rights.recordings));
    $d.find('.ed-live').toggle(kind === 'event' && canLive(e));
    $d.find('.ed-prev').toggle(isRec ? !!ctx.prev : ctx.list ? !!listNeighbor(-1) : kind === 'event' && e.starttime - 500 >= p.minEventTime);
