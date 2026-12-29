@@ -544,6 +544,7 @@ struct RemoteRecording
 };
 
 static const int remoteKeep {600};           // seconds to keep the result after the last use
+static const int remoteKeepFailed {10};      // the same if it failed and nobody asked for the result
 static const int remoteMaxThreads {2};       // streamdev-server drops the connections above its client limit
 
 static std::mutex remoteMutex;               // for the following ones
@@ -631,7 +632,7 @@ static int remoteRecording(const std::string& key, const std::vector<RecordingSo
 
    for (auto it = remoteRecordings.begin(); it != remoteRecordings.end(); )
    {
-      if (it->second.done && now - it->second.lastUse > remoteKeep)
+      if (it->second.done && now - it->second.lastUse > (it->second.url.empty() ? remoteKeepFailed : remoteKeep))
          it = remoteRecordings.erase(it);
       else
          ++it;
