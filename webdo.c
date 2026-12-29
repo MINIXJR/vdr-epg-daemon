@@ -476,7 +476,7 @@ int cEpgHttpd::doHitKey(MHD_Connection* tcp, json_t* obj)
       return buildResponse(obj, MHD_HTTP_NOT_FOUND, "Can't send key code, VDR is not alive");
 
    if (triggerVdr(ip, port, "HITK", 0, key, result) != success)
-      return buildResponse(obj, MHD_HTTP_NOT_FOUND, "%s", result);
+      return buildResponse(obj, MHD_HTTP_NOT_FOUND, "%s", !isEmpty(result) ? result : "Can't send key code, no connection to VDR");
 
    return buildResponse(obj, MHD_HTTP_OK, "done");
 }
