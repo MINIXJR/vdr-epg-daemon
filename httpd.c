@@ -2331,7 +2331,14 @@ MHD_Result cEpgHttpd::dispatcher(void* cls, MHD_Connection* tcp,
       addHeaderItem(response, "Cache-Control", "max-age=0, must-revalidate");
    else if (fileRequest)
       addHeaderItem(response, "Cache-Control", "no-cache");
-   else
+   else if (strstr(data.contentType, "json"))
+   {
+      // never store them, a tab restored by Chrome on Android is served from the
+      //   cache of the browser even if the request asks for 'no-store'
+
+      addHeaderItem(response, "Cache-Control", "no-store");
+   }
+   else                                                               // images
       addHeaderItem(response, "Cache-Control", "max-age=300, must-revalidate");
 
    free(server);
