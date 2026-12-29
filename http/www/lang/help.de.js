@@ -184,7 +184,8 @@ export const sections = [
             <h4>Voraussetzungen</h4>
             <ul>
                <li><b>ffmpeg</b> (mit ffprobe) auf dem epgd-Host – fehlt es, sagt der Player, welches Paket nötig ist.</li>
-               <li>Aufnahmen: das Videoverzeichnis des VDR muss auf dem epgd-Host erreichbar sein (lokal oder per NFS).</li>
+               <li>Aufnahmen: das Videoverzeichnis des VDR ist auf dem epgd-Host erreichbar (lokal oder per NFS) oder der VDR
+                   mit der Aufnahme läuft und liefert sie über den HTTP-Server seines Plugins <b>streamdev-server</b> (wie bei Live-TV).</li>
                <li>Live-TV: auf einem VDR läuft das Plugin <b>streamdev-server</b> mit eingeschaltetem <b>HTTP-Server</b>
                    (Standard-Port 3000) und der epgd-Host ist in <code>streamdevhosts.conf</code> freigegeben.
                    Das VTP-Protokoll (Port 2004) der streamdev-clients kann ffmpeg nicht lesen.

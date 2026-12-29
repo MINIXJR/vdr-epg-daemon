@@ -16,6 +16,11 @@
  * The playlist is a sliding window (timeshift of hlsLiveWindow segments), ffmpeg deletes
  * the old segments itself and isn't throttled (streamdev would drop the client).
  *
+ * Recordings which are not accessible on the epgd host are read from the HTTP server of
+ * streamdev-server on their VDR (it supports ranges, so ffmpeg can seek). To find and probe
+ * them needs some seconds -> by an own thread, epghttpd isn't blocked meanwhile, the browser
+ * asks again as long as the answer is 'pending'.
+ *
  * See the README file for copyright information and how to reach the author.
  *
  */
@@ -36,8 +41,15 @@
 #include <algorithm>
 #include <map>
 #include <mutex>
+#include <system_error>
+#include <thread>
 
+#include "lib/curl.h"
 #include "httpd.h"
+
+static const int streamdevPort {3000};       // default HTTP port of streamdev-server
+
+static int tcpPortOpen(const char* host, int port, int timeoutMs);
 
 //***************************************************************************
 // Find program in PATH
@@ -300,9 +312,510 @@ static int hasIdrFrames(const std::string& quotedInput)
 }
 
 //***************************************************************************
+// Port of the HTTP server of streamdev-server
+//   the one of the parameter epgd/liveStreamUrl (http://<host>[:<port>]/..) or the default
+//***************************************************************************
+
+static int streamdevHttpPort(const std::string& url)
+{
+   std::string host = url;
+   size_t pos = host.find("://");
+
+   if (pos == std::string::npos)
+      return streamdevPort;
+
+   host = host.substr(pos + 3);
+   host = host.substr(0, host.find('/'));
+   pos = host.rfind(':');
+
+   if (pos == std::string::npos || host.back() == ']')         // no port, IPv6 like [::1]
+      return streamdevPort;
+
+   int port = atoi(host.c_str() + pos + 1);
+
+   return port > 0 && port <= 65535 ? port : streamdevPort;
+}
+
+//***************************************************************************
+// Title of a recording like VDR shows it (cRecording::Title())
+//   'Folder/My_Show/2026-12-28.17.15.1-0.rec' -> '28.12.26 17:15 Folder~My Show'
+//   decode: with the characters encoded as '#XX' (VDR running with directory encoding)
+//***************************************************************************
+
+static std::string vdrRecordingTitle(const std::string& path, bool decode)
+{
+   size_t pos = path.rfind('/');
+   int year, month, day, hour, minute;
+   char date[50+TB];
+
+   if (pos == std::string::npos || sscanf(path.c_str() + pos + 1, "%4d-%02d-%02d.%02d.%02d", &year, &month, &day, &hour, &minute) != 5)
+      return "";
+
+   snprintf(date, sizeof(date), "%02d.%02d.%02d %02d:%02d ", day, month, year % 100, hour, minute);
+
+   // same as ExchangeChars() of VDR
+
+   std::string title = date;
+
+   for (size_t i = 0; i < pos; i++)
+   {
+      if (path[i] == '_')
+         title += ' ';
+      else if (path[i] == '/')
+         title += '~';
+      else if (path[i] == '~')
+         title += '/';
+      else if (decode && path[i] == '#' && i + 2 < pos && isxdigit((unsigned char)path[i+1]) && isxdigit((unsigned char)path[i+2])
+               && path.compare(i + 1, 2, "00") != 0)
+      {
+         title += (char)strtol(path.substr(i + 1, 2).c_str(), 0, 16);
+         i += 2;
+      }
+      else
+         title += path[i];
+   }
+
+   return title;
+}
+
+//***************************************************************************
+// Find a recording in the list of streamdev-server (recordings.rss)
+//   <title><number> <title of VDR></title> <link>http://<host>:<port>/<device>:<inode>.rec</link>
+//   -> '<device>:<inode>.rec' or empty if not found or not unique
+//***************************************************************************
+
+static std::string streamdevRecordingId(const std::string& rss, const std::string& title)
+{
+   auto trim = [](std::string s)
+   {
+      s.erase(s.find_last_not_of(" \t\r\n") + 1);
+      return s;
+   };
+
+   auto element = [&rss](const char* name, size_t from, size_t to)
+   {
+      std::string tag = std::string("<") + name + ">";
+      size_t start = rss.find(tag, from);
+      size_t end = start == std::string::npos ? start : rss.find(std::string("</") + name + ">", start);
+
+      return end == std::string::npos || end > to ? std::string() : rss.substr(start + tag.length(), end - start - tag.length());
+   };
+
+   const std::string wanted = trim(title);
+   std::string found;
+
+   for (size_t pos = rss.find("<item>"); pos != std::string::npos; )
+   {
+      size_t next = rss.find("<item>", pos + 1);
+      size_t end = next == std::string::npos ? rss.length() : next;
+      std::string t = element("title", pos, end);
+      std::string link = element("link", pos, end);
+
+      pos = next;
+      t = trim(t.substr(std::min(t.length(), t.find(' ') + 1)));             // without the number
+
+      if (t != wanted)
+      {
+         // streamdev-server doesn't escape the title, be prepared that it will
+
+         for (const auto& [from, to] : { std::pair<const char*,const char*>{"&lt;", "<"}, {"&gt;", ">"}, {"&quot;", "\""}, {"&apos;", "'"}, {"&amp;", "&"} })
+         {
+            for (size_t p = t.find(from); p != std::string::npos; p = t.find(from, p + 1))
+               t.replace(p, strlen(from), to);
+         }
+
+         if (t != wanted)
+            continue;
+      }
+
+      std::string id = link.substr(link.rfind('/') + 1);
+
+      if (id.length() <= 4 || id.compare(id.length() - 4, 4, ".rec") != 0
+          || id.find_first_not_of("0123456789abcdefABCDEF:") != id.length() - 4)
+         continue;
+
+      if (!found.empty() && found != id)
+         return "";
+
+      found = id;
+   }
+
+   return found;
+}
+
+//***************************************************************************
+// Probe Stream
+//   codecs of the first video and audio stream by ffprobe, file: path or URL
+//***************************************************************************
+
+struct StreamProbe
+{
+   std::string video, audio, fieldOrder;
+   int width {0};
+   int height {0};
+   int interlaced {no};
+   int noIdr {no};
+};
+
+static bool isUrl(const std::string& file)
+{
+   return file.compare(0, 7, "http://") == 0;
+}
+
+static int probeStream(const std::string& file, StreamProbe& probe)
+{
+   // the path is from the DB and may contain a "'" -> quote for the shell
+
+   std::string quoted = "'";
+
+   for (char c : file)
+      quoted += c == '\'' ? std::string("'\\''") : std::string(1, c);
+
+   quoted += "'";
+
+   std::string cmd = std::string(isUrl(file) ? "timeout 25 " : "") + "ffprobe -v error" + (isUrl(file) ? " -rw_timeout 15000000" : "") + " -probesize 5000000 -analyzeduration 3000000"
+      " -show_entries stream=codec_name,codec_type,width,height,field_order -of compact=p=0 " + quoted + " 2>/dev/null";
+
+   FILE* fp = popen(cmd.c_str(), "r");
+
+   if (!fp)
+      return fail;
+
+   char line[500+TB];
+
+   // one line per stream like "codec_name=h264|codec_type=video|width=1920|height=1080|field_order=tt"
+
+   while (fgets(line, sizeof(line), fp))
+   {
+      std::map<std::string,std::string> kv;
+
+      char* save {};
+
+      for (char* tok = strtok_r(line, "|\n", &save); tok; tok = strtok_r(nullptr, "|\n", &save))
+      {
+         if (char* eq = strchr(tok, '='))
+         {
+            *eq = 0;
+            kv[tok] = eq + 1;
+         }
+      }
+
+      if (kv["codec_type"] == "video" && probe.video.empty())
+      {
+         probe.video = kv["codec_name"];
+         probe.width = atoi(kv["width"].c_str());
+         probe.height = atoi(kv["height"].c_str());
+         probe.fieldOrder = kv["field_order"];
+      }
+      else if (kv["codec_type"] == "audio" && probe.audio.empty())
+         probe.audio = kv["codec_name"];
+   }
+
+   pclose(fp);
+
+   const std::string& order = probe.fieldOrder;
+
+   probe.interlaced = !order.empty() && order != "progressive" && order != "unknown";
+   probe.noIdr = probe.video == "h264" && !probe.interlaced && !hasIdrFrames(quoted);
+
+   return success;
+}
+
+//***************************************************************************
+// Remote Recordings
+//   recordings which are not accessible on this host, found and probed by an own thread
+//***************************************************************************
+
+struct RecordingSource
+{
+   std::string name;               // of the VDR
+   std::string ip;
+   std::string path;               // of the recording at this VDR
+};
+
+struct RemoteRecording
+{
+   bool done {false};
+   std::string url;                // empty -> failed, see reason
+   std::string reason;             // detached | streamdev | unknown | probe
+   std::string vdr;
+   StreamProbe probe;
+   time_t lastUse {0};
+};
+
+static const int remoteKeep {600};           // seconds to keep the result after the last use
+static const int remoteMaxThreads {2};       // streamdev-server drops the connections above its client limit
+
+static std::mutex remoteMutex;               // for the following ones
+static std::map<std::string,RemoteRecording> remoteRecordings;
+static int remoteThreads {0};
+static bool remoteStop {false};
+
+static RemoteRecording findRemoteRecording(const std::vector<RecordingSource>& sources, int port)
+{
+   RemoteRecording rec;
+
+   // the reason of the first VDR (the one which listed the recording) is the interesting one
+
+   auto failed = [&rec](const RecordingSource& source, const char* reason)
+   {
+      tell(eloInfo, "Recording '%s' not available by streamdev-server of VDR '%s' (%s)",
+           source.path.c_str(), source.name.c_str(), reason);
+
+      if (rec.reason.empty())
+      {
+         rec.reason = reason;
+         rec.vdr = source.name;
+      }
+   };
+
+   for (const auto& source : sources)
+   {
+      {
+         std::lock_guard<std::mutex> lock(remoteMutex);
+
+         if (remoteStop)
+            break;
+      }
+
+      if (!tcpPortOpen(source.ip.c_str(), port, 2000))
+      {
+         failed(source, "streamdev");
+         continue;
+      }
+
+      const std::string base = "http://" + (source.ip.find(':') != std::string::npos ? "[" + source.ip + "]" : source.ip)
+         + ":" + std::to_string(port) + "/";
+      MemoryStruct data;
+      cCurl curl;
+      int size {0};
+
+      if (curl.downloadFile((base + "recordings.rss").c_str(), size, &data, 20) != success || data.statusCode != 200)
+      {
+         failed(source, "streamdev");
+         continue;
+      }
+
+      const std::string rss(data.memory, strnlen(data.memory, data.size));
+      std::string id = streamdevRecordingId(rss, vdrRecordingTitle(source.path, true));
+
+      if (id.empty())
+         id = streamdevRecordingId(rss, vdrRecordingTitle(source.path, false));
+
+      if (id.empty())
+      {
+         failed(source, "unknown");
+         continue;
+      }
+
+      if (probeStream(base + id, rec.probe) != success || rec.probe.video.empty())
+      {
+         failed(source, "probe");
+         continue;
+      }
+
+      rec.url = base + id;
+      rec.vdr = source.name;
+      break;
+   }
+
+   return rec;
+}
+
+// result of the recording, starts the thread if there is none, returns no as long as it is pending
+
+static int remoteRecording(const std::string& key, const std::vector<RecordingSource>& sources, int port, RemoteRecording& rec)
+{
+   std::lock_guard<std::mutex> lock(remoteMutex);
+   const time_t now = time(0);
+
+   for (auto it = remoteRecordings.begin(); it != remoteRecordings.end(); )
+   {
+      if (it->second.done && now - it->second.lastUse > remoteKeep)
+         it = remoteRecordings.erase(it);
+      else
+         ++it;
+   }
+
+   auto it = remoteRecordings.find(key);
+
+   // the VDR of the URL isn't running anymore -> look for another one
+
+   if (it != remoteRecordings.end() && !it->second.url.empty()
+       && std::none_of(sources.begin(), sources.end(), [&it](const RecordingSource& s) { return s.name == it->second.vdr; }))
+   {
+      remoteRecordings.erase(it);
+      it = remoteRecordings.end();
+   }
+
+   if (it != remoteRecordings.end())
+   {
+      if (!it->second.done)
+         return no;
+
+      it->second.lastUse = now;
+      rec = it->second;
+
+      if (rec.url.empty())
+         remoteRecordings.erase(it);         // try it again with the next request
+
+      return yes;
+   }
+
+   if (remoteThreads >= remoteMaxThreads || remoteStop)
+      return no;
+
+   remoteRecordings[key].lastUse = now;
+   remoteThreads++;
+
+   try
+   {
+      std::thread([key, sources, port]()
+      {
+         RemoteRecording result = findRemoteRecording(sources, port);
+
+         std::lock_guard<std::mutex> lock(remoteMutex);
+         result.done = true;
+         result.lastUse = time(0);
+         remoteRecordings[key] = result;
+         remoteThreads--;
+      }).detach();
+   }
+   catch (const std::system_error& e)
+   {
+      tell(eloAlways, "Error: Can't start the thread to find a recording, %s", e.what());
+      remoteRecordings.erase(key);           // the browser asks again
+      remoteThreads--;
+   }
+
+   return no;
+}
+
+static void remoteProbe(const std::string& url, StreamProbe& probe)
+{
+   std::lock_guard<std::mutex> lock(remoteMutex);
+
+   for (const auto& r : remoteRecordings)
+   {
+      if (r.second.url == url)
+         probe = r.second.probe;
+   }
+}
+
+// don't wait for the timeouts of a VDR at exit
+
+static void stopRemoteRecordings()
+{
+   for (int i = 0; i < 30; i++)
+   {
+      {
+         std::lock_guard<std::mutex> lock(remoteMutex);
+         remoteStop = true;
+
+         if (!remoteThreads)
+            return;
+      }
+
+      usleep(100000);
+   }
+}
+
+//***************************************************************************
+// Sources of Recording
+//   the attached VDRs which can deliver the recording, at first the one which listed it,
+//   for a recording of the common recording folder (empty owner) also the others using it
+//***************************************************************************
+
+void cEpgHttpd::sourcesOfRecording(const char* uuid, const char* owner, const char* path, std::vector<RecordingSource>& sources)
+{
+   vdrDb->clear();
+
+   for (int f = selectVdrs->find(); f; f = selectVdrs->fetch())
+   {
+      const bool lister = vdrDb->hasValue("UUID", uuid);
+
+      if (!vdrDb->hasValue("STATE", "attached") || isEmpty(vdrDb->getStrValue("IP"))
+          || (!lister && (!isEmpty(owner) || !vdrDb->getIntValue("USECOMMONRECFOLDER"))))
+         continue;
+
+      sources.insert(lister ? sources.begin() : sources.end(),
+                     { vdrDb->getStrValue("NAME"), vdrDb->getStrValue("IP"), path });
+   }
+
+   selectVdrs->freeResult();
+}
+
+//***************************************************************************
+// Recording URL
+//   of streamdev-server on a VDR with the recording,
+//   returns ignore as long as it isn't known yet ('pending' in the answer)
+//***************************************************************************
+
+int cEpgHttpd::recordingUrl(const char* uuid, const char* owner, const std::string& path, std::string& url, json_t* obj)
+{
+   std::vector<RecordingSource> sources;
+   RemoteRecording rec;
+   std::string streamUrl;
+
+   // not by getParameter(), it would store the default and stop initLiveStreamUrl()
+
+   parametersDb->clear();
+   parametersDb->setValue("OWNER", "epgd");
+   parametersDb->setValue("NAME", "liveStreamUrl");
+
+   if (parametersDb->find())
+      streamUrl = parametersDb->getStrValue("VALUE");
+
+   parametersDb->reset();
+
+   const int port = streamdevHttpPort(streamUrl);
+
+   sourcesOfRecording(uuid, owner, path.c_str(), sources);
+
+   if (sources.empty())
+   {
+      rec.reason = "detached";
+
+      vdrDb->clear();
+      vdrDb->setValue("UUID", uuid);
+
+      if (vdrDb->find())
+         rec.vdr = vdrDb->getStrValue("NAME");
+
+      vdrDb->reset();
+   }
+
+   else if (!remoteRecording(std::string(uuid) + "/" + path, sources, port, rec))
+   {
+      json_object_set_new(obj, "pending", json_true());
+      return ignore;
+   }
+
+   if (rec.url.empty())
+   {
+      // the reason for the web interface
+
+      json_object_set_new(obj, "missing", json_string("recording"));
+      json_object_set_new(obj, "reason", json_string(rec.reason.c_str()));
+      json_object_set_new(obj, "vdr", json_string(rec.vdr.c_str()));
+      json_object_set_new(obj, "port", json_integer(port));
+
+      buildResponse(obj, MHD_HTTP_NOT_FOUND, "Files of recording '%s' not found on the epgd host and not available by VDR '%s' (%s)",
+                    path.c_str(), rec.vdr.c_str(), rec.reason.c_str());
+      return fail;
+   }
+
+   url = rec.url;
+
+   return success;
+}
+
+//***************************************************************************
 // Recording Files
 //   lookup the recording (md5path, starttime, owner) and its TS files
-//   (00001.ts, 00002.ts, ...) below the video directory of one of the VDRs
+//   (00001.ts, 00002.ts, ...) below the video directory of one of the VDRs,
+//   if not accessible on this host the URL at the VDR of the recording
+//   returns success, fail or ignore (still searching at the VDR, 'pending' in the answer)
 //***************************************************************************
 
 int cEpgHttpd::recordingFiles(MHD_Connection* tcp, std::vector<std::string>& files, json_t* obj)
@@ -314,7 +827,7 @@ int cEpgHttpd::recordingFiles(MHD_Connection* tcp, std::vector<std::string>& fil
    files.clear();
 
    if (isEmpty(md5path) || !starttime)
-      return buildResponse(obj, MHD_HTTP_NOT_FOUND, "Missing recording reference in request");
+      return buildResponse(obj, MHD_HTTP_NOT_FOUND, "Missing recording reference in request"), fail;
 
    if (strcasecmp(owner, "undefined") == 0)
       owner = "";
@@ -327,7 +840,7 @@ int cEpgHttpd::recordingFiles(MHD_Connection* tcp, std::vector<std::string>& fil
    if (!recordingListDb->find())
    {
       recordingListDb->reset();
-      return buildResponse(obj, MHD_HTTP_NOT_FOUND, "Recording '%s/%s/%ld' not found", md5path, owner, starttime);
+      return buildResponse(obj, MHD_HTTP_NOT_FOUND, "Recording '%s/%s/%ld' not found", md5path, owner, starttime), fail;
    }
 
    std::string path = recordingListDb->getStrValue("PATH");
@@ -335,7 +848,7 @@ int cEpgHttpd::recordingFiles(MHD_Connection* tcp, std::vector<std::string>& fil
    recordingListDb->reset();
 
    if (path.empty() || path.find("..") != std::string::npos)
-      return buildResponse(obj, MHD_HTTP_NOT_FOUND, "Invalid recording path '%s'", path.c_str());
+      return buildResponse(obj, MHD_HTTP_NOT_FOUND, "Invalid recording path '%s'", path.c_str()), fail;
 
    // video directories, the one of the recording's VDR first
 
@@ -383,7 +896,14 @@ int cEpgHttpd::recordingFiles(MHD_Connection* tcp, std::vector<std::string>& fil
       }
    }
 
-   return buildResponse(obj, MHD_HTTP_NOT_FOUND, "Files of recording '%s' not found on the epgd host", path.c_str());
+   std::string url;
+
+   int status = recordingUrl(vdrUuid.c_str(), owner, path, url, obj);
+
+   if (status == success)
+      files.push_back(url);
+
+   return status;
 }
 
 //***************************************************************************
@@ -409,74 +929,36 @@ int cEpgHttpd::doRecStreamInfo(MHD_Connection* tcp, json_t* obj)
       }
    }
 
-   if (recordingFiles(tcp, files, obj) != success)
-      return MHD_HTTP_NOT_FOUND;
+   int status = recordingFiles(tcp, files, obj);
 
-   // the path is from the DB and may contain a "'" -> quote for the shell
+   if (status != success)
+      return status == ignore ? MHD_HTTP_OK : MHD_HTTP_NOT_FOUND;
 
-   std::string quoted = "'";
+   StreamProbe probe;
 
-   for (char c : files[0])
-      quoted += c == '\'' ? std::string("'\\''") : std::string(1, c);
-
-   quoted += "'";
-
-   std::string cmd = "ffprobe -v error -probesize 5000000 -analyzeduration 3000000"
-      " -show_entries stream=codec_name,codec_type,width,height,field_order -of compact=p=0 " + quoted + " 2>/dev/null";
-
-   FILE* fp = popen(cmd.c_str(), "r");
-
-   if (!fp)
+   if (isUrl(files[0]))
+      remoteProbe(files[0], probe);
+   else if (probeStream(files[0], probe) != success)
       return buildResponse(obj, MHD_HTTP_INTERNAL_SERVER_ERROR, "Can't start ffprobe");
 
-   char line[500+TB];
-   std::string video, audio, fieldOrder;
-   int width {0}, height {0};
-
-   // one line per stream like "codec_name=h264|codec_type=video|width=1920|height=1080|field_order=tt"
-
-   while (fgets(line, sizeof(line), fp))
-   {
-      std::map<std::string,std::string> kv;
-
-      for (char* tok = strtok(line, "|\n"); tok; tok = strtok(nullptr, "|\n"))
-      {
-         if (char* eq = strchr(tok, '='))
-         {
-            *eq = 0;
-            kv[tok] = eq + 1;
-         }
-      }
-
-      if (kv["codec_type"] == "video" && video.empty())
-      {
-         video = kv["codec_name"];
-         width = atoi(kv["width"].c_str());
-         height = atoi(kv["height"].c_str());
-         fieldOrder = kv["field_order"];
-      }
-      else if (kv["codec_type"] == "audio" && audio.empty())
-         audio = kv["codec_name"];
-   }
-
-   pclose(fp);
+   const std::string& video = probe.video;
+   const int interlaced = probe.interlaced;
+   const int noIdr = probe.noIdr;
 
    // interlaced H.264 (e.g. 1080i with field pictures) can't be played by the browsers
    //   if just copied and MPEG-2 (SD) not at all -> deinterlace and encode the video,
    //   other formats (e.g. UHD H.265) are not supported (encoding too slow)
 
    StreamEncoding enc = streamEncoding(this);
-   int interlaced = !fieldOrder.empty() && fieldOrder != "progressive" && fieldOrder != "unknown";
-   int noIdr = video == "h264" && !interlaced && !hasIdrFrames(quoted);
    int transcode = video == "mpeg2video" || (video == "h264" && (interlaced || noIdr))
-      || (enc.maxHeight > 0 && height > enc.maxHeight);
+      || (enc.maxHeight > 0 && probe.height > enc.maxHeight);
    int playable = video == "h264" || video == "mpeg2video";
 
    json_object_set_new(obj, "video", json_string(video.c_str()));
-   json_object_set_new(obj, "audio", json_string(audio.c_str()));
-   json_object_set_new(obj, "width", json_integer(width));
-   json_object_set_new(obj, "height", json_integer(height));
-   json_object_set_new(obj, "fieldorder", json_string(fieldOrder.c_str()));
+   json_object_set_new(obj, "audio", json_string(probe.audio.c_str()));
+   json_object_set_new(obj, "width", json_integer(probe.width));
+   json_object_set_new(obj, "height", json_integer(probe.height));
+   json_object_set_new(obj, "fieldorder", json_string(probe.fieldOrder.c_str()));
    json_object_set_new(obj, "interlaced", json_boolean(interlaced));
    json_object_set_new(obj, "noidr", json_boolean(noIdr));
    json_object_set_new(obj, "encoder", json_string(transcode ? enc.encoder.c_str() : "copy"));
@@ -682,6 +1164,9 @@ void cEpgHttpd::loadHlsPath()
 
 void cEpgHttpd::hlsHousekeeping(int all)
 {
+   if (all)
+      stopRemoteRecordings();
+
    std::lock_guard<std::mutex> lock(hlsMutex);
    time_t now = time(0);
 
@@ -816,13 +1301,15 @@ int cEpgHttpd::doRecHlsStart(MHD_Connection* tcp, json_t* obj)
 {
    std::vector<std::string> files;
 
-   if (recordingFiles(tcp, files, obj) != success)
-      return MHD_HTTP_NOT_FOUND;
+   int status = recordingFiles(tcp, files, obj);
+
+   if (status != success)
+      return status == ignore ? MHD_HTTP_OK : MHD_HTTP_NOT_FOUND;
 
    int start = std::max(0, getIntParameter(tcp, "start", 0));
    int transcode = getIntParameter(tcp, "transcode", 0);
 
-   std::string input = "concat:";
+   std::string input = isUrl(files[0]) ? "" : "concat:";
 
    for (size_t i = 0; i < files.size(); i++)
       input += (i ? "|" : "") + files[i];
@@ -852,6 +1339,11 @@ int cEpgHttpd::doRecHlsStart(MHD_Connection* tcp, json_t* obj)
 
    for (const auto& a : encIn)
       argv.push_back(a.c_str());
+
+   // a paused ffmpeg (see throttle) may lose the connection to the VDR, continue at the same position
+
+   if (isUrl(files[0]))
+      argv.insert(argv.end(), { "-rw_timeout", "15000000", "-reconnect", "1", "-reconnect_on_network_error", "1", "-reconnect_delay_max", "10" });
 
    argv.insert(argv.end(), { "-ss", ss.c_str(), "-i", input.c_str(), "-map", "0:v:0", "-map", "0:a:0?" });
 
@@ -933,7 +1425,6 @@ void cEpgHttpd::initLiveStreamUrl()
 {
    static time_t lastCheck {0};
    static bool finished {false};
-   const int streamdevPort {3000};
 
    if (finished || !parametersDb || !selectVdrs || time(0) - lastCheck < 5*tmeSecondsPerMinute)
       return;

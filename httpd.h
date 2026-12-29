@@ -83,6 +83,8 @@ class cWebTools
 // EPG Http Daemon
 //***************************************************************************
 
+struct RecordingSource;
+
 class cEpgHttpd : public cFrame, public cWebTools, public cSystemNotification
 {
    public:
@@ -152,6 +154,8 @@ class cEpgHttpd : public cFrame, public cWebTools, public cSystemNotification
       int doDeleteRecording(MHD_Connection* tcp, json_t* obj);
       int doRecStreamInfo(MHD_Connection* tcp, json_t* obj);
       int recordingFiles(MHD_Connection* tcp, std::vector<std::string>& files, json_t* obj);
+      int recordingUrl(const char* uuid, const char* owner, const std::string& path, std::string& url, json_t* obj);
+      void sourcesOfRecording(const char* uuid, const char* owner, const char* path, std::vector<RecordingSource>& sources);
       int doRecHlsStart(MHD_Connection* tcp, json_t* obj);
       int doLiveHlsStart(MHD_Connection* tcp, json_t* obj);
       int doRecHlsState(MHD_Connection* tcp, json_t* obj);

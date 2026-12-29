@@ -400,7 +400,9 @@ ffmpeg on the epgd host converts the video to HLS (segments below `/var/tmp/epgh
 the browsers play it with hls.js or natively (Safari / iOS).
 
 - **Recordings:** button *Im Browser abspielen* in the event details of a recording.
-  The video directory of the VDR must be accessible on the epgd host (local or NFS).
+  The video directory of the VDR must be accessible on the epgd host (local or NFS). If it isn't, the
+  recording is read from the HTTP server of streamdev-server on the VDR which lists it. This VDR must be
+  running, the port is the one of `liveStreamUrl` (default 3000), the other requirements are those of live TV.
 
 - **Live TV:** button *Live* at running events (event details, tiles of the program page, info panel
   of the timeline), 30 minutes timeshift. Needs the plugin streamdev-server on a VDR with its

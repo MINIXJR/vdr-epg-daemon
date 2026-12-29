@@ -31,10 +31,27 @@ const hms = (s) => {
 };
 
 // missing dependency on the epgd host -> { missing, package, host, neededfor }
+// recording not accessible -> { missing: 'recording', reason, vdr, port }
 
 function missingText(d) {
    if (!d?.missing)
       return null;
+
+   if (d.missing === 'recording') {
+      const at = 'Die Aufnahme ist auf dem epgd-Server nicht erreichbar und der VDR »' + (d.vdr || '?') + '« ';
+
+      if (d.reason === 'detached')
+         return at + 'läuft gerade nicht.';
+
+      if (d.reason === 'streamdev')
+         return at + 'liefert die Liste seiner Aufnahmen nicht (Port ' + (d.port || '?') + ').'
+            + ' Abhilfe: dort den HTTP-Server des Plugins streamdev-server einschalten und den epgd-Host in der streamdevhosts.conf freigeben.';
+
+      if (d.reason === 'probe')
+         return at + 'liefert sie nicht lesbar über seinen streamdev-server.';
+
+      return at + 'hat sie nicht (eindeutig) in der Aufnahmenliste seines streamdev-server.';
+   }
 
    const where = 'Auf dem epgd-Server »' + (d.host || '?') + '«';
 
@@ -48,11 +65,30 @@ function missingText(d) {
       + ' Abhilfe: Paket »' + (d.package || 'ffmpeg') + '« installieren, danach ist kein Neustart nötig.';
 }
 
+// ask again as long as the server is still searching the recording at its VDR,
+//   returns null if cancelled meanwhile
+
+async function getRecording(url, cancelled = () => false) {
+   for (let i = 0; i < 240; i++) {
+      const res = await get(url);
+
+      if (!res.pending)
+         return res;
+
+      await sleep(500);
+
+      if (cancelled())
+         return null;
+   }
+
+   throw new Error('Der VDR mit der Aufnahme antwortet nicht.');
+}
+
 export async function playRecording(r) {
    const ref = { md5path: r.md5path, starttime: r.starttime, owner: r.owner || '' };
    let info;
 
-   try { info = await busy(get('data/recstreaminfo?' + qs(ref))); }
+   try { info = await busy(getRecording('data/recstreaminfo?' + qs(ref))); }
    catch (e) { return alertBox(missingText(e.data) || e.message || String(e), 'Abspielen nicht möglich'); }
 
    if (!info.playable) {
@@ -137,7 +173,10 @@ export async function playRecording(r) {
       message('Stream wird vorbereitet …');
 
       try {
-         const res = await get('data/rechlsstart?' + qs({ ...ref, start: offset, transcode: info.transcode ? 1 : 0 }));
+         const res = await getRecording('data/rechlsstart?' + qs({ ...ref, start: offset, transcode: info.transcode ? 1 : 0 }), () => my !== gen || closed);
+
+         if (!res)
+            return;
 
          if (my !== gen || closed)
             return get('data/rechlsstop?id=' + res.id).catch(() => {});
