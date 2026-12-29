@@ -2490,7 +2490,7 @@ int cEpgHttpd::triggerVdr(const char* ip, unsigned int port, const char* trg,
    {
       int code = cl.receive(&result);
 
-      if (code != 900)
+      if (code != (isEmpty(plug) ? 250 : 900))       // 900 is the reply of the plugin, 250 the one of VDR
       {
          status = fail;
 
