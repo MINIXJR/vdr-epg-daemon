@@ -204,7 +204,18 @@ async function saveSearch(asCopy = false) {
                   pg.$savedSel.val(st?.id ?? '');
                   renderActions(true);
                }
-               catch (e) { toastError(e); }
+               catch (e) {
+                  toastError(e);
+
+                  if (e.status === 409 && pg) {         // deleted meanwhile -> the shown list is outdated
+                     $d[0].close();
+                     pg.current = null;
+                     await loadSavedList('');
+
+                     if (pg)
+                        renderActions(true);
+                  }
+               }
             })();
 
             return false;

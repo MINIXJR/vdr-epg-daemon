@@ -1589,6 +1589,11 @@ int cEpgHttpd::storeSearchTimer(json_t* jInData, json_t* response)
       return buildResponse(response, MHD_HTTP_OK, "deleted");
    }
 
+   // deleted meanwhile (the row is kept), storing the outdated data would activate it again
+
+   if (!insert && searchtimerDb->hasValue("STATE", "D"))
+      return buildResponse(response, MHD_HTTP_CONFLICT, "Der Suchtimer '%s' wurde inzwischen gelöscht", name);
+
    const char* specialfields = "STATE:NAME:HITS:SOURCE:ACTIVE:SEARCHMODE:SEARCHFIELDS:NAMINGMODE:VDRUUID:MODSP:LASTRUN";
 
    for (int i = 0; i < def->fieldCount(); i++)

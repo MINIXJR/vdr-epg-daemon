@@ -787,7 +787,12 @@ export async function openSearchTimerDialog(t = {}) {
          changed();
          $d[0].close();
       }
-      catch (e) { toastError(e); }
+      catch (e) {
+         toastError(e);
+
+         if (e.status === 409)                       // deleted meanwhile -> the shown search timers are outdated
+            $(window).trigger('timers:changed');
+      }
    }
 
    const buttons = [];
