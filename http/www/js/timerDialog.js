@@ -36,6 +36,8 @@ function changed(msg = tr.dataSaved) {
    $(window).trigger('timers:changed');
 }
 
+// resolves to false if the event has a timer meanwhile and the user doesn't want another one
+
 export async function saveTimer(data) {
    try {
       await postResult('data/save-timer', data);
@@ -44,11 +46,21 @@ export async function saveTimer(data) {
       if (e.status !== 409)
          throw e;
 
-      $(window).trigger('timers:changed');      // deleted, moved or taken meanwhile -> the shown timers are outdated
-      throw new Error(trt.timerGone);
+      $(window).trigger('timers:changed');      // the shown timers are outdated
+
+      if (e.data?.vdruuid === undefined)        // deleted, moved or taken meanwhile
+         throw new Error(trt.timerGone);
+
+      const vdr = state.vdrs[e.data?.vdruuid]?.name || 'Auto';
+
+      if (!await confirmBox(trt.timerExists.replace('$vdr$', () => vdr)))
+         return false;
+
+      await postResult('data/save-timer', { ...data, force: 1 });
    }
 
    changed();
+   return true;
 }
 
 function confirmText(count) {
@@ -450,7 +462,7 @@ export async function openTimerDialog(t = {}) {
    buttons.push({ text: tr.cancel });
    buttons.push({ text: tr.save, primary: true, click: ($d) => {
       const data = getData();
-      data && saveTimer(data).then(() => $d[0].close(), toastError);
+      data && saveTimer(data).then((saved) => saved && $d[0].close(), toastError);
       return false;
    } });
 

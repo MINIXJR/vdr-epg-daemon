@@ -196,6 +196,7 @@ class cEpgHttpd : public cFrame, public cWebTools, public cSystemNotification
 
       // tools
 
+      int findTimerOfEvent(int timerid, const char* type, const char* vdruuid);
       int modifyCreateTimer(cDbRow* timerRow);
       void fillDoneFromEvent(char state, const char* channelname);
       int updateDoneCache();

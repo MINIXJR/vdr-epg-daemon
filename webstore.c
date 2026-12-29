@@ -955,6 +955,17 @@ int cEpgHttpd::storeTimerJob(json_t* jInData, json_t* response)
                                  useeventsDb->getStrValue("CHANNELID"));
          }
 
+         // 'new' timer (or new type) but the event has one meanwhile (e.g. of a search timer)? Only by request ('force')
+
+         if (!getIntFromJson(jInData, "force", no) &&
+             findTimerOfEvent(timerid, type, getStringFromJson(jInData, "vdruuid", "any")))
+         {
+            json_object_set_new(response, "vdruuid", json_string(timerDb->getStrValue("VDRUUID")));
+            selectEvent->freeResult();
+            return buildResponse(response, MHD_HTTP_CONFLICT, "Für die Sendung gibt es bereits einen Timer (%ld)",
+                                 timerDb->getIntValue("ID"));
+         }
+
          // in case of a 'new' event based timer add it to timersdone table (if desired)
 
          long int manualTimer2Done;
@@ -1062,6 +1073,50 @@ int cEpgHttpd::storeTimerJob(json_t* jInData, json_t* response)
    selectEvent->freeResult();
 
    return buildResponse(response, MHD_HTTP_OK, "stored");
+}
+
+//***************************************************************************
+// Find Timer Of Event
+//  - planned or running timer of the actual event (useeventsDb) with the same
+//    type, on success its values are in timerDb
+//  - switch timers only at the same VDR, each VDR may switch to the event
+//  - nothing if 'timerid' is a timer which keeps its type (modify or move)
+//***************************************************************************
+
+int cEpgHttpd::findTimerOfEvent(int timerid, const char* type, const char* vdruuid)
+{
+   int found;
+
+   if (timerid != na)
+   {
+      timerDb->clear();
+      timerDb->setValue("ID", timerid);
+      found = selectTimerById->find();
+      selectTimerById->freeResult();
+
+      if (!found || timerDb->hasCharValue("TYPE", ttView) == (*type == ttView))
+         return no;
+   }
+
+   timerDb->clear();
+   timerDb->setValue("EVENTID", useeventsDb->getIntValue("USEID"));
+   timerDb->setValue("CHANNELID", useeventsDb->getStrValue("CHANNELID"));
+
+   for (found = selectTimerByEventId->find(); found; found = selectTimerByEventId->fetch())
+   {
+      if (timerDb->hasCharValue("STATE", tsFinished) || timerDb->hasCharValue("ACTION", taReject))
+         continue;
+
+      if (timerDb->hasCharValue("TYPE", ttView) != (*type == ttView))
+         continue;
+
+      if (*type != ttView || timerDb->hasValue("VDRUUID", vdruuid))
+         break;
+   }
+
+   selectTimerByEventId->freeResult();
+
+   return found;
 }
 
 //***************************************************************************
