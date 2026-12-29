@@ -38,7 +38,17 @@ function changed(msg = tr.dataSaved) {
 }
 
 export async function saveTimer(data) {
-   await postResult('data/save-timer', data);
+   try {
+      await postResult('data/save-timer', data);
+   }
+   catch (e) {
+      if (e.status !== 409)
+         throw e;
+
+      $(window).trigger('timers:changed');      // deleted, moved or taken meanwhile -> the shown timers are outdated
+      throw new Error(trt.timerGone);
+   }
+
    changed();
 }
 

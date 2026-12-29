@@ -95,6 +95,7 @@ export default {
             prio: "Priorität",
             inactive: "Inaktiv",
             timerInactive: "deaktiviert",
+            timerGone: "Der Timer wurde inzwischen gelöscht, verschoben oder von einem VDR übernommen",
             newTimer: "Neuen Timer anlegen",
             namingMode: "Ermittlung des Dateinamens",
             namingModes: ["VDR", "Auto", "Constable", "Serie", "Kategorisiert", "Usermode", "Template"],
