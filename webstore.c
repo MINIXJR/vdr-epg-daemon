@@ -1050,7 +1050,11 @@ int cEpgHttpd::storeTimerJob(json_t* jInData, json_t* response)
       getFieldFromJson(jInData, &timerRow, "DIRECTORY");
       getFieldFromJson(jInData, &timerRow, "TYPE");
 
-      modifyCreateTimer(&timerRow);
+      if (modifyCreateTimer(&timerRow) == ignore)
+      {
+         selectEvent->freeResult();
+         return buildResponse(response, MHD_HTTP_CONFLICT, "Timer (%d) was deleted, moved or taken by a VDR meanwhile", timerid);
+      }
    }
 
    triggerVdrs("TIMERJOB", "epg2vdr");
@@ -1064,6 +1068,7 @@ int cEpgHttpd::storeTimerJob(json_t* jInData, json_t* response)
 // Modify Timer (copy paste from cMenuDb of epg2vdr)
 //
 //    - timerRow contains the new/modified values
+//    - returns 'ignore' (nothing changed) if the timer to modify doesn't exist (anymore)
 //***************************************************************************
 
 int cEpgHttpd::modifyCreateTimer(cDbRow* timerRow)
@@ -1093,10 +1098,26 @@ int cEpgHttpd::modifyCreateTimer(cDbRow* timerRow)
          tell(eloWarning, "Timer (%d) at vdr '%s' not found, aborting modify request!",
               timerid, timerDb->getStrValue("VDRUUID"));
 
-         return fail;
+         return ignore;
       }
 
       // found and all values are loaded!
+
+      selectTimerById->freeResult();
+
+      // already deleted, to be deleted by its VDR (e.g. by a move) or an 'any' timer taken by a VDR?
+      //   The request is based on outdated data, a 'move' would create one more timer each time
+
+      if (timerDb->hasCharValue("STATE", tsDeleted) || timerDb->hasCharValue("STATE", tsIgnore) ||
+          timerDb->hasCharValue("ACTION", taDelete) || timerDb->hasCharValue("ACTION", taReject))
+      {
+         connection->commit();
+
+         tell(eloWarning, "Timer (%d) at vdr '%s' is already deleted or taken by a VDR, aborting modify request!",
+              timerid, timerDb->getStrValue("VDRUUID"));
+
+         return ignore;
+      }
 
       // move to another vdr?
 
