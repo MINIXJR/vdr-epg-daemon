@@ -1565,7 +1565,7 @@ int cEpgHttpd::doEvent(MHD_Connection* tcp, json_t* obj, MemoryStruct* data)
    // the 'done' state (recorded / planned) is part of the event as well
 
    updateDoneCache();
-   data->modTime = std::max(data->modTime, (time_t)doneCacheUpdSp);
+   data->modTime = std::max({ data->modTime, (time_t)doneCacheUpdSp, doneCacheNoRepeatTime });
 
    // the picture may be replaced without changing the event (channelmap merge 3),
    //  so its reference has to be part of the modification time as well
@@ -2057,6 +2057,8 @@ int cEpgHttpd::doDoneTimer(MHD_Connection* tcp, json_t* obj)
 //     repeat check by 'title' and 'folge' (comptitle / compshorttext or the
 //     episode names). Events without shorttext match only for movies,
 //     beside that the airing itself (channel and start time) matches always.
+//     Entries of search timers without repeat check count for the airing only,
+//     those are recorded each time and often share a common shorttext.
 //***************************************************************************
 
 static std::string doneCompShort(const char* title, const char* shorttext)
@@ -2115,8 +2117,24 @@ int cEpgHttpd::updateDoneCache()
 
    selectDoneVersion->freeResult();
 
-   if (count == doneCacheCount && updsp == doneCacheUpdSp)
+   // the search timers without repeat check
+
+   std::set<long> noRepeat;
+
+   searchtimerDb->clear();
+
+   for (int f = selectNoRepeatCheck->find(); f; f = selectNoRepeatCheck->fetch())
+      noRepeat.insert(searchtimerDb->getIntValue("ID"));
+
+   selectNoRepeatCheck->freeResult();
+
+   if (count == doneCacheCount && updsp == doneCacheUpdSp && noRepeat == doneCacheNoRepeat)
       return success;
+
+   if (doneCacheCount == na || noRepeat != doneCacheNoRepeat)
+      doneCacheNoRepeatTime = time(0);
+
+   doneCacheNoRepeat = noRepeat;
 
    doneCache.clear();
    timersDoneDb->clear();
@@ -2126,9 +2144,10 @@ int cEpgHttpd::updateDoneCache()
       std::vector<std::string> keys;
       char state = timersDoneDb->getStrValue("STATE")[0];
 
-      doneKeysOf(timersDoneDb->getStrValue("COMPTITLE"), timersDoneDb->getStrValue("EPISODECOMPSHORTNAME"),
-                 timersDoneDb->getStrValue("COMPSHORTTEXT"), timersDoneDb->getStrValue("EPISODECOMPPARTNAME"),
-                 keys);
+      if (!doneCacheNoRepeat.count(timersDoneDb->getIntValue("AUTOTIMERID")))
+         doneKeysOf(timersDoneDb->getStrValue("COMPTITLE"), timersDoneDb->getStrValue("EPISODECOMPSHORTNAME"),
+                    timersDoneDb->getStrValue("COMPSHORTTEXT"), timersDoneDb->getStrValue("EPISODECOMPPARTNAME"),
+                    keys);
 
       keys.push_back(doneAiringKey(timersDoneDb->getStrValue("CHANNELID"), timersDoneDb->getIntValue("STARTTIME")));
 

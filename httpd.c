@@ -1011,7 +1011,7 @@ int cEpgHttpd::initDb()
 
    status += selectPendingTimerActions->prepare();
 
-   // select comptitle, compshorttext, episodecompshortname, episodecomppartname, state, channelid, starttime
+   // select comptitle, compshorttext, episodecompshortname, episodecomppartname, state, channelid, starttime, autotimerid
    //   from timersdone
    //   where state in ('R','Q','C')
 
@@ -1025,6 +1025,7 @@ int cEpgHttpd::initDb()
    selectDoneKeys->bind("STATE", cDBS::bndOut, ", ");
    selectDoneKeys->bind("CHANNELID", cDBS::bndOut, ", ");
    selectDoneKeys->bind("STARTTIME", cDBS::bndOut, ", ");
+   selectDoneKeys->bind("AUTOTIMERID", cDBS::bndOut, ", ");
    selectDoneKeys->build(" from %s where %s in ('%c','%c','%c')", timersDoneDb->TableName(),
                          timersDoneDb->getField("STATE")->getDbName(),
                          tdsRecordingDone, tdsTimerRequested, tdsTimerCreated);
@@ -1042,6 +1043,19 @@ int cEpgHttpd::initDb()
    selectDoneVersion->build(") from %s", timersDoneDb->TableName());
 
    status += selectDoneVersion->prepare();
+
+   // select id
+   //   from searchtimers
+   //   where ifnull(repeatfields, 0) = 0
+
+   selectNoRepeatCheck = new cDbStatement(searchtimerDb);
+
+   selectNoRepeatCheck->build("select ");
+   selectNoRepeatCheck->bind("ID", cDBS::bndOut);
+   selectNoRepeatCheck->build(" from %s where ifnull(%s, 0) = 0", searchtimerDb->TableName(),
+                              searchtimerDb->getField("REPEATFIELDS")->getDbName());
+
+   status += selectNoRepeatCheck->prepare();
 
    // select channelname
    //    from channelmap
@@ -1390,6 +1404,7 @@ int cEpgHttpd::exitDb()
    delete selectPendingTimerActions; selectPendingTimerActions = 0;
    delete selectDoneKeys;            selectDoneKeys = 0;
    delete selectDoneVersion;         selectDoneVersion = 0;
+   delete selectNoRepeatCheck;       selectNoRepeatCheck = 0;
    delete selectActiveVdrs;          selectActiveVdrs = 0;
    delete selectRecordingDirs;       selectRecordingDirs = 0;
    delete selectRecordingByPath;     selectRecordingByPath = 0;

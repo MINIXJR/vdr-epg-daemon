@@ -322,6 +322,7 @@ class cEpgHttpd : public cFrame, public cWebTools, public cSystemNotification
       cDbStatement* selectPendingTimerActions {};
       cDbStatement* selectDoneKeys {};
       cDbStatement* selectDoneVersion {};
+      cDbStatement* selectNoRepeatCheck {};
       cDbStatement* selectMovie {};
       cDbStatement* selectMovieActors {};
       cDbStatement* selectMovieMedia {};
@@ -359,6 +360,8 @@ class cEpgHttpd : public cFrame, public cWebTools, public cSystemNotification
       std::map<std::string,char> doneCache;
       long doneCacheCount {na};
       long doneCacheUpdSp {na};
+      std::set<long> doneCacheNoRepeat;      // search timers without repeat check
+      time_t doneCacheNoRepeatTime {0};      // of the last change of them
 
       // just pointer to the values of cDbTable instances. Don't free them ;)
 
