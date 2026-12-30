@@ -1873,6 +1873,7 @@ void cEpgd::loop()
 
                   cSystemNotification::startNotifyThread(5*tmeSecondsPerMinute);
                   procMergeEpg->call(eloInfo);
+                  hideReplacedEvents();
                   cSystemNotification::stopNotifyThread();
 
                   connection->commit();
@@ -1953,6 +1954,7 @@ void cEpgd::loop()
       {
          cSystemNotification::startNotifyThread(5*tmeSecondsPerMinute);
          procMergeEpg->call();
+         hideReplacedEvents();
          cSystemNotification::stopNotifyThread();
       }
 
@@ -2141,6 +2143,45 @@ int cEpgd::downloadFile(const char* url, int& size, MemoryStruct* data, int time
 {
    cSystemNotification::check();
    return curl.downloadFile(url, size, data, timeout, userAgent);
+}
+
+//***************************************************************************
+// Hide Replaced Events
+//  - if the source of a channel is changed its events are deleted, but not the ones in useevents. They
+//    stay visible beside the events of the new source, and the search timers create a second timer for
+//    each broadcast if the texts of the sources differ
+//  - hide an old event as soon as an existing event covers its middle, not before. Otherwise
+//    its timer would be removed if the new source isn't loaded yet or doesn't reach that far
+//  - marked as deleted instead of deleting it, the VDRs load only the changes
+//***************************************************************************
+
+int cEpgd::hideReplacedEvents()
+{
+   // 'covered' is the latest end of the existing events which start before the middle of the old one.
+   // A window function, a subquery for each old event takes several seconds
+
+   int status = connection->query("%s",
+      "update useevents o inner join ( "
+      " select w.cnt_source, w.cnt_channelid, w.cnt_eventid "
+      "  from (select v.*, max(if(v.gone, null, v.cnt_starttime + v.cnt_duration)) "
+      "           over (partition by v.cnt_channelid order by if(v.gone, v.middle, v.cnt_starttime), v.gone rows unbounded preceding) covered "
+      "         from (select u.cnt_source, u.cnt_channelid, u.cnt_eventid, u.cnt_useid, u.cnt_starttime, u.cnt_duration, "
+      "                   u.cnt_starttime + u.cnt_duration div 2 middle, e.eventid is null gone "
+      "                 from useevents u left join events e on e.eventid = u.cnt_eventid and e.channelid = u.cnt_channelid and e.source = u.cnt_source "
+      "                 where u.cnt_updflg in ('A','L','P') and u.cnt_starttime + u.cnt_duration > unix_timestamp()) v) w "
+      "  where w.gone and w.covered > w.middle "
+      "   and not exists (select 1 from useevents s "
+      "    inner join events x on x.eventid = s.cnt_eventid and x.channelid = s.cnt_channelid and x.source = s.cnt_source "
+      "    where s.cnt_useid = w.cnt_useid and s.cnt_updflg in ('A','L','P')) "
+      " ) r on o.cnt_source = r.cnt_source and o.cnt_channelid = r.cnt_channelid and o.cnt_eventid = r.cnt_eventid "
+      " set o.cnt_updflg = 'D', o.all_updsp = unix_timestamp() ");
+
+   long count = status == success ? (long)mysql_affected_rows(connection->getMySql()) : 0;
+
+   if (count > 0)
+      tell(eloInfo, "Hid %ld events of the former source of a channel, replaced by the ones of the actual source", count);
+
+   return status;
 }
 
 //***************************************************************************
