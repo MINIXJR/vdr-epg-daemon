@@ -237,7 +237,13 @@ int cSearchTimer::initDb()
 
    // select *
    //    from timers where
-   //     eventid = ?
+   //     eventid = ? and not (ifnull(state, '') in ('D','-') and (ifnull(doneid, 0) > 0 or ifnull(autotimerid, 0) > 0)
+   //               and not exists (select 1 from timersdone d where d.id = timers.doneid))
+   //
+   // a deleted timer without done entry must not block the event: the user has deleted the entry too,
+   //   with the timer or later in the history, to release the broadcast for the search timers. '-' is the
+   //   rest of a timer for 'any' VDR, the VDR which took it has its own row. Timers which never had a
+   //   done entry (e.g. created at the VDR) aren't released by deleting them
 
    selectRPTimerByEvent = new cDbStatement(timerDb);
 
@@ -245,6 +251,12 @@ int cSearchTimer::initDb()
    selectRPTimerByEvent->bindAllOut();
    selectRPTimerByEvent->build(" from %s where ", timerDb->TableName());
    selectRPTimerByEvent->bind("EVENTID", cDBS::bndIn | cDBS::bndSet);
+   selectRPTimerByEvent->build(" and not (ifnull(%s, '') in ('%c','%c') and (ifnull(%s, 0) > 0 or ifnull(%s, 0) > 0)",
+                               timerDb->getField("STATE")->getDbName(), tsDeleted, tsIgnore,
+                               timerDb->getField("DONEID")->getDbName(), timerDb->getField("AUTOTIMERID")->getDbName());
+   selectRPTimerByEvent->build(" and not exists (select 1 from %s d where d.%s = %s.%s))",
+                               timersDoneDb->TableName(), timersDoneDb->getField("ID")->getDbName(),
+                               timerDb->TableName(), timerDb->getField("DONEID")->getDbName());
    status += selectRPTimerByEvent->prepare();
 
    // select *
