@@ -104,6 +104,7 @@ class cSearchTimer
 
       cDbStatement* prepareSearchStatement(cDbRow* searchTimer, long useid = 0);
       int matchCriterias(cDbRow* searchTimer, cDbRow* event);
+      bool hasTimerOfAiring();
       std::string matchKey();
       int isAlreadyDone(int repeatfields, json_t* obj = 0, int silent = no, long ignoreId = 0);
       int isAlreadyDone(int repeatfields, json_t* obj, int silent, long ignoreId, bool corrected);
@@ -165,6 +166,7 @@ class cSearchTimer
       // cDbStatement* selectActiveVdrs {};
       cDbStatement* selectAllTimer {};
       cDbStatement* selectRPTimerByEvent {};
+      cDbStatement* selectTimerByAiring {};
       cDbStatement* selectTimerByEventId {};
       cDbStatement* selectVdrDevices {};
       cDbStatement* selectAllVdrs {};

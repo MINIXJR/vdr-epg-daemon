@@ -34,6 +34,10 @@ const int missedMinTime {30 * tmeSecondsPerMinute};       // after the end of th
 
 const int recheckMinTime {30 * tmeSecondsPerMinute};
 
+// info of timers removed by epgd since their event has left the EPG, not by the user
+
+static const char* infoEventGone = "removed, the event is no longer in the EPG";
+
 //***************************************************************************
 //
 //***************************************************************************
@@ -94,6 +98,7 @@ cSearchTimer::cSearchTimer(cFrame* aParent)
    selectActiveSearchtimers = 0;
    selectSearchtimerMaxModSp = 0;
    selectAllTimer = 0;
+   selectTimerByAiring = 0;
    selectRPTimerByEvent = 0;
    selectTimerByEventId = 0;
    selectVdrDevices = 0;
@@ -275,7 +280,7 @@ int cSearchTimer::initDb()
 
    // select *
    //    from timers where
-   //     eventid = ? and not ((state = 'D' or action = 'T') and ifnull(info, '') = infoRechecked)
+   //     eventid = ? and not ((state = 'D' or action = 'T') and ifnull(info, '') in (infoRechecked, infoEventGone))
    //      and not (ifnull(state, '') = 'E' and ifnull(action, '') = 'F' and ifnull(retrys, 0) <= maxRetrys
    //               and ifnull(source, '') = 'epgd' and ifnull(active, 0) = 1 and day is null)
    //
@@ -290,10 +295,10 @@ int cSearchTimer::initDb()
    selectRPTimerByEvent->bindAllOut();
    selectRPTimerByEvent->build(" from %s where ", timerDb->TableName());
    selectRPTimerByEvent->bind("EVENTID", cDBS::bndIn | cDBS::bndSet);
-   selectRPTimerByEvent->build(" and not ((%s = '%c' or %s = '%c') and ifnull(%s, '') = '%s')",
+   selectRPTimerByEvent->build(" and not ((%s = '%c' or %s = '%c') and ifnull(%s, '') in ('%s','%s'))",
                                timerDb->getField("STATE")->getDbName(), tsDeleted,
                                timerDb->getField("ACTION")->getDbName(), taReject,
-                               timerDb->getField("INFO")->getDbName(), infoRechecked);
+                               timerDb->getField("INFO")->getDbName(), infoRechecked, infoEventGone);
    selectRPTimerByEvent->build(" and not (ifnull(%s, '') = '%c' and ifnull(%s, '') = '%c' and ifnull(%s, 0) <= %d",
                                timerDb->getField("STATE")->getDbName(), tsError,
                                timerDb->getField("ACTION")->getDbName(), taFailed,
@@ -303,6 +308,51 @@ int cSearchTimer::initDb()
                                timerDb->getField("ACTIVE")->getDbName(),
                                timerDb->getField("DAY")->getDbName());
    status += selectRPTimerByEvent->prepare();
+
+   // select t.*
+   //    from timers t, useevents e where
+   //     e.useid = t.eventid and e.channelid = t.channelid
+   //      and t.channelid = ? and e.starttime >= ? - 300 and e.starttime <= ? + 300
+   //      and least(e.starttime + e.duration, ? + ?) - greatest(e.starttime, ?) > least(e.duration, ?) div 2
+   //      and ifnull(t.state, 'U') in ('P','R','U') and ifnull(t.action, 'A') not in ('D','T')
+   //      and ifnull(t.type, 'R') <> 'V'
+
+   selectTimerByAiring = new cDbStatement(timerDb);
+
+   {
+      cDbValue* start = useeventsDb->getValue("STARTTIME");
+      cDbValue* duration = useeventsDb->getValue("DURATION");
+      const char* eStart = useeventsDb->getField("STARTTIME")->getDbName();
+      const char* eDuration = useeventsDb->getField("DURATION")->getDbName();
+
+      selectTimerByAiring->build("select ");
+      selectTimerByAiring->setBindPrefix("t.");
+      selectTimerByAiring->bindAllOut();
+      selectTimerByAiring->clrBindPrefix();
+      selectTimerByAiring->build(" from %s t, %s e where ", timerDb->TableName(), useeventsDb->TableName());
+      selectTimerByAiring->build("e.%s = t.%s and e.%s = t.%s",
+                                 useeventsDb->getField("USEID")->getDbName(), timerDb->getField("EVENTID")->getDbName(),
+                                 useeventsDb->getField("CHANNELID")->getDbName(), timerDb->getField("CHANNELID")->getDbName());
+      selectTimerByAiring->bindTextFree(" and t.channelid = ?", timerDb->getValue("CHANNELID"));
+      selectTimerByAiring->build(" and e.%s", eStart);
+      selectTimerByAiring->bindTextFree(" >= ? - 300", start);
+      selectTimerByAiring->build(" and e.%s", eStart);
+      selectTimerByAiring->bindTextFree(" <= ? + 300", start);
+      selectTimerByAiring->build(" and least(e.%s + e.%s", eStart, eDuration);
+      selectTimerByAiring->bindTextFree(", ?", start);
+      selectTimerByAiring->bindTextFree(" + ?)", duration);
+      selectTimerByAiring->build(" - greatest(e.%s", eStart);
+      selectTimerByAiring->bindTextFree(", ?)", start);
+      selectTimerByAiring->build(" > least(e.%s", eDuration);
+      selectTimerByAiring->bindTextFree(", ?) div 2", duration);
+      selectTimerByAiring->build(" and ifnull(t.%s, '%c') in ('%c','%c','%c') and ifnull(t.%s, '%c') not in ('%c','%c')",
+                                 timerDb->getField("STATE")->getDbName(), tsUnknown, tsPending, tsRunning, tsUnknown,
+                                 timerDb->getField("ACTION")->getDbName(), taAssumed, taDelete, taReject);
+      selectTimerByAiring->build(" and ifnull(t.%s, '%c') <> '%c'",
+                                 timerDb->getField("TYPE")->getDbName(), ttRecord, ttView);
+   }
+
+   status += selectTimerByAiring->prepare();
 
    // select *
    //   from timers where
@@ -514,6 +564,7 @@ int cSearchTimer::exitDb()
       delete selectAllVdrs;             selectAllVdrs = 0;
       delete selectVdrChannels;         selectVdrChannels = 0;
       delete selectRPTimerByEvent;      selectRPTimerByEvent = 0;
+      delete selectTimerByAiring;       selectTimerByAiring = 0;
       delete selectTimerByEventId;      selectTimerByEventId = 0;
       delete selectFailedTimerByEvent;  selectFailedTimerByEvent = 0;
       delete selectRefusedCopies;       selectRefusedCopies = 0;
@@ -987,6 +1038,9 @@ int cSearchTimer::checkTimers(RecheckStep step)
             tell(eloInfo, "Info: Event (%ld) of timer (%ld) '%s' no longer in the EPG, removing timer",
                  rejected.eventId, rejected.timerId, rejected.file.c_str());
 
+            // the event may return with the same id, then this timer must not block a new one
+
+            timerDb->setValue("INFO", infoEventGone);
             modifyTimer(timerDb, taReject);
             count++;
          }
@@ -1307,6 +1361,26 @@ int cSearchTimer::modifyTimer(cDbTable* timerDb, TimerAction action)
    // triggerVdrs("TIMERJOB", timerDb->getStrValue("VDRUUID"));
 
    return success;
+}
+
+//***************************************************************************
+// Has Timer Of Airing
+//  - is there a planned or running timer for the broadcast of the event (useeventsDb), but assigned to
+//    an other event? The events of two sources (e.g. DVB and an external one) for the same broadcast
+//    have different ids and often different texts, they are visible side by side until they are merged
+//  - same broadcast: about the same start time and they overlap by more than half of the shorter one.
+//    The start time alone would also match the previous or next one of short broadcasts
+//***************************************************************************
+
+bool cSearchTimer::hasTimerOfAiring()
+{
+   timerDb->clear();
+   timerDb->setValue("CHANNELID", useeventsDb->getStrValue("CHANNELID"));
+
+   bool found = selectTimerByAiring->find();
+   selectTimerByAiring->freeResult();
+
+   return found;
 }
 
 //***************************************************************************
@@ -1702,6 +1776,15 @@ int cSearchTimer::updateSearchTimers(int force, const char* reason)
             if (selectRPTimerByEvent->find())
             {
                tell(eloDetail, "AUTOTIMER: Timer for event (%ld) '%s/%s' already scheduled, skipping",
+                    useeventsDb->getIntValue("USEID"),
+                    useeventsDb->getStrValue("TITLE"),
+                    useeventsDb->getStrValue("SHORTTEXT"));
+            }
+            else if (hasTimerOfAiring())
+            {
+               tell(eloDetail, "AUTOTIMER: Timer (%ld) of event (%ld) records the broadcast of event (%ld) '%s/%s' already, skipping",
+                    timerDb->getIntValue("ID"),
+                    timerDb->getIntValue("EVENTID"),
                     useeventsDb->getIntValue("USEID"),
                     useeventsDb->getStrValue("TITLE"),
                     useeventsDb->getStrValue("SHORTTEXT"));
