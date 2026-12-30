@@ -109,6 +109,14 @@ export function doneBadge(e) {
    return null;
 }
 
+// reason of a done entry ('F'ailed / re'J'ected / 'f'ailed to create), stored since 1.4.2,
+//   or of a timer removed by epgd. The texts of epgd are English, unknown ones are shown as they are
+
+export function jobInfo(info, doneState) {
+   const trt = tr.pages.timerList;
+   return trt.jobInfos.find(([re]) => re.test(info || ''))?.[1] || info || trt.doneInfoDefault[doneState] || '';
+}
+
 // opts.showName: show the name beside the logo (default: profile setting 'logoShowName'),
 //   without a logo (or if it fails to load) the name is shown anyway
 

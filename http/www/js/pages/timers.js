@@ -4,7 +4,7 @@ import { state, hasRight, rights } from '../state.js';
 import { get, post } from '../api.js';
 import { busy, toast, toastError, dialog, confirmBox } from '../ui.js';
 import { formatDate, formatDateTime, formatTime } from '../utils.js';
-import { channelBadge, channelName, channelLogo, loadConflicts, conflictsOf, conflictsFor } from '../data.js';
+import { channelBadge, channelName, channelLogo, jobInfo, loadConflicts, conflictsOf, conflictsFor } from '../data.js';
 import { conflictProposal, liveTunerNote } from '../conflictProposal.js';
 import { icon } from '../icons.js';
 import { dataList, rowButton } from '../lib/datalist.js';
@@ -72,7 +72,7 @@ export function destroy() {
 const pad4 = (n) => String(10000 + (n || 0)).slice(1);
 const vdrName = (uuid) => state.vdrs[uuid]?.name || '–';
 
-const timerStateIcons = { D: 'trash', E: 'alert', F: 'check', R: 'alarm', P: 'clock', U: 'help' };
+const timerStateIcons = { D: 'trash', J: 'close', N: 'close', V: 'close', E: 'alert', F: 'check', R: 'alarm', P: 'clock', U: 'help' };
 const doneStateIcons = { D: 'trash', F: 'alert', f: 'alert', R: 'check', C: 'copy', Q: 'clock', J: 'close' };
 const pageSize = () => +state.profile.maxListEntries || 100;
 
@@ -83,8 +83,18 @@ function stateBadge(name, text, cls = '') {
 // a pending action (not 'A' = in sync) wins over the timer state; key 'a:X' / 's:X' since
 //   both use 'F' and 'D' with different meanings. A deactivated timer in sync is 'i:' - it
 //   never starts, 'waiting for start' would be misleading.
+// Removed timers: 's:J' rejected by epgd, 's:V' removed by epgd while distributing the timers
+//   (moved to an other VDR or not taken by it), the remaining ones 's:D' were deleted by the user.
+//   's:N' has expired without a recording (state 'F' or 'D')
 
 const CONFLICT = 'k:';       // additional state, see loadWithConflicts()
+
+// reason of the done entry, only if it belongs to this timer ("... timer (<id>) ..."). A moved
+//   timer shares the entry with its successor which may have been rejected later
+
+function rejectInfo(t) {
+   return t.donestate === 'J' && t.doneinfo?.includes('imer (' + t.id + ')') ? t.doneinfo : '';
+}
 
 function timerStateKey(t) {
    const action = (t.action || 'A').toUpperCase();
@@ -92,7 +102,20 @@ function timerStateKey(t) {
    if (action !== 'A')
       return 'a:' + action;
 
-   return +t.active === 0 && 'PU'.includes((t.state || 'U').toUpperCase()) ? 'i:' : 's:' + (t.state || 'U').toUpperCase();
+   const code = (t.state || 'U').toUpperCase();
+
+   const info = t.info || '';
+
+   if ('DF'.includes(code) && info.startsWith('Not recorded'))
+      return 's:N';
+
+   if (code === 'D' && info === 'moved automatically')
+      return 's:V';
+
+   if (code === 'D' && (info.startsWith('removed') || rejectInfo(t)))
+      return 's:J';
+
+   return +t.active === 0 && 'PU'.includes(code) ? 'i:' : 's:' + code;
 }
 
 function timerStateText(key) {
@@ -120,11 +143,12 @@ function timerState(t) {
    return stateBadge(timerStateIcons[code] || 'help', timerStateText(key), 'state-' + code);
 }
 
-// state, message of the VDR, the other timers which can't be recorded together with this one
-//   and the proposals to solve each of its conflicts
+// state, message of the VDR or reason of the removal, the other timers which can't be recorded
+//   together with this one and the proposals to solve each of its conflicts
 
 function timerStateCell(t) {
-   const $c = $('<div>').append(timerState(t), t.info ? $('<div class="dim small">').text(t.info) : null);
+   const info = jobInfo(timerStateKey(t) === 's:J' && rejectInfo(t) || t.info);
+   const $c = $('<div>').append(timerState(t), info ? $('<div class="dim small done-info">').text(info) : null);
 
    if (t.conflicts?.length)
       $c.append($('<div>').append(stateBadge('alert', trt.conflict, 'state-E')),
@@ -165,7 +189,7 @@ function timerColumns() {
    return [
       { key: 'channel', label: tr.channel, cls: 'col-channel', render: (t) => channelBadge(t.channelid), sort: (t) => channelName(t.channelid),
         filter: { value: (t) => t.channelid || '', label: (k) => k ? channelName(k) : '–' } },
-      { key: 'state', label: 'Status', cls: 'col-state', render: timerStateCell, sort: (t) => (t.action || '') + (t.state || ''),
+      { key: 'state', label: 'Status', cls: 'col-state', render: timerStateCell, sort: (t) => (t.action || '') + timerStateKey(t).slice(2),
         filter: { value: (t) => t.conflicts?.length ? [timerStateKey(t), CONFLICT] : timerStateKey(t), label: timerStateText, keep: CONFLICT } },
       { key: 'start', label: trt.startTime, cls: 'col-time', sortDefault: 1,
         render: (t) => $('<div>').append($('<div>').text(t.day ? formatDate(t.day, 'full') : '–'),
@@ -336,7 +360,7 @@ function historyTab($body) {
       columns: [
          { key: 'state', label: 'Status', cls: 'col-state',
            render: (t) => t.state ? $('<div>').append(stateBadge(doneStateIcons[t.state] || 'help', trt.doneStates[t.state] || t.state, 'done-' + t.state),
-              doneInfo(t) ? $('<div class="dim small done-info">').text(doneInfo(t)) : null) : '',
+              jobInfo(t.info, t.state) ? $('<div class="dim small done-info">').text(jobInfo(t.info, t.state)) : null) : '',
            sort: (t) => t.state || '',
            filter: { value: (t) => t.state || '', label: (k) => trt.doneStates[k] || k || '–' } },
          { key: 'start', label: trt.recordTime, cls: 'col-time', sortDefault: -1,
@@ -476,12 +500,6 @@ function messageBody(m) {
             $('<span class="mc-timer dim">').text('#' + r.timer)])));
 
    return $c;
-}
-
-// reason of a done entry ('F'ailed / re'J'ected / 'f'ailed to create), stored since 1.4.2
-
-function doneInfo(t) {
-   return t.info || trt.doneInfoDefault[t.state] || '';
 }
 
 function messagesTab($body) {

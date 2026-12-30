@@ -254,7 +254,10 @@ export const sections = [
             <li><b>Suchtimer</b> – gespeicherte Suchkriterien, aus deren Treffern regelmäßig automatisch Timer erzeugt werden.
                 Unterschieden werden Aufnahme-, Umschalt-Suchtimer und <i>gespeicherte Suchen</i> (nur für die Suche bzw. die Schnellwahl).
                 Über ⌄ siehst du die erzeugten Timer bzw. die Treffer.</li>
-            <li><b>kürzliche Aufträge</b> – kürzlich ausgeführte Timer, auch gelöschte oder fehlgeschlagene.</li>
+            <li><b>kürzliche Aufträge</b> – kürzlich ausgeführte Timer, auch gelöschte oder fehlgeschlagene.
+                <i>gelöscht</i> heißt, der Timer wurde von Hand gelöscht oder verschoben. Hat epgd ihn entfernt, steht dort
+                <i>abgelehnt</i> oder <i>entfernt</i> und darunter der Grund. <i>nicht aufgenommen</i>: die Sendung wurde verpasst
+                oder der Timer war ausgeschaltet.</li>
             <li><b>Auftragshistorie</b> – alle jemals aufgenommenen Timer. Neue Treffer von Suchtimern werden damit verglichen
                 und verworfen, wenn sie schon aufgenommen wurden. Status <i>Timer abgelehnt</i>: die Sendung eines
                 Suchtimer-Timers ist nicht mehr im EPG (entfallen oder vom Anbieter neu angelegt), der Timer wurde daher wieder entfernt.

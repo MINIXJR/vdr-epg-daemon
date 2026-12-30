@@ -133,9 +133,12 @@ export default {
                 'D': 'gelöscht',
                 'E': 'Fehler',
                 'F': 'Aufnahme erfolgreich',
+                'J': 'abgelehnt',
+                'N': 'nicht aufgenommen',
                 'P': 'wartet auf Start',
                 'R': 'nimmt gerade auf...',
-                'U': 'unbekannt'
+                'U': 'unbekannt',
+                'V': 'entfernt'
             },
             timerActions: {
                 // 'A': 'VDR und EPGD sind synchron',
@@ -158,6 +161,16 @@ export default {
             doneInfoDefault: {
                 'J': 'Sendung nicht mehr im EPG'
             },
+            jobInfos: [
+                // texts of epgd and epg2vdr
+                [/^(Event \(\d+\)|removed, the event is) no longer in the EPG/, 'Sendung nicht mehr im EPG (verschoben oder entfallen)'],
+                [/^Event no longer matches the search timer/, 'Sendung passt nicht mehr zum Suchtimer'],
+                [/^Already recorded or planned/, 'schon aufgezeichnet oder geplant'],
+                [/^removed by the check of the search timer/, 'bei der Prüfung geplanter Timer entfernt'],
+                [/^moved automatically/, 'bei der automatischen Verteilung auf die VDRs'],
+                [/^Not recorded, the broadcast was missed/, 'Sendung verpasst'],
+                [/^Not recorded, the timer was switched off/, 'Timer war ausgeschaltet']
+            ],
             conflictHead: 'Konflikt $1 auf VDR $2 am $3',
             conflict: 'Konflikt',
             conflicts: 'Timerkonflikte',
