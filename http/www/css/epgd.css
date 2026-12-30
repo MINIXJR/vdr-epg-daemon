@@ -689,6 +689,9 @@ body.login-only > :is(.topbar, .content, .statusbar), body.login-only > dialog:n
    .dl td.col-title { grid-column: 1 / -1; order: -1; padding-right: 80px; }
    .dl td.col-channel { grid-column: 1; }
    .dl td.col-state { overflow-wrap: anywhere; }
+   .dl td.col-title, .dl td.col-vdr { overflow-wrap: anywhere; }     /* file names without a space */
+   .dl td.col-time { white-space: normal; }
+   .dl .link-search { height: auto; min-height: 26px; max-width: 100%; white-space: normal; text-align: left; }
    .dl:has(.dl-sel) tbody tr { padding-left: 40px; }
    .dl td.dl-sel { position: absolute; left: 12px; top: 12px; width: auto; }
    .dl td.dl-actions { position: absolute; top: 4px; right: 4px; width: auto; }
