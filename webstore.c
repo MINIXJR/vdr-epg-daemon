@@ -916,14 +916,15 @@ int cEpgHttpd::storeTimerJob(json_t* jInData, json_t* response)
          selectTimerById->freeResult();
 
          // optional remove the timersdone entry too, without it a search timer
-         //   may create a timer for this event again (a 'D'eleted entry blocks this)
+         //   may create a timer for this event again (a 'D'eleted entry blocks this).
+         //   Keep the DONEID, by the missing entry the search timer detects that the
+         //   event is released
 
          if (deleteDone && !timerDb->getValue("DONEID")->isNull())
          {
             search->removeCopies(timerDb->getIntValue("DONEID"), timerid);     // of an automatic move just in progress
 
             timersDoneDb->deleteWhere("id = %ld", timerDb->getIntValue("DONEID"));
-            timerDb->getValue("DONEID")->setNull();
          }
 
          timerDb->setCharValue("ACTION", taDelete);

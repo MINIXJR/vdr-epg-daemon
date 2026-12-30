@@ -294,7 +294,8 @@ int cSearchTimer::initDb()
    // a deleted timer without done entry must not block the event: the user has deleted the entry too,
    //   with the timer or later in the history, to release the broadcast for the search timers. '-' is the
    //   rest of a timer for 'any' VDR, the VDR which took it has its own row. Timers which never had a
-   //   done entry (e.g. created at the VDR) aren't released by deleting them
+   //   done entry (e.g. created without event) aren't released by deleting them, they have no DONEID.
+   //   Timers of a search timer always had one, their DONEID was cleared by former versions
 
    selectRPTimerByEvent = new cDbStatement(timerDb);
 
