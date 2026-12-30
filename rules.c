@@ -336,6 +336,7 @@ int cEpgd::applyChangedRules(long version, long applied, bool updateFollows, boo
       return fail;
    }
 
+   hideReplacedEvents();
    connection->commit();
 
    lastMergeAt = time(0);

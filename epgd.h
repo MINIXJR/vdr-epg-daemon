@@ -256,6 +256,7 @@ class cEpgd : public cFrame, public cSystemNotification
       int cleanupEvents();
       int cleanupPictures();
       int cleanupImageRefs();
+      int hideReplacedEvents();
       int updateSearchTimers(int force = yes, const char* reason = "");
       int getPictures();
       void checkEventIdConflict();
