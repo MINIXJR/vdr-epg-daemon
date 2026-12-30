@@ -170,7 +170,9 @@ export default {
                 [/^removed by the check of the search timer/, 'bei der Prüfung geplanter Timer entfernt'],
                 [/^moved automatically/, 'bei der automatischen Verteilung auf die VDRs'],
                 [/^Not recorded, the broadcast was missed/, 'Sendung verpasst'],
-                [/^Not recorded, the timer was switched off/, 'Timer war ausgeschaltet']
+                [/^Not recorded, the timer was switched off/, 'Timer war ausgeschaltet'],
+                [/^marked as recorded in the web interface/, 'in der Weboberfläche als aufgezeichnet markiert'],
+                [/^marked to be recorded again in the web interface/, 'in der Weboberfläche zur erneuten Aufnahme markiert']
             ],
             conflictHead: 'Konflikt $1 auf VDR $2 am $3',
             conflict: 'Konflikt',
