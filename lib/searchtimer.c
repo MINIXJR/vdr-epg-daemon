@@ -11,6 +11,10 @@
 #include <list>
 #include <set>
 
+// info of timers removed by epgd since their event has left the EPG, not by the user
+
+static const char* infoEventGone = "removed, the event is no longer in the EPG";
+
 //***************************************************************************
 //
 //***************************************************************************
@@ -245,6 +249,10 @@ int cSearchTimer::initDb()
    selectRPTimerByEvent->bindAllOut();
    selectRPTimerByEvent->build(" from %s where ", timerDb->TableName());
    selectRPTimerByEvent->bind("EVENTID", cDBS::bndIn | cDBS::bndSet);
+   selectRPTimerByEvent->build(" and not ((%s = '%c' or %s = '%c') and ifnull(%s, '') = '%s')",
+                               timerDb->getField("STATE")->getDbName(), tsDeleted,
+                               timerDb->getField("ACTION")->getDbName(), taReject,
+                               timerDb->getField("INFO")->getDbName(), infoEventGone);
    status += selectRPTimerByEvent->prepare();
 
    // select *
@@ -817,6 +825,9 @@ int cSearchTimer::checkTimers()
             tell(eloInfo, "Info: Event (%ld) of timer (%ld) '%s' no longer in the EPG, removing timer",
                  rejected.eventId, rejected.timerId, rejected.file.c_str());
 
+            // the event may return with the same id, then this timer must not block a new one
+
+            timerDb->setValue("INFO", infoEventGone);
             modifyTimer(timerDb, taReject);
             count++;
          }
