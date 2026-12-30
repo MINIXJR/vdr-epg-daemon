@@ -4,7 +4,7 @@ import { state, hasRight, rights } from './state.js';
 import { get, post, mediaUrl, fallbackImg } from './api.js';
 import { busy, toast, toastError, confirmBox } from './ui.js';
 import { formatTime, formatDate, formatDateTime, progressOf, textToHtml, leadText, pipeList, nowUnix } from './utils.js';
-import { channelBadge, doneBadge, switchChannel, createSwitchTimer } from './data.js';
+import { channelBadge, doneBadge, jobInfo, switchChannel, createSwitchTimer } from './data.js';
 import { icon, iconButton } from './icons.js';
 import { playRecording, playLiveEvent, canLive } from './player.js';
 import { openTimerDialog, openSearchTimerDialog, searchEvents, renderResults } from './timerDialog.js';
@@ -73,7 +73,7 @@ export async function showDoneTimer(id) {
 
       if (t.state)
          t.cntlongdescription = (tr.pages.timerList.doneStates[t.state] || t.state)
-            + ((t.info || tr.pages.timerList.doneInfoDefault[t.state]) ? ' – ' + (t.info || tr.pages.timerList.doneInfoDefault[t.state]) : '');
+            + (jobInfo(t.info, t.state) ? ' – ' + jobInfo(t.info, t.state) : '');
 
       t.episode = { lang: t.episodelang, season: t.episodeseason, part: t.episodepart };
       delete t.timerid;

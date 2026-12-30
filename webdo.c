@@ -2463,6 +2463,22 @@ int cEpgHttpd::doTimers(MHD_Connection* tcp, json_t* obj)
          }
       }
 
+      // removed timer -> the done entry knows who removed it (rejected by epgd or deleted by the user) and why
+
+      if (timerDb->hasCharValue("STATE", tsDeleted) && timerDb->getIntValue("DONEID") > 0)
+      {
+         timersDoneDb->clear();
+         timersDoneDb->setValue("ID", timerDb->getIntValue("DONEID"));
+
+         if (timersDoneDb->find())
+         {
+            json_object_set_new(oData, "donestate", json_string(timersDoneDb->getStrValue("STATE")));
+            json_object_set_new(oData, "doneinfo", json_string(timersDoneDb->getStrValue("INFO")));
+         }
+
+         timersDoneDb->reset();
+      }
+
       // done info of the search timer, only if the event still exists (e.g. not for old finished timers)
 
       if (!timerDb->getValue("AUTOTIMERID")->isNull() && !useeventsDb->getValue("USEID")->isNull())
