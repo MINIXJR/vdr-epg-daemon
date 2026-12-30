@@ -2464,8 +2464,11 @@ int cEpgHttpd::doTimers(MHD_Connection* tcp, json_t* obj)
       }
 
       // removed timer -> the done entry knows who removed it (rejected by epgd or deleted by the user) and why
+      // or set to finished by epgd after its end ('cleanuped') -> only the done entry knows if it was recorded
 
-      if (timerDb->hasCharValue("STATE", tsDeleted) && timerDb->getIntValue("DONEID") > 0)
+      if (timerDb->getIntValue("DONEID") > 0 &&
+          (timerDb->hasCharValue("STATE", tsDeleted) ||
+           (timerDb->hasCharValue("STATE", tsFinished) && timerDb->hasValue("INFO", "cleanuped"))))
       {
          timersDoneDb->clear();
          timersDoneDb->setValue("ID", timerDb->getIntValue("DONEID"));

@@ -138,7 +138,8 @@ export default {
                 'P': 'wartet auf Start',
                 'R': 'nimmt gerade auf...',
                 'U': 'unbekannt',
-                'V': 'entfernt'
+                'V': 'entfernt',
+                'X': 'beendet, Ergebnis unbekannt'
             },
             timerActions: {
                 // 'A': 'VDR und EPGD sind synchron',

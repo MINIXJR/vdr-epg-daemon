@@ -72,7 +72,7 @@ export function destroy() {
 const pad4 = (n) => String(10000 + (n || 0)).slice(1);
 const vdrName = (uuid) => state.vdrs[uuid]?.name || '–';
 
-const timerStateIcons = { D: 'trash', J: 'close', N: 'close', V: 'close', E: 'alert', F: 'check', R: 'alarm', P: 'clock', U: 'help' };
+const timerStateIcons = { D: 'trash', J: 'close', N: 'close', V: 'close', X: 'help', E: 'alert', F: 'check', R: 'alarm', P: 'clock', U: 'help' };
 const doneStateIcons = { D: 'trash', F: 'alert', f: 'alert', R: 'check', C: 'copy', Q: 'clock', J: 'close' };
 const pageSize = () => +state.profile.maxListEntries || 100;
 
@@ -86,6 +86,8 @@ function stateBadge(name, text, cls = '') {
 // Removed timers: 's:J' rejected by epgd, 's:V' removed by epgd while distributing the timers
 //   (moved to an other VDR or not taken by it), the remaining ones 's:D' were deleted by the user.
 //   's:N' has expired without a recording (state 'F' or 'D')
+// If the VDR didn't report the end of a timer epgd sets it to finished ('cleanuped'). It was
+//   recorded only if the done entry tells it, 's:X' if this is still open or unknown.
 
 const CONFLICT = 'k:';       // additional state, see loadWithConflicts()
 
@@ -93,7 +95,8 @@ const CONFLICT = 'k:';       // additional state, see loadWithConflicts()
 //   timer shares the entry with its successor which may have been rejected later
 
 function rejectInfo(t) {
-   return t.donestate === 'J' && t.doneinfo?.includes('imer (' + t.id + ')') ? t.doneinfo : '';
+   const reason = (t.donestate === 'J' && t.doneinfo) || '';
+   return reason.replace(/search timer \(\d+\)/, '').includes('imer (' + t.id + ')') ? reason : '';
 }
 
 function timerStateKey(t) {
@@ -103,8 +106,10 @@ function timerStateKey(t) {
       return 'a:' + action;
 
    const code = (t.state || 'U').toUpperCase();
-
    const info = t.info || '';
+
+   if (code === 'F' && info === 'cleanuped' && t.donestate !== 'R')
+      return t.doneinfo?.startsWith('Not recorded') ? 's:N' : t.donestate === 'F' ? 's:E' : 's:X';
 
    if ('DF'.includes(code) && info.startsWith('Not recorded'))
       return 's:N';
@@ -147,7 +152,7 @@ function timerState(t) {
 //   together with this one and the proposals to solve each of its conflicts
 
 function timerStateCell(t) {
-   const info = jobInfo(timerStateKey(t) === 's:J' && rejectInfo(t) || t.info);
+   const info = jobInfo(t.info === 'cleanuped' ? t.doneinfo : timerStateKey(t) === 's:J' && rejectInfo(t) || t.info);
    const $c = $('<div>').append(timerState(t), info ? $('<div class="dim small done-info">').text(info) : null);
 
    if (t.conflicts?.length)
