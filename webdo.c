@@ -1579,7 +1579,7 @@ int cEpgHttpd::doEvent(MHD_Connection* tcp, json_t* obj, MemoryStruct* data)
    // the 'done' state (recorded / planned) is part of the event as well
 
    updateDoneCache();
-   data->modTime = std::max({ data->modTime, (time_t)doneCacheUpdSp, doneCacheRulesTime });
+   data->modTime = std::max({ data->modTime, (time_t)doneCacheUpdSp, doneCacheRulesTime, doneCacheNoRepeatTime });
 
    // the picture may be replaced without changing the event (channelmap merge 3),
    //  so its reference has to be part of the modification time as well
@@ -2071,6 +2071,8 @@ int cEpgHttpd::doDoneTimer(MHD_Connection* tcp, json_t* obj)
 //     repeat check by 'title' and 'folge' (comptitle / compshorttext or the
 //     episode names). Events without shorttext match only for movies,
 //     beside that the airing itself (channel and start time) matches always.
+//     Entries of search timers without repeat check count for the airing only,
+//     those are recorded each time and often share a common shorttext.
 //***************************************************************************
 
 static std::string doneCompShort(const char* title, const char* shorttext)
@@ -2137,8 +2139,25 @@ int cEpgHttpd::updateDoneCache()
 
    selectDoneRulesVersion->freeResult();
 
-   if (count == doneCacheCount && updsp == doneCacheUpdSp && rulesCount == doneCacheRulesCount && rulesUpdSp == doneCacheRulesUpdSp)
+   // the search timers without repeat check
+
+   std::set<long> noRepeat;
+
+   searchtimerDb->clear();
+
+   for (int f = selectNoRepeatCheck->find(); f; f = selectNoRepeatCheck->fetch())
+      noRepeat.insert(searchtimerDb->getIntValue("ID"));
+
+   selectNoRepeatCheck->freeResult();
+
+   if (count == doneCacheCount && updsp == doneCacheUpdSp && rulesCount == doneCacheRulesCount && rulesUpdSp == doneCacheRulesUpdSp
+       && noRepeat == doneCacheNoRepeat)
       return success;
+
+   if (doneCacheCount == na || noRepeat != doneCacheNoRepeat)
+      doneCacheNoRepeatTime = time(0);
+
+   doneCacheNoRepeat = noRepeat;
 
    auto add = [this](const std::vector<std::string>& keys, char state)
    {
@@ -2161,9 +2180,10 @@ int cEpgHttpd::updateDoneCache()
       std::vector<std::string> keys;
       char state = timersDoneDb->getStrValue("STATE")[0];
 
-      doneKeysOf(timersDoneDb->getStrValue("COMPTITLE"), timersDoneDb->getStrValue("EPISODECOMPSHORTNAME"),
-                 timersDoneDb->getStrValue("COMPSHORTTEXT"), timersDoneDb->getStrValue("EPISODECOMPPARTNAME"),
-                 keys);
+      if (!doneCacheNoRepeat.count(timersDoneDb->getIntValue("AUTOTIMERID")))
+         doneKeysOf(timersDoneDb->getStrValue("COMPTITLE"), timersDoneDb->getStrValue("EPISODECOMPSHORTNAME"),
+                    timersDoneDb->getStrValue("COMPSHORTTEXT"), timersDoneDb->getStrValue("EPISODECOMPPARTNAME"),
+                    keys);
 
       keys.push_back(doneAiringKey(timersDoneDb->getStrValue("CHANNELID"), timersDoneDb->getIntValue("STARTTIME")));
 
@@ -2179,6 +2199,9 @@ int cEpgHttpd::updateDoneCache()
    for (int f = selectDoneRulesKeys->find(); f; f = selectDoneRulesKeys->fetch())
    {
       std::vector<std::string> keys;
+
+      if (doneCacheNoRepeat.count(timersDoneDb->getIntValue("AUTOTIMERID")))
+         continue;
 
       doneKeysOf(timersDoneDb->getStrValue("COMPTITLE"), timersDoneDb->getStrValue("EPISODECOMPSHORTNAME"),
                  timersDoneDb->getStrValue("COMPSHORTTEXT"), timersDoneDb->getStrValue("EPISODECOMPPARTNAME"),

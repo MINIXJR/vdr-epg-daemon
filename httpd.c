@@ -1042,7 +1042,7 @@ int cEpgHttpd::initDb()
 
    status += selectPendingTimerActions->prepare();
 
-   // select comptitle, compshorttext, episodecompshortname, episodecomppartname, state, channelid, starttime
+   // select comptitle, compshorttext, episodecompshortname, episodecomppartname, state, channelid, starttime, autotimerid
    //   from timersdone
    //   where state in ('R','Q','C')
 
@@ -1056,6 +1056,7 @@ int cEpgHttpd::initDb()
    selectDoneKeys->bind("STATE", cDBS::bndOut, ", ");
    selectDoneKeys->bind("CHANNELID", cDBS::bndOut, ", ");
    selectDoneKeys->bind("STARTTIME", cDBS::bndOut, ", ");
+   selectDoneKeys->bind("AUTOTIMERID", cDBS::bndOut, ", ");
    selectDoneKeys->build(" from %s where %s in ('%c','%c','%c')", timersDoneDb->TableName(),
                          timersDoneDb->getField("STATE")->getDbName(),
                          tdsRecordingDone, tdsTimerRequested, tdsTimerCreated);
@@ -1075,7 +1076,7 @@ int cEpgHttpd::initDb()
    status += selectDoneVersion->prepare();
 
    // the same for the texts corrected by the EPG rules
-   //   select r.comptitle, r.compshorttext, d.episodecompshortname, d.episodecomppartname, d.state
+   //   select r.comptitle, r.compshorttext, d.episodecompshortname, d.episodecomppartname, d.state, d.autotimerid
    //     from timersdonerules r inner join timersdone d on d.id = r.doneid
    //     where d.state in ('R','Q','C')
 
@@ -1089,6 +1090,7 @@ int cEpgHttpd::initDb()
    selectDoneRulesKeys->bind("EPISODECOMPSHORTNAME", cDBS::bndOut, ", ");
    selectDoneRulesKeys->bind("EPISODECOMPPARTNAME", cDBS::bndOut, ", ");
    selectDoneRulesKeys->bind("STATE", cDBS::bndOut, ", ");
+   selectDoneRulesKeys->bind("AUTOTIMERID", cDBS::bndOut, ", ");
    selectDoneRulesKeys->clrBindPrefix();
    selectDoneRulesKeys->build(" from %s r inner join %s d on d.%s = r.%s where d.%s in ('%c','%c','%c')",
                               timersDoneRulesDb->TableName(), timersDoneDb->TableName(),
@@ -1109,6 +1111,19 @@ int cEpgHttpd::initDb()
    selectDoneRulesVersion->build(") from %s", timersDoneRulesDb->TableName());
 
    status += selectDoneRulesVersion->prepare();
+
+   // select id
+   //   from searchtimers
+   //   where ifnull(repeatfields, 0) = 0
+
+   selectNoRepeatCheck = new cDbStatement(searchtimerDb);
+
+   selectNoRepeatCheck->build("select ");
+   selectNoRepeatCheck->bind("ID", cDBS::bndOut);
+   selectNoRepeatCheck->build(" from %s where ifnull(%s, 0) = 0", searchtimerDb->TableName(),
+                              searchtimerDb->getField("REPEATFIELDS")->getDbName());
+
+   status += selectNoRepeatCheck->prepare();
 
    // select channelname
    //    from channelmap
@@ -1460,6 +1475,7 @@ int cEpgHttpd::exitDb()
    delete selectDoneVersion;         selectDoneVersion = 0;
    delete selectDoneRulesVersion;         selectDoneRulesVersion = 0;
    delete selectDoneRulesKeys;         selectDoneRulesKeys = 0;
+   delete selectNoRepeatCheck;       selectNoRepeatCheck = 0;
    delete selectActiveVdrs;          selectActiveVdrs = 0;
    delete selectRecordingDirs;       selectRecordingDirs = 0;
    delete selectRecordingByPath;     selectRecordingByPath = 0;
