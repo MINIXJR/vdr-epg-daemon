@@ -5,7 +5,7 @@
 #   it replaces the content of the database, never use a real one. The database needs the
 #   current tables (created by epgd or by a dump without data)
 #
-#   run.sh [group ...]     create, move, recheck, web or all of them (default)
+#   run.sh [group ...]     create, move, recheck, former, web or all of them (default)
 #
 
 DB_HOST=${DB_HOST:-127.0.0.1}
@@ -688,6 +688,52 @@ recheck()
 }
 
 # ------------------------------------------
+# the DVB event of a timer got an other id by the merge with an external event
+
+merged() # <new id> <moved by minutes> [flag]: the DVB event 1
+{
+   sql "update useevents set cnt_source = 'vdr', cnt_updflg = '${3:-L}', cnt_useid = $1, cnt_starttime = cnt_starttime + $2*60 where cnt_masterid = 1"
+}
+
+assigned() { sql "select concat_ws(' ', eventid, state, action, evtstarttime = $DAY + $1*60) from timers where id = 1"; }
+
+former()
+{
+   echo "== event got an other id by the merge"
+   planned; merged 900 0; driver search >/dev/null
+   is "same start time" "900 P A 1" "$(assigned 0)"
+   planned; merged 900 40; driver search >"$WORK/$DB_NAME.out"
+   is "moved by 40 minutes" "900 u J" "$(sql "select concat_ws(' ', eventid, state, action) from timers where id = 1")"
+   is "... the done entry stays" C "$(sql "select state from timersdone where id = 101")"
+   is "... no other timer" 1 "$(sql "select count(*) from timers")"
+   is "... start time is reported" 1 "$(grep -c "Starttime of event (900)" "$WORK/$DB_NAME.out")"
+   planned uuidA webif; merged 900 40; sql "update timers set autotimerid = null"; driver search >/dev/null
+   is "manual timer" "900 u J" "$(sql "select concat_ws(' ', eventid, state, action) from timers where id = 1")"
+   planned; merged 900 40; event 2 Ca first 0; driver search >/dev/null
+   is "an other event at the former time" "900" "$(sql "select eventid from timers where id = 1")"
+   planned; merged 900 40 D; driver search >/dev/null
+   is "merged, but cancelled" "1T" "$(actions)"
+   planned; merged 900 40; sql "update useevents set cnt_channelid = 'Cz'"; driver search >/dev/null
+   is "same id at an other channel" "1T" "$(sql "select concat(id, action) from timers where id = 1")"
+
+   echo "== search fields"
+   hits() # <name> <expected> <expression> <mode> <fields>
+   {
+      reset; search 1 x uuidA; event 1 Ca first 0
+      sql "update useevents set sub_longdescription = 'Film mit Bud Spencer, Teil 2', sub_complongdescription = 'FILMMITBUDSPENCERTEIL2', sub_actor = 'Terence Hill, Margit Müller';
+           update searchtimers set expression = '$3', searchmode = $4, searchfields = $5"
+      driver search >/dev/null
+      is "$1" "$2" "$(sql "select count(*) from timers")"
+   }
+   hits "description with blanks" 1 "Bud Spencer" 4 4
+   hits "description, regular expression" 1 "(Bud.?Spencer)" 2 4
+   hits "actor" 1 "Terence Hill" 4 8
+   hits "actor with umlaut" 1 "müller" 4 8
+   hits "actor isn't searched in the description" 0 "Terence Hill" 4 7
+   hits "description isn't searched for the actor" 0 "Bud Spencer" 4 8
+}
+
+# ------------------------------------------
 # timers of the web frontend, needs a config directory of a test epghttpd (CONF) for the database
 
 web()
@@ -741,7 +787,7 @@ web()
 }
 
 : >"$WORK/$DB_NAME.log"
-for g in ${*:-create move recheck web}; do $g; done
+for g in ${*:-create move recheck former web}; do $g; done
 
 errors=$(grep -ciE "sql-error|errors? in" "$WORK/$DB_NAME.log")
 is "no unexpected database error" "$expected" "$errors"
