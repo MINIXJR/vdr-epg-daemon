@@ -124,9 +124,11 @@ create()
    echo "== more broadcasts than VDRs"
    reset
    for i in 1 2 3 4; do event $i C$(echo abcb | cut -c$i) all $((i*5)); done
-   sql "update useevents set cnt_starttime = $DAY"
+   # 10 minutes between two broadcasts of the same channel, otherwise they count as the same one
+
+   sql "update useevents set cnt_starttime = $DAY + if(cnt_useid = 4, 600, 0)"
    sql "update vdrchannels set transponder = concat('T', device, channelid, vdruuid)"
-   event 5 Ca other 0; search 1 all any; search 2 other any
+   event 5 Ca other 10; search 1 all any; search 2 other any
    driver search >/dev/null
    is "all created" 5 "$(sql "select count(*) from timers where vdruuid like 'uuid%'")"
 
