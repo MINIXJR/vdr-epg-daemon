@@ -86,7 +86,7 @@ cEpgHttpd::UserRight cEpgHttpd::userrights[] =
    { "/data/channelswitch",     umAll                    },
    { "/data/hitkey",            umAll                    },
    { "/data/log",               umAll                    },
-   { "/data/debug",             umAll                    },
+   { "/data/debug",             umConfigEdit             },
    { "/data/proxy",             umAll                    },
    { "/data/wakeupvdr",         umAll                    },
    { "/data/messages",          umAll                    },
@@ -468,8 +468,8 @@ int cEpgHttpd::initDb()
 
    // eloquence
 
-   char elo[255+TB] {};
-   getParameter("epgd", "eloquence", elo);
+   char elo[sizeMaxParameterValue+TB] {};
+   getParameter("epgd", "eloquence", elo, sizeof(elo));
    EpgdConfig.eloquence = Elo::stringToEloquence(elo);
 
    if (EpgdConfig.argEloquence != eloNone)
@@ -1609,7 +1609,7 @@ void cEpgHttpd::initVdrAccess()
    if (!dbConnected())
       return;
 
-   getParameter("epgd", "vdrToken", value);
+   getParameter("epgd", "vdrToken", value, sizeof(value));
 
    if (isEmpty(value))
    {
@@ -1629,7 +1629,7 @@ void cEpgHttpd::initVdrAccess()
       return;
    }
 
-   getParameter("epgd", "webifUrl", value);
+   getParameter("epgd", "webifUrl", value, sizeof(value));
 
    if (url != value)
       setParameter("epgd", "webifUrl", url.c_str());
@@ -2157,8 +2157,6 @@ MHD_Result debugPrint(void *cls, enum MHD_ValueKind kind, const char *key, const
 
 MHD_Result parameterInfo(void* cls, enum MHD_ValueKind kind, const char* key, const char* value)
 {
-   // sum on the left, the difference of unsigned values would wrap for long parameters
-
    if (strlen((char*)cls) + strlen(notNull(value)) + strlen(notNull(key)) + 10 < 1000)
       sprintf(eos((char*)cls), "%s:%s;", notNull(key), notNull(value));
 
@@ -2779,10 +2777,10 @@ int cEpgHttpd::wakeupVdr(const char* uuid)
 
 int cEpgHttpd::startVdr(const char* uuid, std::string& result)
 {
-   char script[255+TB] {};
+   char script[sizeMaxParameterValue+TB] {};
    std::string name, ip, id;
 
-   getParameter("epgd", "vdrStartScript", script);
+   getParameter("epgd", "vdrStartScript", script, sizeof(script));
 
    if (isEmpty(script))
    {
@@ -2952,19 +2950,19 @@ int cEpgHttpd::message(int level, char type, const char* title, const char* form
 
    for (int found = selectWebUsers->find(); found; found = selectWebUsers->fetch())
    {
-      char receiver[255+TB] = "";
+      char receiver[sizeMaxParameterValue+TB] = "";
       char typesToMail[10+TB] = "";
-      const char* owner = parametersDb->getStrValue("OWNER");
+      const std::string owner = parametersDb->getStrValue("OWNER");   // copy, getParameter() clears the row
 
-      getParameter(owner, "messageMailTypes", typesToMail);
+      getParameter(owner.c_str(), "messageMailTypes", typesToMail, sizeof(typesToMail));
 
       if (!strchr(typesToMail, type))
          continue;
 
-      getParameter(owner, "mailReceiver", receiver);
+      getParameter(owner.c_str(), "mailReceiver", receiver, sizeof(receiver));
 
       if (isEmpty(receiver))
-         tell(eloWarning, "Warning: Missing mail receiver, can't send mail to '%s'", owner+1);
+         tell(eloWarning, "Warning: Missing mail receiver, can't send mail to '%s'", owner.c_str()+1);
       else
          receivers += receiver + std::string(",");
    }

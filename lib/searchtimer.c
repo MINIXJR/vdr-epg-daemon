@@ -2914,12 +2914,12 @@ time_t cSearchTimer::tccVpsReserve()
 
 std::string cSearchTimer::tccVdrOrder()
 {
-   // getParameter() doesn't limit the copy, the regex of the parameter is only checked when storing
-   //   it -> room for the whole column (500 characters with up to 4 bytes each)
+   // room for the whole column (500 characters with up to 4 bytes each), a truncated list would
+   //   end with the name of an unknown VDR
 
    char order[2000+TB] {};
 
-   parent->getParameter("epgd", "timerVdrOrder", order);
+   parent->getParameter("epgd", "timerVdrOrder", order, sizeof(order));
 
    return order;
 }

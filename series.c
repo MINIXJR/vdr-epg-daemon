@@ -368,12 +368,13 @@ int cEpgd::updateEpisodes()
 
    // identify myself
 
-   char command[1000] {};
+   char command[1000+TB] {};
 
    snprintf(command, sizeof(command), "HELLO %s v%s (%s), ID=%s MAIL=%s", TARGET, VERSION, VERSION_DATE,
-           EpgdConfig.uuid, notNull(EpgdConfig.seriesMail));
-   cl.send(command);
-   cl.receive();
+            EpgdConfig.uuid, notNull(EpgdConfig.seriesMail));
+
+   if (cl.send(command))
+      cl.receive();
 
    // build GET command
 
