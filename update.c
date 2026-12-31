@@ -2155,8 +2155,11 @@ int cEpgd::mergeEvents(Eloquence eloquence)
 
    hideReplacedEvents();
 
-   if (remembered == success && status == success)
-      removeLostEventIds();
+   // the next run knows only the ids of this one, the VDRs don't get to know the vanished ones anymore
+
+   if (status == success && (remembered != success || removeLostEventIds() != success))
+      tell("Warning: Can't look for vanished event ids, the VDRs may keep outdated events. "
+           "Reload their EPG with 'svdrpsend PLUG epg2vdr RELOAD' if events are missing after a restart of VDR");
 
    return status;
 }
