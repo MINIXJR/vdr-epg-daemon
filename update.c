@@ -1902,8 +1902,7 @@ void cEpgd::loop()
                   connection->startTransaction();
 
                   cSystemNotification::startNotifyThread(5*tmeSecondsPerMinute);
-                  procMergeEpg->call(eloInfo);
-                  hideReplacedEvents();
+                  mergeEvents(eloInfo);
                   cSystemNotification::stopNotifyThread();
 
                   connection->commit();
@@ -1991,8 +1990,7 @@ void cEpgd::loop()
       if (!doShutDown())
       {
          cSystemNotification::startNotifyThread(5*tmeSecondsPerMinute);
-         const int merged = procMergeEpg->call();
-         hideReplacedEvents();
+         const int merged = mergeEvents();
          cSystemNotification::stopNotifyThread();
 
          if (merged == success)
@@ -2186,6 +2184,83 @@ int cEpgd::downloadFile(const char* url, int& size, MemoryStruct* data, int time
 {
    cSystemNotification::check();
    return curl.downloadFile(url, size, data, timeout, userAgent);
+}
+
+//***************************************************************************
+// Merge Events
+//  - call mergeepg and take care of the events which vanished by the merge
+//***************************************************************************
+
+int cEpgd::mergeEvents(Eloquence eloquence)
+{
+   const int remembered = rememberEventIds();
+   const int status = procMergeEpg->call(eloquence);
+
+   hideReplacedEvents();
+
+   if (remembered == success && status == success)
+      removeLostEventIds();
+
+   return status;
+}
+
+//***************************************************************************
+// Remember Event Ids
+//  - the ids of all events which are visible for the VDRs, call it before the merge
+//***************************************************************************
+
+int cEpgd::rememberEventIds()
+{
+   if (connection->query("%s", "drop temporary table if exists visibleids") != success)
+      return fail;
+
+   return connection->query(
+      "create temporary table visibleids (index (useid)) as "
+      " select cnt_channelid channelid, cnt_useid useid, max(cnt_starttime) starttime, max(cnt_duration) duration, "
+      "   max(sub_title) title, max(sub_shorttext) shorttext "
+      "  from useevents where cnt_updflg in (%s) and cnt_useid > 0 and cnt_starttime + cnt_duration > unix_timestamp() "
+      "  group by cnt_channelid, cnt_useid", cEventState::getVisible());
+}
+
+//***************************************************************************
+// Remove Lost Event Ids
+//  - an event may get an other id, e.g. if the channelmap was changed (the events of the channel are
+//    deleted and loaded again) or if a DVB event is merged with an other external one. Its row in useevents
+//    is overwritten and the former id is lost. The VDRs would keep the event with the former id beside the
+//    new one, and with the next start VDR takes only one event per start time - often the former one
+//  - therefore add a deleted event for each id which isn't visible anymore, call it after the merge
+//***************************************************************************
+
+int cEpgd::removeLostEventIds()
+{
+   // ids which are back again, the VDRs must not remove them
+
+   int status = connection->query(
+      "delete r from useevents r inner join useevents u on u.cnt_useid = r.cnt_useid and u.cnt_channelid = r.cnt_channelid "
+      " where r.cnt_source = '%s' and u.cnt_updflg in (%s)", sourceRemoved, cEventState::getVisible());
+
+   if (status != success)
+      return status;
+
+   status = connection->query(
+      "insert into useevents (cnt_source, cnt_channelid, cnt_eventid, cnt_masterid, cnt_useid, sub_source, sub_eventid, "
+      "   sub_title, sub_shorttext, cnt_starttime, cnt_duration, cnt_updflg, cnt_delflg, all_updsp) "
+      " select '%s', v.channelid, v.useid, v.useid, v.useid, '%s', v.useid, "
+      "   v.title, v.shorttext, v.starttime, v.duration, '%c', 'Y', unix_timestamp() "
+      "  from visibleids v left join useevents u "
+      "   on u.cnt_useid = v.useid and u.cnt_channelid = v.channelid and u.cnt_updflg in (%s) "
+      "  where u.cnt_useid is null "
+      " on duplicate key update cnt_starttime = v.starttime, cnt_duration = v.duration, all_updsp = unix_timestamp()",
+      sourceRemoved, sourceRemoved, cEventState::usDelete, cEventState::getVisible());
+
+   long count = status == success ? (long)mysql_affected_rows(connection->getMySql()) : 0;
+
+   if (count > 0)
+      tell(eloDetail, "%ld event ids are no longer in use, the VDRs will remove them", count);
+
+   connection->query("%s", "drop temporary table if exists visibleids");
+
+   return status;
 }
 
 //***************************************************************************

@@ -256,6 +256,9 @@ class cEpgd : public cFrame, public cSystemNotification
       int cleanupEvents();
       int cleanupPictures();
       int cleanupImageRefs();
+      int mergeEvents(Eloquence eloquence = eloInfo);
+      int rememberEventIds();
+      int removeLostEventIds();
       int hideReplacedEvents();
       int updateSearchTimers(int force = yes, const char* reason = "");
       int getPictures();
@@ -311,6 +314,10 @@ class cEpgd : public cFrame, public cSystemNotification
 
       static constexpr uint64_t eventIdRangeSize {500000000};
       static constexpr int eventIdRangeCount {8};
+
+      // source of the deleted events in useevents which are only the notice for the VDRs, see removeLostEventIds()
+
+      static constexpr const char* sourceRemoved {"removed"};
       std::map<std::string,int64_t> eventIdOffsets;      // by source, na -> no range available
 
       cDbStatement* selectIdConflict {};

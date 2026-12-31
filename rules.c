@@ -326,7 +326,7 @@ int cEpgd::applyChangedRules(long version, long applied, bool updateFollows, boo
 
    connection->startTransaction();
    cSystemNotification::startNotifyThread(5*tmeSecondsPerMinute);
-   const int status = procMergeEpg->call(eloInfo);
+   const int status = mergeEvents(eloInfo);
    cSystemNotification::stopNotifyThread();
 
    if (status != success)
@@ -336,7 +336,6 @@ int cEpgd::applyChangedRules(long version, long applied, bool updateFollows, boo
       return fail;
    }
 
-   hideReplacedEvents();
    connection->commit();
 
    lastMergeAt = time(0);
