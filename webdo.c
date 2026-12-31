@@ -2201,6 +2201,37 @@ char cEpgHttpd::getDoneState()
 }
 
 //***************************************************************************
+// Add Done States (to the 'events' of a search result)
+//***************************************************************************
+
+void cEpgHttpd::addDoneStates(json_t* response)
+{
+   json_t* oEvents = json_object_get(response, "events");
+
+   if (!json_array_size(oEvents))
+      return;
+
+   updateDoneCache();
+
+   size_t index {0};
+   json_t* oEvent {};
+
+   json_array_foreach(oEvents, index, oEvent)
+   {
+      useeventsDb->clear();
+      useeventsDb->setValue("USEID", getIntFromJson(oEvent, "id"));
+
+      if (selectEvent->find())
+      {
+         if (char ds = getDoneState())
+            json_object_set_new(oEvent, "donestate", json_stringn(&ds, 1));
+      }
+
+      selectEvent->freeResult();
+   }
+}
+
+//***************************************************************************
 // Do Parameters
 //***************************************************************************
 
@@ -2654,6 +2685,7 @@ int cEpgHttpd::doSearch(json_t* jInData, json_t* response)
       searchTimer->setValue("ID", id);
       searchTimer->setValue("NAME", name);
       search->getSearchMatches(searchTimer, response, start, dMax, hideDone);
+      addDoneStates(response);
       delete searchTimer;
       return MHD_HTTP_OK;
    }
@@ -2681,6 +2713,7 @@ int cEpgHttpd::doSearch(json_t* jInData, json_t* response)
    }
 
    search->getSearchMatches(searchTimer, response, start, dMax, hideDone);
+   addDoneStates(response);
 
    delete searchTimer;
 

@@ -11,7 +11,7 @@ import { dialog, toast, toastError, busy, confirmBox } from './ui.js';
 import { toDate, unixTime, nowUnix, formatTime, formatDate, formatDateTime, toLocalInput, fromLocalInput } from './utils.js';
 import { field, checkbox, select, segmented, weekdayPicker, chipPicker, hhmmToStr, strToHhmm } from './forms.js';
 import { icon } from './icons.js';
-import { channelName, channelLogo } from './data.js';
+import { channelName, channelLogo, doneBadge } from './data.js';
 import { helpButton } from './pages/help.js';
 import tr from '../lang/de.js';
 
@@ -724,10 +724,12 @@ export function renderResults($target, res, opts = {}) {
 
    for (const e of events) {
       const recState = (e.dones || []).map((d) => d.state).join(' ');
+      const recorded = (e.dones || []).some((d) => d.state === 'R');
 
-      $('<li tabindex="0">').toggleClass('done', (e.dones || []).some((d) => d.state === 'R'))
+      $('<li tabindex="0">').toggleClass('done', recorded)
          .toggleClass('current', opts.currentId !== undefined && e.id == opts.currentId).append(
-         $('<span class="rl-when">').text(formatDate(e.starttime) + ' ' + formatTime(e.starttime)),
+         $('<span class="rl-when">').text(formatDate(e.starttime) + ' ' + formatTime(e.starttime))
+            .append(e.donestate === 'R' && !recorded ? [' ', doneBadge(e)] : null),      // 'dones' only with repeat check
          $('<span class="rl-ch rl-logo">').append(channelLogo(e.channelid)),
          $('<span class="rl-title">').append($('<b>').text(e.title), e.shorttext ? $('<span class="dim">').text(' – ' + e.shorttext) : null),
          recState ? $('<span class="badge rl-done">').attr('title', (e.dones || []).map((d) => trt.doneStates[d.state] || d.state).join(', '))
