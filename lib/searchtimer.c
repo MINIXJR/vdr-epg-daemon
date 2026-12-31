@@ -541,6 +541,24 @@ int cSearchTimer::initDb()
 
    status += selectEvent->prepare();
 
+   // select cnt_useid from useevents
+   //   where cnt_channelid = ? and cnt_masterid = ?
+   //     and cnt_source = 'vdr' and cnt_updflg in (<visible>)
+
+   selectEventByFormerId = new cDbStatement(useeventsDb);
+
+   selectEventByFormerId->build("select ");
+   selectEventByFormerId->bind("USEID", cDBS::bndOut);
+   selectEventByFormerId->build(" from %s where ", useeventsDb->TableName());
+   selectEventByFormerId->bind("CHANNELID", cDBS::bndIn | cDBS::bndSet);
+   selectEventByFormerId->bind("MASTERID", cDBS::bndIn | cDBS::bndSet, " and ");
+   selectEventByFormerId->build(" and %s = 'vdr' and %s in (%s)",
+                                useeventsDb->getField("CNTSOURCE")->getDbName(),
+                                useeventsDb->getField("UPDFLG")->getDbName(),
+                                cEventState::getVisible());
+
+   status += selectEventByFormerId->prepare();
+
    // select * from eventsviewplain
    //   where cnt_channelid = ?
    //     and cnt_starttime >= ? and cnt_starttime <= ?
@@ -589,6 +607,7 @@ int cSearchTimer::exitDb()
       delete selectSearchTimerByName;   selectSearchTimerByName = 0;
       delete selectSearchTimerById;     selectSearchTimerById = 0;
       delete selectEvent;               selectEvent = 0;
+      delete selectEventByFormerId;     selectEventByFormerId = 0;
       delete selectEventByChannelTime;  selectEventByChannelTime = 0;
 
       delete mapDb;                     mapDb = 0;
@@ -986,6 +1005,38 @@ int cSearchTimer::checkTimers(RecheckStep step)
       useeventsDb->setValue("USEID", timerDb->getIntValue("EVENTID"));
 
       int found = selectEvent->find();
+
+      // the DVB event got an other id by the merge with an external one, the former id is still its master id.
+      //   Look for it first, the broadcast may have been moved in the meantime (overrun, special broadcast)
+
+      if (!found)
+      {
+         long eventId = timerDb->getIntValue("EVENTID");
+         long useId = 0;
+
+         selectEvent->freeResult();
+
+         useeventsDb->clear();
+         useeventsDb->setValue("CHANNELID", timerDb->getStrValue("CHANNELID"));
+         useeventsDb->setValue("MASTERID", eventId);
+
+         if (selectEventByFormerId->find())
+            useId = useeventsDb->getIntValue("USEID");
+
+         selectEventByFormerId->freeResult();
+
+         useeventsDb->clear();
+         useeventsDb->setValue("USEID", useId ? useId : eventId);
+
+         if (useId && (found = selectEvent->find()))
+         {
+            tell(eloInfo, "Info: Event (%ld) of timer (%ld) is now event (%ld) '%s'",
+                 eventId, timerDb->getIntValue("ID"), useId, useeventsDb->getStrValue("TITLE"));
+
+            timerDb->setValue("EVENTID", useId);
+            timerDb->update();
+         }
+      }
 
       // VDR may have assigned the timer to an other event with the same start time
       // (e.g. one of the DVB EIT) and reported its event id -> lookup by channel and start time

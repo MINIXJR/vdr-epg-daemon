@@ -176,6 +176,7 @@ class cSearchTimer
       cDbStatement* selectUserDeleted {};
       cDbStatement* selectCancelledCopies {};
       cDbStatement* selectEvent {};
+      cDbStatement* selectEventByFormerId {};
       cDbStatement* selectEventByChannelTime {};
 
       cDbValue startValue;
