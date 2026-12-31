@@ -330,7 +330,7 @@ epgd-backup [-a] [-d] [<directory>]
 
 The backup is written to `<directory>` (default: the current directory), with `-d` into a sub directory per day
 (`<directory>/YYYYMMDD`). The table dumps are placed in `dumps/`, beside them `config.tgz` with `/etc/epgd`.
-By default only the tables with user data are saved (parameters, users, timers, search timers, central channel list),
+By default only the tables with user data are saved (parameters, users, timers, search timers, central channel list, EPG rules),
 all others are filled again by epgd and the VDRs. With `-a` all tables are saved.
 The database login can be changed by the environment variables `EPGDB`, `EPGDB_USER` and `MYSQL_PWD`.
 
