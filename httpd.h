@@ -214,6 +214,7 @@ class cEpgHttpd : public cFrame, public cWebTools, public cSystemNotification
       void fillDoneFromEvent(char state, const char* channelname);
       int updateDoneCache();
       char getDoneState();
+      void addDoneStates(json_t* response);
 
       // query requests
 

@@ -157,6 +157,8 @@ function frame() {
    // timer created / deleted -> refresh the record marker
 
    $(window).on('timers:changed', () => {
+      repeatsCache = null;                           // the list shows the 'recorded' mark
+
       if ($dlg[0].open && event?.id && kind === 'event')
          get('data/event?id=' + event.id).then((d) => { if (d.event?.id === event?.id) { event = d.event; render(); } }).catch(() => {});
    });

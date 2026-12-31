@@ -51,6 +51,7 @@ export async function render($content, params = {}) {
    $content.empty().append($('<section class="page page-search">').append(stickyBar($head), pg.$opts, pg.$actions, pg.$results));
 
    loadSavedList();
+   $(window).off('.search').on('timers:changed.search', refresh);
 
    const t = params.q
       ? (params.exact ? { expression: params.q, searchmode: 1, searchfields: 1, casesensitiv: 1 } : { expression: params.q, searchfields: 1 })
@@ -65,6 +66,7 @@ export async function render($content, params = {}) {
 }
 
 export function destroy() {
+   $(window).off('.search');
    pg = null;
 }
 
@@ -101,6 +103,7 @@ async function run() {
    if (!pg?.form)
       return;
 
+   const page = pg;
    const data = criteria();
 
    if (!data)
@@ -110,8 +113,31 @@ async function run() {
 
    try {
       const res = await searchEvents(data, state.profile.maxListEntries || 100);
+
+      if (page !== pg)
+         return;
+
+      pg.last = data;
       renderResults(pg.$results, res);
       renderActions(true);
+   }
+   catch (e) { toastError(e); }
+}
+
+// a timer or the 'recorded' mark was changed -> refresh the shown results (not the edited criteria)
+
+async function refresh() {
+   const page = pg;
+   const data = pg?.last;
+
+   if (!data)
+      return;
+
+   try {
+      const res = await searchEvents(data, state.profile.maxListEntries || 100);
+
+      if (page === pg && data === pg.last)
+         renderResults(pg.$results, res);
    }
    catch (e) { toastError(e); }
 }
