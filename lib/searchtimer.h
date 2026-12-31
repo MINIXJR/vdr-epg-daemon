@@ -118,6 +118,7 @@ class cSearchTimer
       cDbStatement* selectConflictingTimers {};
       cDbStatement* selectFailedTimerByEvent {};
       cDbStatement* selectEvent {};
+      cDbStatement* selectEventByFormerId {};
       cDbStatement* selectEventByChannelTime {};
 
       cDbValue startValue;
