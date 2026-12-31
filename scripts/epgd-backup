@@ -15,7 +15,7 @@ ALL=0
 
 # tables which can't be restored by download, all others are filled by epgd and the VDRs
 
-TABLES="parameters users searchtimers timers timersdone channellist"
+TABLES="parameters users searchtimers timers timersdone channellist epgrules"
 
 usage()
 {
