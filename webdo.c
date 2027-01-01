@@ -667,16 +667,92 @@ std::string cEpgHttpd::getChannelName(const char* id)
 }
 
 //***************************************************************************
+// Find Logo
+//  - file of the channel logo, with the suffix 'svg' fallback to png, empty if there is none
+//***************************************************************************
+
+std::string cEpgHttpd::findLogo(const char* id, const std::string& name)
+{
+   long int logoUpper {0};
+   long int logoById {0};
+   char logoSuffix[sizeMaxParameterValue+TB] {};
+
+   if (name.empty())
+      return "";
+
+   getParameter("epgd", "logoUpperCase", logoUpper);
+   getParameter("epgd", "logoById", logoById);
+   getParameter("epgd", "logoSuffix", logoSuffix, sizeof(logoSuffix));
+
+   char* key = strdup(logoById ? id : name.c_str());
+   toCase(logoUpper ? cUpper : cLower, key);
+
+   std::string base = getLogoDir() + "/" + key + ".";
+   free(key);
+
+   if (fileExists((base + logoSuffix).c_str()))
+      return base + logoSuffix;
+
+   if (strcmp(logoSuffix, "svg") == 0 && fileExists((base + "png").c_str()))
+      return base + "png";
+
+   return "";
+}
+
+//***************************************************************************
+// Do Missing Logos
+//  - ids of all channels (channelmap and central channel list) without a logo
+//***************************************************************************
+
+int cEpgHttpd::doMissingLogos(MHD_Connection* tcp, json_t* obj)
+{
+   std::map<std::string,std::string> names;             // the name of the channelmap first, see getChannelName()
+   json_t* oChannels = json_array();
+
+   mapDb->clear();
+
+   for (int f = selectAllMap->find(); f; f = selectAllMap->fetch())
+   {
+      std::string& name = names[notNull(mapChannelId->getStrValue(), "")];
+
+      if (name.empty())
+         name = notNull(mapDb->getStrValue("CHANNELNAME"), "");
+   }
+
+   selectAllMap->freeResult();
+   channelListDb->clear();
+
+   for (int f = selectChannelList->find(); f; f = selectChannelList->fetch())
+   {
+      if (!channelListDb->hasCharValue("TYPE", 'C'))
+         continue;
+
+      std::string& name = names[notNull(channelListDb->getStrValue("CHANNELID"), "")];
+
+      if (name.empty())
+         name = notNull(channelListDb->getStrValue("NAME"), "");
+   }
+
+   selectChannelList->freeResult();
+
+   for (const auto& [id, name] : names)
+   {
+      if (findLogo(id.c_str(), name).empty())
+         json_array_append_new(oChannels, json_string(id.c_str()));
+   }
+
+   json_object_set_new(obj, "channels", oChannels);
+
+   return MHD_HTTP_OK;
+}
+
+//***************************************************************************
 // Do Channel Logo
 //***************************************************************************
 
 int cEpgHttpd::doChannelLogo(MHD_Connection* tcp, json_t* obj, MemoryStruct* data)
 {
    // 'GET' parameters
-
-   long int logoUpper {0};
-   long int logoById {0};
-   char logoSuffix[sizeMaxParameterValue+TB] {};
 
    const char* id = getStrParameter(tcp, "id");
    int maxW = getIntParameter(tcp, "maxW", 100);
@@ -685,44 +761,18 @@ int cEpgHttpd::doChannelLogo(MHD_Connection* tcp, json_t* obj, MemoryStruct* dat
    if (isEmpty(id))
       return buildResponse(obj, MHD_HTTP_NOT_FOUND, "Missing channel id in request");
 
-   getParameter("epgd", "logoUpperCase", logoUpper);
-   getParameter("epgd", "logoById", logoById);
-   getParameter("epgd", "logoSuffix", logoSuffix, sizeof(logoSuffix));
-
-   std::string logoDir = getLogoDir();
-
    std::string name = getChannelName(id);
 
    if (!name.empty())
    {
-      char* path;
-      char* cnlName = strdup(name.c_str());
-      char* cnlId = strdup(id);
+      std::string file = findLogo(id, name);
+      const char* path = file.c_str();
       Imlib_Image image;
       Imlib_Load_Error err;
 
-      toCase(logoUpper ? cUpper : cLower, cnlName);
-      toCase(logoUpper ? cUpper : cLower, cnlId);
-
-      asprintf(&path, "%s/%s.%s", logoDir.c_str(), logoById ? cnlId : cnlName, logoSuffix);
-
-      // need fallback to png ?
-
-      if (!fileExists(path) && strcmp(logoSuffix, "svg") == 0)
+      if (file.empty())
       {
-         free(path);
-         asprintf(&path, "%s/%s.%s", logoDir.c_str(), logoById ? cnlId : cnlName, "png");
-
-         if (fileExists(path))
-            tell(eloDebug, "SVG LOGO not found fallback to PNG '%s'", path);
-      }
-
-      if (!fileExists(path))
-      {
-         tell(eloDetail, "Logo '%s' not found", path);
-         free(cnlId);
-         free(path);
-         free(cnlName);
+         tell(eloDetail, "Logo for '%s' (%s) not found", id, name.c_str());
          return buildResponse(obj, MHD_HTTP_NOT_FOUND, "Logo for '%s' not found", id);
       }
 
@@ -757,10 +807,6 @@ int cEpgHttpd::doChannelLogo(MHD_Connection* tcp, json_t* obj, MemoryStruct* dat
                     path, strImlibError(err), err);
          }
       }
-
-      free(cnlId);
-      free(path);
-      free(cnlName);
    }
    else
       tell(eloInfo, "Info: Channelname for '%s' unknown", id);
@@ -1368,6 +1414,96 @@ int cEpgHttpd::doChannelList(MHD_Connection* tcp, json_t* obj)
    json_object_set_new(obj, "version", json_integer(version));
    json_object_set_new(obj, "stamp", json_integer(stamp));
    json_object_set_new(obj, "vdrs", oVdrs);
+   json_object_set_new(obj, "entries", oEntries);
+
+   return MHD_HTTP_OK;
+}
+
+//***************************************************************************
+// Do VDR Channel List
+//  - the actual channels and groups of the master VDR, to compare them with the
+//    central channel list, nothing is stored
+//***************************************************************************
+
+int cEpgHttpd::doVdrChannelList(MHD_Connection* tcp, json_t* obj)
+{
+   vdrDb->clear();
+
+   int found = selectMasterVdr->find();
+   std::string name = found ? vdrDb->getStrValue("NAME") : "";
+   std::string ip = found ? vdrDb->getStrValue("IP") : "";
+   int port = found ? vdrDb->getIntValue("SVDRP") : 0;
+
+   selectMasterVdr->freeResult();
+
+   if (!found)
+      return buildResponse(obj, MHD_HTTP_NOT_FOUND, "Kein verbundener Master-VDR gefunden");
+
+   cList<cLine> result;
+   cSvdrpClient cl(ip.c_str(), port);
+
+   if (cl.open() != success)
+      return buildResponse(obj, MHD_HTTP_BAD_GATEWAY, "VDR '%s' ist nicht erreichbar", name.c_str());
+
+   int code = cl.send("LSTC :ids :groups") ? cl.receive(&result) : 0;
+
+   cl.close(no);
+
+   if (code != 250)
+      return buildResponse(obj, MHD_HTTP_BAD_GATEWAY, "VDR '%s' hat keine Kanalliste geliefert", name.c_str());
+
+   json_t* oEntries = json_array();
+
+   for (cLine* l = result.First(); l; l = result.Next(l))
+   {
+      // '0 :<group>' or '<number> <id> <line of the channels.conf>'
+
+      std::string line = notNull(l->Text(), "");
+      size_t p = line.find(' ');
+
+      if (p == std::string::npos)
+         continue;
+
+      line.erase(0, p+1);
+
+      json_t* o = json_object();
+
+      if (line[0] == ':')
+      {
+         int number {0};
+
+         line.erase(0, 1);
+
+         if (line[0] == '@')
+         {
+            number = atoi(line.c_str()+1);
+            p = line.find(' ');
+            line.erase(0, p == std::string::npos ? p : p+1);
+         }
+
+         std::replace(line.begin(), line.end(), '|', ':');       // like VDR
+
+         json_object_set_new(o, "type", json_string("G"));
+         json_object_set_new(o, "name", json_string(line.c_str()));
+         json_object_set_new(o, "number", json_integer(number));
+      }
+      else if ((p = line.find(' ')) != std::string::npos)
+      {
+         json_object_set_new(o, "type", json_string("C"));
+         json_object_set_new(o, "id", json_string(line.substr(0, p).c_str()));
+         json_object_set_new(o, "data", json_string(line.substr(p+1).c_str()));
+      }
+
+      if (!json_object_get(o, "name") && !json_object_get(o, "data"))     // null if not UTF-8
+      {
+         json_decref(o);
+         continue;
+      }
+
+      json_array_append_new(oEntries, o);
+   }
+
+   json_object_set_new(obj, "vdr", json_string(name.c_str()));
    json_object_set_new(obj, "entries", oEntries);
 
    return MHD_HTTP_OK;

@@ -100,6 +100,8 @@ cEpgHttpd::UserRight cEpgHttpd::userrights[] =
    { "/data/users",             umAdmin                  },
    { "/data/channellist",       umConfigEdit             },
    { "/data/channelmap",        umConfigEdit             },
+   { "/data/vdr-channellist",   umConfigEdit             },
+   { "/data/missinglogos",      umConfigEdit             },
    { "/data/epgrules",          umConfigEdit             },
 
    // data store
@@ -112,6 +114,7 @@ cEpgHttpd::UserRight cEpgHttpd::userrights[] =
    { "/data/check-epgrules",    umConfigEdit             },
    { "/data/import-epgrules",   umConfigEdit             },
    { "/data/init-channellist",  umConfigEdit             },
+   { "/data/reload-channelmap", umConfigEdit             },
    { "/data/save-vdr",          umConfigEdit             },
    { "/data/delete-timerjobs",  umTimerEdit              },
    { "/data/store-donetimers",  umTimerEdit              },
@@ -1909,6 +1912,10 @@ int cEpgHttpd::performDataRequest(MHD_Connection* tcp, const char* url, MemorySt
          statusCode = doChannelList(tcp, response);
       else if (strcmp(method, "channelmap") == 0)
          statusCode = doChannelMap(tcp, response);
+      else if (strcmp(method, "vdr-channellist") == 0)
+         statusCode = doVdrChannelList(tcp, response);
+      else if (strcmp(method, "missinglogos") == 0)
+         statusCode = doMissingLogos(tcp, response);
       else if (strcmp(method, "epgrules") == 0)
          statusCode = doEpgRules(tcp, response);
       else if (strcmp(method, "users") == 0)
@@ -2121,6 +2128,8 @@ int cEpgHttpd::performPostData(const char* url, MemoryStruct* data)
          statusCode = importEpgRules(jInData, response);
       else if (strcmp(url, "/data/init-channellist") == 0)
          statusCode = initChannelList(jInData, response);
+      else if (strcmp(url, "/data/reload-channelmap") == 0)
+         statusCode = reloadChannelMap(jInData, response);
       else if (strcmp(url, "/data/login") == 0)
          statusCode = doLogin(jInData, response);
       else if (strcmp(url, "/data/markmessages") == 0)

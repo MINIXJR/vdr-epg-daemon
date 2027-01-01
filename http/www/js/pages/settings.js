@@ -13,7 +13,7 @@ import { md5 } from '../lib/md5.js';
 import { getTheme, setTheme, accents } from '../theme.js';
 import tr from '../../lang/de.js';
 import { helpLink, helpButton, hasHelp } from './help.js';
-import { logoButton, sourceBadges } from '../channelrow.js';
+import { logoButton, sourceBadges, visibleBox } from '../channelrow.js';
 import { channelListTab, requestChannelList } from './channellist.js';
 import { epgRulesTab } from './epgrules.js';
 
@@ -366,13 +366,12 @@ function channelOrderTab($body, error, retry) {
       $('<span>').text('Die Kanäle wurden nach ihren Gruppen geordnet, innerhalb der Gruppen in der bisherigen Reihenfolge. Zum Übernehmen speichern.')).toggle(regrouped);
 
    const $filter = $('<input type="search" class="input" placeholder="Filter (Name, Gruppe oder ID) …">').on('input', renderList);
-   const $count = $('<span class="dim">');
+   const head = visibleBox((on) => setVisible(filtered(), on));
+   let boxes = [];           // the ones of the groups: { box, rows }
    const $list = $('<ol class="ch-list">');
    const $refBox = $('<div class="ch-ref">').hide();
 
    const $menu = $('<div class="seg seg-wrap">').append(
-      $('<button type="button" class="btn">').append(icon('check'), $('<span>').text('Alle sichtbar')).on('click', () => setVisible(true)),
-      $('<button type="button" class="btn">').append(icon('close'), $('<span>').text('Alle ausblenden')).on('click', () => setVisible(false)),
       $('<button type="button" class="btn">').append(icon('copy'), $('<span>').text(trc.menu.referenceList)).on('click', referenceDialog));
 
    $body.append(
@@ -382,7 +381,7 @@ function channelOrderTab($body, error, retry) {
             + ' Bis dahin lassen sich Kanäle nur innerhalb ihrer Gruppe verschieben.'),
          $('<button type="button" class="btn">').append(icon('refresh'), $('<span>').text('Erneut versuchen')).on('click', retry)) : null,
       $regrouped,
-      stickyBar($('<div class="toolbar">').append($filter, $count, $menu, saveButton(save).addClass('ch-save'))),
+      stickyBar($('<div>').append($('<div class="toolbar">').append($filter, $menu, saveButton(save).addClass('ch-save')), $('<div class="ch-head">').append(head.$el))),
       $('<div class="ch-layout">').append($list, $refBox));
 
    function buildRows() {
@@ -397,8 +396,8 @@ function channelOrderTab($body, error, retry) {
       return f ? rows.filter((r) => r.name.toLowerCase().includes(f) || r.group.toLowerCase().includes(f) || r.id.toLowerCase().includes(f)) : rows;
    }
 
-   function setVisible(on) {
-      filtered().forEach((r) => { r.visible = on ? (r.visible | 1) : (r.visible & ~1); });
+   function setVisible(rows, on) {
+      rows.forEach((r) => { r.visible = on ? (r.visible | 1) : (r.visible & ~1); });
       dirty = true;
       renderList();
    }
@@ -407,22 +406,27 @@ function channelOrderTab($body, error, retry) {
       const list = filtered();
       const sortable = list.length === rows.length;
 
-      $count.text(list.length === rows.length ? rows.length + ' Kanäle' : list.length + ' / ' + rows.length);
+      head.update(list, sortable ? rows.length + ' Kanäle' : list.length + ' / ' + rows.length + ' Kanälen');
       $list.empty().toggleClass('no-sort', !sortable);
 
       const counts = {};
       list.forEach((r) => { counts[r.group] = (counts[r.group] || 0) + 1; });
       let group = null;
+      boxes = [];
 
       for (const r of list) {
          if (r.group !== group) {
             group = r.group;
-            $('<li class="ch-group-head">').append($('<span>').text(group || 'Ohne Gruppe'), $('<span class="dim">').text(counts[group]))
+            const rows = list.filter((x) => x.group === r.group);
+            const box = visibleBox((on) => setVisible(rows, on));
+            box.update(rows);
+            boxes.push({ box, rows });
+            $('<li class="ch-group-head">').append($('<span class="ch-gap">'), box.$el, $('<span>').text(group || 'Ohne Gruppe'), $('<span class="dim">').text(counts[group]))
                .appendTo($list);
          }
 
          const vis = checkbox('', r.visible & 1);
-         vis.$cb.attr('title', trc.checkWeb).on('change', function () { r.visible = this.checked ? r.visible | 1 : r.visible & ~1; dirty = true; });
+         vis.$cb.attr('title', trc.checkWeb).on('change', function () { r.visible = this.checked ? r.visible | 1 : r.visible & ~1; dirty = true; head.update(filtered()); boxes.forEach((b) => b.box.update(b.rows)); });
 
          $('<li class="ch-item">').data('row', r).toggleClass('hidden-ch', !(r.visible & 1)).append(
             $('<span class="ch-handle">').attr('title', sortable ? 'Ziehen zum Sortieren' : 'Sortieren nur ohne Filter').html(icon('menu')),
@@ -777,8 +781,10 @@ function vdrsTab($body) {
       add('Gemeinsame Aufnahmen', isEpgd ? null : ['nein', 'ja', 'automatisch (Netzlaufwerke)'][v.usecommonrecfolder || 0]);
       add('Videoverzeichnis', v.videodir);
 
-      if (!isEpgd && listVersion && v.channelsync)
+      if (!isEpgd && listVersion && v.channelsync) {
          add('Kanalliste', channelSyncState(v));
+         add('Kanäle aktualisieren', updateChannelsState(v));
+      }
 
       if (v.videototal) {
          const used = v.videototal - (v.videofree || 0);
@@ -830,9 +836,46 @@ function vdrsTab($body) {
          +res.deferred ? $('<div class="small dim">').text(res.deferred + ' noch nicht gelöscht, weil benutzt (Timer, laufender Kanal, Übertragung oder OSD offen), wird alle 5 Minuten erneut versucht') : null,
          +res.blocked ? $('<div class="small state-wait vdr-blocked">').append(
             $('<span>').text(res.blocked + ' Kanäle nicht gelöscht: mehr als ein Viertel der Kanäle dieses VDR.'),
-            $('<button type="button" class="btn">').append(icon('trash'), $('<span>').text('Trotzdem löschen')).on('click', () => deleteBlocked(v, res.blocked))) : null,
-         res.auto ? $('<div class="small state-wait">').text('Der VDR legt selbst neue Kanäle an (Kanäle aktualisieren = ' + res.auto
-            + ' im VDR-Setup), beim Sortieren landen sie in der Gruppe Lokal. Empfohlen: höchstens „Namen und PIDs“.') : null);
+            $('<button type="button" class="btn">').append(icon('trash'), $('<span>').text('Trotzdem löschen')).on('click', () => deleteBlocked(v, res.blocked))) : null);
+   }
+
+   // setup option 'Update channels' of the VDR, reported by epg2vdr as part of the sync state ('auto' by older versions)
+   //   the names of the list are taken from the master, he has to update them by himself and all others should not
+
+   function updateChannelsState(v) {
+      const modes = ['nein', 'nur Namen', 'nur PIDs', 'Namen und PIDs', 'neue Kanäle hinzufügen', 'neue Transponder hinzufügen'];
+      const match = (v.channelsyncstate || '').match(/ (?:mode|auto)=(\d)/);
+
+      if (!match)
+         return null;
+
+      const mode = +match[1];
+      const master = v.master === 'Y';
+      const best = master ? 3 : 2;
+      const hint = mode === best ? null
+         : mode > 3 ? 'Der VDR legt selbst neue Kanäle an, beim Sortieren landen sie in der Gruppe Lokal.'
+         : master ? 'Der Abgleich der Kanalliste liest Namen und PIDs von diesem VDR, er sollte sie selbst aktualisieren.'
+         : mode === 0 ? 'Geänderte PIDs kommen erst mit der nächsten gespeicherten Kanalliste, bis dahin können Bild oder Ton fehlen.'
+         : (v.channelsync & 1) ? 'Der VDR übernimmt geänderte Namen nicht aus der Kanalliste, sondern erst wenn er den Sender empfängt.' : null;
+
+      return $('<span>').append($('<span>').text(modes[mode] || mode),
+         hint ? $('<div class="small state-wait vdr-hint">').append(
+            $('<span>').text(hint + ' Empfohlen: „' + modes[best] + '“.'),
+            $('<button type="button" class="btn">').append(icon('check'), $('<span>').text('Umstellen'))
+               .prop('disabled', v.state !== 'attached').attr('title', v.state === 'attached' ? 'Ändert das Setup des VDR' : 'Nur bei verbundenem VDR möglich')
+               .on('click', () => setUpdateChannels(v, best, modes[best]))) : null);
+   }
+
+   async function setUpdateChannels(v, mode, text) {
+      if (!await confirmBox('Im Setup von ' + v.name + ' wird „Kanäle aktualisieren“ auf „' + text + '“ gestellt. Fortfahren?', 'Kanäle aktualisieren'))
+         return;
+
+      try {
+         await busy(post('data/save-vdr', { uuid: v.uuid, channelsync: v.channelsync, updatechannels: mode }));
+         toast(tr.dataSaved);
+         setTimeout(() => { if (!stopped) load(); }, 2500);       // time for the VDR to apply it
+      }
+      catch (e) { toastError(e); }
    }
 
    // delete once without the limit of epg2vdr (bit 8)

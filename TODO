@@ -97,6 +97,9 @@ Erste Spalte 'Backend', Zweite Spalte 'Frontend'
      - Namenssuche grep -i "'Name'" ohne Anker und ohne Escaping ('.', '+'), kann mehrere Zeilen treffen
      - Temp-Datei unter /tmp, 'echo -e' unter /bin/sh
 
+++ Kanallogos zentral pflegen und an die VDRs verteilen (Logo-Verzeichnis inkl. eigener Logos in custom/ und Links)
+    - klären: Weg der Verteilung und Zielverzeichnis je VDR (skindesigner)
+
 -----------------------------------
  Fertig:
 -----------------------------------

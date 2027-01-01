@@ -4,8 +4,8 @@
  * -----------------------------------
  */
 
-#define _VERSION     "1.4.52"
-#define VERSION_DATE "31.12.2026"
+#define _VERSION     "1.4.55"
+#define VERSION_DATE "01.01.2027"
 #define DB_API       9
 
 #ifdef GIT_REV
@@ -16,6 +16,17 @@
 
 /*
  * ------------------------------------
+
+2027-01-01: version 1.4.55 (horchi)
+   - Added: webif, show, check and change the VDR setup option 'Update channels' (needs epg2vdr 1.2.38)
+
+2027-01-01: version 1.4.54 (horchi)
+   - Added: webif, channel list, filter for channels without logo
+   - Change: webif, channel list, filters and actions combined, show/hide by checkbox for all channels or a group
+
+2027-01-01: version 1.4.53 (horchi)
+   - Added: webif, button to reload the channelmap.conf
+   - Change: webif, channel list, differences to the VDR can be taken over individually
 
 2026-12-31: version 1.4.52 (horchi)
    - Bugfix: epgd, false and repeated timer conflict messages

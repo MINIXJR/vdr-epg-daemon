@@ -194,6 +194,7 @@ class cEpgHttpd : public cFrame, public cWebTools, public cSystemNotification
       int checkChannelMap(json_t* jMap, cChannelMapFile& file, ChannelMapChanges& changes, json_t* response);
       int storeChannelMap(cChannelMapFile& file, const ChannelMapChanges& changes, json_t* response, std::string& error);
       int initChannelList(json_t* jInData, json_t* response);
+      int reloadChannelMap(json_t* jInData, json_t* response);
       int storeDoneTimers(json_t* jInData, json_t* response);
       int storeTimerJob(json_t* jobj, json_t* obj);
       int storeSearchTimer(json_t* jobj, json_t* obj);
@@ -235,9 +236,11 @@ class cEpgHttpd : public cFrame, public cWebTools, public cSystemNotification
       int doEpgImage(MemoryStruct* data, int useId, int lfn = 0);
       int doRecImage(MemoryStruct* data, const char* imgKey, int lfn = 0);
       std::string getLogoDir();
+      std::string findLogo(const char* id, const std::string& name);
       std::string getChannelName(const char* id);
       int doChannelLogo(MHD_Connection* connection, json_t* obj, MemoryStruct* data);
       int doChannelLogoInfo(MHD_Connection* connection, json_t* obj);
+      int doMissingLogos(MHD_Connection* tcp, json_t* obj);
       int doMovieMedia(MHD_Connection* connection, json_t* obj, MemoryStruct* data);
       int doSeriesMedia(MHD_Connection* connection, json_t* obj, MemoryStruct* data);
       int doGenres(MHD_Connection* connection, json_t* obj);
@@ -247,6 +250,7 @@ class cEpgHttpd : public cFrame, public cWebTools, public cSystemNotification
       int doVdrs(MHD_Connection* connection, json_t* obj);
       int doChannelList(MHD_Connection* tcp, json_t* obj);
       int doChannelMap(MHD_Connection* tcp, json_t* obj);
+      int doVdrChannelList(MHD_Connection* tcp, json_t* obj);
       int doEpgRules(MHD_Connection* tcp, json_t* obj);
       int saveEpgRules(json_t* jInData, json_t* response);
       int checkEpgRules(json_t* jInData, json_t* response);

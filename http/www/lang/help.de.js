@@ -397,7 +397,7 @@ export const sections = [
                    (0 kein Merge, 1 führend, 2 Fallback, 3 Fallback + Bilder, siehe <i>EPG Merge</i>).</li>
                <li><b>EPG-Quellen</b>: Das Stift-Symbol eines Kanals ordnet ihm die Quellen zu, mit der ID des Kanals beim Anbieter,
                    Merge und VPS. Für tvm und sngtv holt der epgd täglich deren Kanallisten: das ID-Feld sucht darin nach Name
-                   oder ID, die besten Treffer für den Kanal stehen oben. Kanäle ohne Zuordnung sind markiert, <i>Ohne EPG-Quelle</i> zeigt nur diese. Beim Speichern
+                   oder ID, die besten Treffer für den Kanal stehen oben. Kanäle ohne Zuordnung sind markiert, die Auswahl <i>Ohne EPG-Quelle</i> neben dem Filter zeigt nur diese. Beim Speichern
                    werden nur die betroffenen Zeilen der <code>channelmap.conf</code> geändert, die vorherige Fassung bleibt als
                    <code>channelmap.conf.bak</code> erhalten. Der epgd lädt die Sendungen der geänderten Quellen danach neu.</li>
                <li><b>VPS</b> (bei den EPG-Quellen): Vorgabe für neue Timer des Kanals, siehe <a href="#help?t=sTVps">VPS</a>.</li>
@@ -407,8 +407,10 @@ export const sections = [
                <li>Wird ein Kanal aus der Liste entfernt, werden seine Zeilen in der <code>channelmap.conf</code> mit
                    <code>//-</code> auskommentiert und bei seiner Rückkehr wieder aktiviert. Bei Kanälen unter <i>Nicht in der
                    Kanalliste</i> geht das über das Papierkorb-Symbol.</li>
+               <li>Die Auswahl <i>Ohne Logo</i> neben dem Filter zeigt die Kanäle, für die keine Logo-Datei gefunden wird.</li>
                <li>Ein Klick auf das Logo zeigt, wie es gesucht wird (Schlüssel, Verzeichnis, Datei).</li>
-               <li>Filter und die Aktionen <i>Alle sichtbar</i> / <i>Alle ausblenden</i> wirken auf die gefilterten Kanäle.</li>
+               <li>Das Kästchen über der Liste blendet alle angezeigten Kanäle ein oder aus, das in der Titelzeile einer Gruppe
+                   nur deren Kanäle. Mit Filter wirken beide nur auf die gefilterten.</li>
             </ul>
             <h5>Zentrale Kanalliste</h5>
             <ul>
@@ -421,14 +423,19 @@ export const sections = [
                    dieser Nummer.</li>
                <li><b>Speichern</b> gibt die Liste frei. VDRs, bei denen das unter <i>VDRs</i> eingeschaltet ist, übernehmen
                    sie (verbundene sofort oder nach wenigen Minuten, andere beim nächsten Start).</li>
-               <li><b>channelpedia …</b> importiert neue Kanäle und geänderte Empfangsdaten von channelpedia.yavdr.com, der Name
-                   vorhandener Kanäle bleibt erhalten. Kanäle, die schon in der Liste sind, sind als <i>vorhanden</i> markiert.
+               <li>Unter <i>Aktionen</i>: <b>Von channelpedia importieren …</b> holt neue Kanäle und geänderte
+                   Empfangsdaten von channelpedia.yavdr.com, der Name vorhandener Kanäle bleibt erhalten. Kanäle, die schon in der Liste sind, sind als <i>vorhanden</i> markiert.
                    Radio, verschlüsselte und vorhandene Kanäle lassen sich ein- und ausblenden. Der Filter ist ein regulärer
                    Ausdruck für Name oder Gruppe (z.B. <code>^sat|hd$</code>). Übernommen wird erst mit dem Speichern. EPG vom
                    epgd bekommen neue Kanäle nur, wenn ihnen eine EPG-Quelle zugeordnet ist.</li>
                <li>Das Papierkorb-Symbol entfernt einen Kanal beim nächsten Speichern aus der Liste, bis dahin lässt es sich
                    zurücknehmen. Auf den VDRs wird er nur gelöscht, wenn das dort eingeschaltet ist.</li>
-               <li><b>Vom VDR übernehmen</b> ersetzt die Liste durch die des Master-VDR, inkl. dessen Reihenfolge und Gruppen.</li>
+               <li>Unter <i>Aktionen</i>: <b>Mit VDR abgleichen …</b> zeigt die Unterschiede zur Kanalliste des Master-VDR: neue, umbenannte und fehlende
+                   Kanäle, Empfangsdaten, Gruppen und Reihenfolge. Jede Änderung lässt sich einzeln auswählen. Übernommen wird erst
+                   mit dem Speichern. Bekommt ein Kanal einen ganz anderen Namen, hat oft der Sender gewechselt, dann auch seine
+                   EPG-Quellen prüfen.</li>
+               <li>Unter <i>Aktionen</i>: <b>channelmap.conf neu einlesen</b> ist nur nach Änderungen von Hand nötig. Der epgd übernimmt die Datei sofort,
+                   während eines laufenden Updates erst danach.</li>
                <li><i>Nicht in der Kanalliste</i>: Kanäle, die nur in der channelmap stehen.</li>
                <li>Antwortet kein Master-VDR, kann die Liste nicht geholt werden. Bis dahin lassen sich Kanäle nur innerhalb ihrer
                    Gruppe verschieben, die Reihenfolge kann über die <i>Referenzliste</i> (channels.conf eines VDR oder eingefügter
@@ -500,8 +507,11 @@ export const sections = [
                    war. Änderungen wirken bei einem laufenden VDR sofort (spätestens nach 5 Minuten), sonst beim nächsten Start.
                    Ausschalten macht nichts rückgängig.</li>
                <li><b>Kanalliste</b> zeigt das letzte Ergebnis. Benutzte Kanäle (auch bei offenem OSD) löscht der VDR später, er
-                   versucht es alle 5 Minuten erneut. Legt der VDR selbst Kanäle an (VDR-Setup <i>Kanäle aktualisieren</i> mit neuen
-                   Kanälen oder Transpondern), wird davor gewarnt: Beim Sortieren landen sie in der Gruppe <i>Lokal</i>.</li>
+                   versucht es alle 5 Minuten erneut. </li>
+               <li><b>Kanäle aktualisieren</b> zeigt die gleichnamige Einstellung aus dem VDR-Setup (<i>DVB</i>). Passt sie nicht zur
+                   zentralen Kanalliste, steht der Grund dabei und <i>Umstellen</i> ändert sie am verbundenen VDR. Empfohlen ist beim
+                   Master <i>Namen und PIDs</i>, weil der Abgleich dort liest, bei allen anderen <i>nur PIDs</i>, dann kommen die Namen
+                   aus der Kanalliste. Legt ein VDR selbst Kanäle an, landen sie beim Sortieren in der Gruppe <i>Lokal</i>.</li>
                <li>Bei nicht verbundenen VDRs prüft epghttpd den SVDRP-Port: <i>Host aus</i> (keine Antwort),
                    <i>Host an, VDR aus</i> (Verbindung abgelehnt) oder <i>VDR läuft, nicht verbunden</i>.</li>
                <li><b>Wecken</b> schickt bei ausgeschaltetem Host ein Wake-on-LAN (nur mit bekannter MAC-Adresse).
