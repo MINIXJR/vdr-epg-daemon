@@ -52,6 +52,18 @@ const char* cSearchTimer::repeadCheckFieldName[] =
 };
 
 //***************************************************************************
+// Is Same Timer Name
+//  - VDR uses '|' as placeholder for ':' in its timers, therefore a '|' of a calculated name
+//    is reported as ':' by the VDR. This isn't a change, otherwise the timer would be updated
+//    on every check
+//***************************************************************************
+
+static bool isSameTimerName(const char* a, const char* b)
+{
+   return strReplace("|", ":", a) == strReplace("|", ":", b);
+}
+
+//***************************************************************************
 // Class Search Timer
 //***************************************************************************
 
@@ -875,7 +887,7 @@ int cSearchTimer::checkTimers()
          if (ptyRecName->execute(useeventsDb, namingmode, tmplExpression) == success
              && !isEmpty(ptyRecName->getResult()))
          {
-            if (!timerDb->hasValue("FILE", ptyRecName->getResult()))
+            if (!isSameTimerName(timerDb->getStrValue("FILE"), ptyRecName->getResult()))
             {
                parent->message(0, 'I', "EPGD: Timer action", "Calculated name of event (%ld) changed from '%s' to '%s', updating timer (%ld)!",
                                timerDb->getIntValue("EVENTID"), timerDb->getStrValue("FILE"),
@@ -1694,7 +1706,7 @@ int cSearchTimer::checkReplacedTimer(int newTimerId, const char* file, const cha
       if (it->autotimerId != searchtimerDb->getIntValue("ID"))
          continue;
 
-      bool sameFile = !isEmpty(file) && it->file == file;
+      bool sameFile = !isEmpty(file) && isSameTimerName(it->file.c_str(), file);
       bool sameEvent = !it->compShortText.empty() && it->compTitle == compTitle && it->compShortText == compShortText;
 
       if (!sameFile && !sameEvent)
