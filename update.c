@@ -509,6 +509,15 @@ int cEpgd::initDb()
    parameterDb = new cDbTable(connection, "parameters");
    if ((status = parameterDb->open()) != success) return status;
 
+   channelListDb = new cDbTable(connection, "channellist");
+   if ((status = channelListDb->open()) != success) return status;
+
+   channelLogoDb = new cDbTable(connection, "channellogos");
+   if ((status = channelLogoDb->open()) != success) return status;
+
+   channelLogoSelDb = new cDbTable(connection, "channellogosel");
+   if ((status = channelLogoSelDb->open()) != success) return status;
+
    recordingListDb = new cDbTable(connection, "recordinglist");
    if ((status = recordingListDb->open()) != success) return status;
 
@@ -1195,6 +1204,9 @@ int cEpgd::exitDb()
    delete recordingListDb;           recordingListDb = nullptr;
    delete timerDb;                   timerDb = nullptr;
    delete messageDb;                 messageDb = nullptr;
+   delete channelListDb;             channelListDb = nullptr;
+   delete channelLogoDb;             channelLogoDb = nullptr;
+   delete channelLogoSelDb;          channelLogoSelDb = nullptr;
 
    delete connection; connection = nullptr;
 
@@ -1724,6 +1736,10 @@ void cEpgd::loop()
 
    shutdown = false;
 
+   // the process was forked after the init, store the actual pid - the web interface sends its signals to it
+
+   registerMe();
+
    // on checkInitial run 10 seconds after start
 
    loadUpdateAt();
@@ -1786,6 +1802,7 @@ void cEpgd::loop()
             reloadSettings();
             reloadChannelmap();
             checkRules = true;
+            updateChannelLogos();
          }
 
          // apply the EPG rules if changed, also after the start. Repeat it if it failed
@@ -1834,6 +1851,7 @@ void cEpgd::loop()
          {
             lastChannelListCheckAt = time(0);
             updateChannelLists();
+            updateChannelLogos();
          }
 
          // --------

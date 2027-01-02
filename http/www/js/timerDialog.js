@@ -860,7 +860,7 @@ export function renderResults($target, res, opts = {}) {
       $('<li tabindex="0">').toggleClass('done', recorded)
          .toggleClass('current', opts.currentId !== undefined && e.id == opts.currentId).append(
          $('<span class="rl-when">').text(formatDate(e.starttime) + ' ' + formatTime(e.starttime))
-            .append(e.donestate === 'R' && !recorded ? [' ', doneBadge(e)] : null),      // 'dones' only with repeat check
+            .append((e.recexists || e.donestate === 'R') && !recorded ? [' ', doneBadge(e)] : null),      // 'dones' only with repeat check
          $('<span class="rl-ch rl-logo">').append(channelLogo(e.channelid)),
          $('<span class="rl-title">').append($('<b>').text(e.title), e.shorttext ? $('<span class="dim">').text(' – ' + e.shorttext) : null),
          recState ? $('<span class="badge rl-done">').attr('title', (e.dones || []).map((d) => trt.doneStates[d.state] || d.state).join(', '))
