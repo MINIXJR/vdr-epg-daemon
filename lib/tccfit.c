@@ -635,3 +635,78 @@ bool isMoving(const cTccState& state, const cTccCopy& c, time_t now)
 
    return now < since + tccTakeTime;
 }
+
+//***************************************************************************
+// Remove Moving
+//***************************************************************************
+
+std::vector<cTccCopy> removeMoving(cTccState& state, time_t now)
+{
+   std::vector<cTccCopy> moving;
+
+   for (const auto& c : evalCopies(state, now))
+      if (isMoving(state, c, now))
+         moving.push_back(c);
+
+   for (const auto& c : moving)
+   {
+      std::vector<cTccTimer>& timers = state.timers[c.old.vdrUuid];
+
+      timers.erase(std::remove_if(timers.begin(), timers.end(),
+                                  [&c](const cTccTimer& t) { return t.id == c.old.id; }), timers.end());
+   }
+
+   return moving;
+}
+
+//***************************************************************************
+// Mark Moving
+//  - conservative: any conflict which remains at the VDR during the time of
+//    the conflict leaves it unsolved
+//***************************************************************************
+
+static time_t endOf(const cTccConflict& conflict)
+{
+   time_t end {conflict.timers.empty() ? conflict.startTime : conflict.timers.front().endTime};
+
+   for (const auto& t : conflict.timers)
+      end = std::min(end, t.endTime);
+
+   return end;
+}
+
+void markMoving(cTccState state, std::vector<cTccConflict>& conflicts, time_t now)
+{
+   const std::vector<cTccCopy> copies = removeMoving(state, now);
+
+   if (copies.empty())
+      return;
+
+   const std::vector<cTccConflict> remaining = findConflicts(state);
+
+   for (auto& conflict : conflicts)
+   {
+      bool remains = std::any_of(remaining.begin(), remaining.end(), [&conflict](const cTccConflict& r)
+      {
+         return r.vdrUuid == conflict.vdrUuid && r.startTime < endOf(conflict) && conflict.startTime < endOf(r);
+      });
+
+      if (remains)
+         continue;
+
+      for (const auto& c : copies)
+      {
+         if (c.old.vdrUuid != conflict.vdrUuid || std::none_of(conflict.timers.begin(), conflict.timers.end(),
+                                                               [&c](const cTccTimer& t) { return t.id == c.old.id; }))
+            continue;
+
+         cTccMoving moving;
+         auto vdr = state.vdrs.find(c.copy.vdrUuid);
+
+         moving.timerId = c.old.id;
+         moving.vdrUuid = c.copy.vdrUuid;
+         moving.vdrName = vdr != state.vdrs.end() ? vdr->second.name : c.copy.vdrName;
+         conflict.moving.push_back(moving);
+      }
+   }
+}

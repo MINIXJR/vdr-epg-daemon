@@ -2556,6 +2556,8 @@ static cTccFit tccFit(const cTccVdr& vdr, cTunerCheck& tuners, const cTccTimer& 
 //    the proposal is the first option which fits and solves the conflict: timers of search timers with VDR 'any'
 //    first, then running VDRs before off ones, then the VDR with the fewest
 //    timers during the timer
+//  - a conflict which is solved by pending moves ('moving') gets no proposal,
+//    and no options for the timers which are being moved
 //***************************************************************************
 
 int cSearchTimer::getTimerConflicts(std::vector<cTccConflict>& conflicts,
@@ -2575,7 +2577,10 @@ int cSearchTimer::getTimerConflicts(std::vector<cTccConflict>& conflicts,
    if (loadTccState(state) != success)
       return fail;
 
+   time_t now = time(0);
+
    conflicts = findConflicts(state);
+   markMoving(state, conflicts, now);
 
    std::map<std::string,std::vector<cTccTimer>>& vdrTimers = state.timers;
    std::map<std::string,cTccVdr>& vdrs = state.vdrs;
@@ -2587,7 +2592,6 @@ int cSearchTimer::getTimerConflicts(std::vector<cTccConflict>& conflicts,
    // options and proposal of each conflict
 
    long defaultHours = state.wakeupHours;
-   time_t now = time(0);
    std::map<long,std::vector<cTccOption>> ownOptions;
    std::map<long,std::vector<cTccOption>>& allOptions = options ? *options : ownOptions;
 
@@ -2599,6 +2603,9 @@ int cSearchTimer::getTimerConflicts(std::vector<cTccConflict>& conflicts,
 
       for (const auto& timer : conflict.timers)
       {
+         if (std::any_of(conflict.moving.begin(), conflict.moving.end(), [&timer](const cTccMoving& m) { return m.timerId == timer.id; }))
+            continue;
+
          bool solves = solvesConflict(tuners[conflict.vdrUuid], conflict, vdrTimers[conflict.vdrUuid], timer.id);
 
          for (const auto& vdr : vdrs)
@@ -2614,7 +2621,7 @@ int cSearchTimer::getTimerConflicts(std::vector<cTccConflict>& conflicts,
             option.solves = solves;
             conflictOptions.push_back(option);
 
-            if (!option.fit.fits || !option.solves)
+            if (!option.fit.fits || !option.solves || !conflict.moving.empty())
                continue;
 
             cTccCandidate candidate;
@@ -2635,7 +2642,7 @@ int cSearchTimer::getTimerConflicts(std::vector<cTccConflict>& conflicts,
 
       tell(eloDetail, "TCC: Conflict at '%s' on '%s' has (%zu) options, %s",
            l2pTime(conflict.startTime).c_str(), conflict.vdrName.c_str(), conflictOptions.size(),
-           candidates.empty() ? "no proposal" : "with proposal");
+           !conflict.moving.empty() ? "already being solved by a move" : candidates.empty() ? "no proposal" : "with proposal");
    }
 
    return success;
@@ -2697,16 +2704,7 @@ int cSearchTimer::checkTimerConflicts(std::string& mailBody)
    // check without the timers which are just moved, if the target VDR doesn't take the copy
    //   a later check reports the conflict
 
-   for (const auto& c : evalCopies(state, now))
-   {
-      if (!isMoving(state, c, now))
-         continue;
-
-      std::vector<cTccTimer>& timers = state.timers[c.old.vdrUuid];
-
-      timers.erase(std::remove_if(timers.begin(), timers.end(),
-                                  [&c](const cTccTimer& t) { return t.id == c.old.id; }), timers.end());
-   }
+   removeMoving(state, now);
 
    for (const auto& conflict : findConflicts(state))
    {

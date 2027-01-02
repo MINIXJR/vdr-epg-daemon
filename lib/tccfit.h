@@ -61,6 +61,15 @@ struct cTccTimer
    std::set<std::string> refusedBy;   // VDRs which refused a copy of this timer
 };
 
+// a conflict timer which is being moved to the VDR 'vdrUuid', see markMoving()
+
+struct cTccMoving
+{
+   long timerId {0};
+   std::string vdrUuid;
+   std::string vdrName;
+};
+
 struct cTccConflict
 {
    enum Kind
@@ -74,6 +83,7 @@ struct cTccConflict
    time_t startTime {0};         // start of the timer which can't get a device
    int kind {ckDevices};
    std::vector<cTccTimer> timers;
+   std::vector<cTccMoving> moving;    // pending moves which solve the conflict, empty if they don't
 };
 
 struct cTccVdr
@@ -218,6 +228,14 @@ std::vector<cTccCopy> evalCopies(const cTccState& state, time_t now);
 //   the time at which epgd wakes up the target VDR for the timer plus 'tccTakeTime'
 
 bool isMoving(const cTccState& state, const cTccCopy& c, time_t now);
+
+// remove the timers which are being moved from their old VDR, returns them with their copies
+
+std::vector<cTccCopy> removeMoving(cTccState& state, time_t now);
+
+// set 'moving' of the conflicts (found with 'state') which are gone as soon as the pending moves are done
+
+void markMoving(cTccState state, std::vector<cTccConflict>& conflicts, time_t now);
 
 //***************************************************************************
 #endif // __TCCFIT_H
