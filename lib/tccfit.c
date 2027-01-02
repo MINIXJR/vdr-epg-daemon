@@ -640,12 +640,12 @@ bool isMoving(const cTccState& state, const cTccCopy& c, time_t now)
 // Remove Moving
 //***************************************************************************
 
-std::vector<cTccCopy> removeMoving(cTccState& state, time_t now)
+std::vector<cTccCopy> removeMoving(cTccState& state, time_t now, bool keepRunning)
 {
    std::vector<cTccCopy> moving;
 
    for (const auto& c : evalCopies(state, now))
-      if (isMoving(state, c, now))
+      if (isMoving(state, c, now) && !(keepRunning && isRunning(c.old, now)))
          moving.push_back(c);
 
    for (const auto& c : moving)
@@ -663,6 +663,10 @@ std::vector<cTccCopy> removeMoving(cTccState& state, time_t now)
 // Mark Moving
 //  - conservative: any conflict which remains at the VDR during the time of
 //    the conflict leaves it unsolved
+//  - beside that the other timers of the conflict have to fit at its start, a
+//    remaining conflict may be found at an earlier time with a timer which
+//    ends before
+//  - a timer which is already recording isn't removed anymore, it keeps its tuner
 //***************************************************************************
 
 static time_t endOf(const cTccConflict& conflict)
@@ -677,7 +681,7 @@ static time_t endOf(const cTccConflict& conflict)
 
 void markMoving(cTccState state, std::vector<cTccConflict>& conflicts, time_t now)
 {
-   const std::vector<cTccCopy> copies = removeMoving(state, now);
+   const std::vector<cTccCopy> copies = removeMoving(state, now, true);
 
    if (copies.empty())
       return;
@@ -691,7 +695,7 @@ void markMoving(cTccState state, std::vector<cTccConflict>& conflicts, time_t no
          return r.vdrUuid == conflict.vdrUuid && r.startTime < endOf(conflict) && conflict.startTime < endOf(r);
       });
 
-      if (remains)
+      if (remains || !solvesConflict(state.tuners[conflict.vdrUuid], conflict, state.timers[conflict.vdrUuid], na))
          continue;
 
       for (const auto& c : copies)

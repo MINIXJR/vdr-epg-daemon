@@ -1263,6 +1263,24 @@ static void markMovingTests()
    t = s;
    addTimer(t, "uuidB", autoTimer(3, "Sb", 2030, 2130));
    expectMarked("markConflictAtTarget", t, "[1>uuidB ][]", at(1214));
+
+   // 2 and 3 still collide, but this conflict is found earlier and with timer 4 which ends before
+
+   t = distState();
+   addTimer(t, "uuidA", old);
+   addTimer(t, "uuidB", copy);
+   addTimer(t, "uuidA", autoTimer(2, "Sb", 1910, 2130));
+   addTimer(t, "uuidA", autoTimer(3, "Sc", 1920, 2130));
+   addTimer(t, "uuidA", autoTimer(4, "Sa", 1900, 1930));
+   expectMarked("markRemainsSinceEarlier", t, "[][][]", at(1214));
+
+   // the old timer is already recording, it isn't removed anymore
+
+   t = s;
+   t.timers["uuidB"][0].inserted = at(1940);
+   t.timers["uuidB"][0].assumed = true;
+   expectMarked("markBeforeStart", t, "[1>uuidB ]", at(1959));
+   expectMarked("markRunning", t, "[]", at(2001));
 }
 
 //***************************************************************************

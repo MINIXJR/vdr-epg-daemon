@@ -230,8 +230,9 @@ std::vector<cTccCopy> evalCopies(const cTccState& state, time_t now);
 bool isMoving(const cTccState& state, const cTccCopy& c, time_t now);
 
 // remove the timers which are being moved from their old VDR, returns them with their copies
+//  - keepRunning: without those already recording, they stay at the old VDR
 
-std::vector<cTccCopy> removeMoving(cTccState& state, time_t now);
+std::vector<cTccCopy> removeMoving(cTccState& state, time_t now, bool keepRunning = false);
 
 // set 'moving' of the conflicts (found with 'state') which are gone as soon as the pending moves are done
 
