@@ -205,7 +205,8 @@ export const isRunningOrFuture = (e) => nowUnix() < e.starttime + e.duration;
 // ---------------------------------------------------------------------------
 // timer conflicts - timers which can't be recorded at the same time at their VDR
 //   returns [{ vdruuid, start, kind ('devices', 'livetuner'), timers: [{ id, channelid, file, start, end }],
-//      proposal (index in options or -1), options: [{ id, vdruuid, vdrname, fits, reason, wakeup, solves, conflicting }] }]
+//      proposal (index in options or -1), options: [{ id, vdruuid, vdrname, fits, reason, wakeup, solves, conflicting }],
+//      moving: [{ id, vdruuid, vdrname }] (pending moves which solve the conflict, else empty) }]
 
 export async function loadConflicts() {
    return (await get('data/timerconflicts')).conflicts || [];

@@ -51,7 +51,10 @@ Erste Spalte 'Backend', Zweite Spalte 'Frontend'
    Rechnung bleibt in epgd: epg2vdr holt die Konflikte von epghttpd (data/timerconflicts), nicht aus der Datenbank
      -> immer aktuell, keine neuen Tabellen; Adresse und Zugangsschlüssel liegen in parameters (webifUrl, vdrToken)
    Entwurf: docs/superpowers/specs/2026-12-22-timer-conflict-osd-design.md
-   Installiert auf allen VDRs, Seite am Fernseher getestet; offen: Meldung am Fernseher noch nicht gesehen
+   Installiert auf allen VDRs. Meldung am Fernseher gesehen (2027-01-02)
+   Mit skindesigner (yavdrbox) blieb die Seite leer, und die Meldung kam auch während einer laufenden Verschiebung
+     -> behoben auf fork/fix/conflict-pending-move (beide Repos) und fork/fix/conflict-page-skin (epg2vdr), 2027-01-02
+     -> offen: Seite auf yavdrbox ansehen
 
 ++ Timerdialog im OSD von epg2vdr: Speichern löscht den Timer immer und legt ihn neu an, auch ohne VDR-Wechsel (2026-12-22)
    Ursache: toRow() setzt TYPE nicht, modifyTimer() hält das für einen Wechsel des Typs

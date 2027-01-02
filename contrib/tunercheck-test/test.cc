@@ -1192,6 +1192,97 @@ static void movingTests()
    expectMoving("movingOldNotDeleted", s, false, at(1830));
 }
 
+// is a conflict marked as solved by the pending moves, text like '1>uuidB '
+
+static std::string movingText(cTccState state, time_t now)
+{
+   std::vector<cTccConflict> conflicts = findConflicts(state);
+   std::string text;
+
+   markMoving(state, conflicts, now);
+
+   for (const auto& c : conflicts)
+   {
+      text += "[";
+
+      for (const auto& m : c.moving)
+         text += std::to_string(m.timerId) + ">" + m.vdrUuid + " ";
+
+      text += "]";
+   }
+
+   return text;
+}
+
+static void expectMarked(const char* name, const cTccState& state, const char* expected, time_t now)
+{
+   std::string got = movingText(state, now);
+
+   report(name, got == expected, std::string("got ") + got + ", expected " + expected);
+}
+
+static void markMovingTests()
+{
+   // timer 1 (at A) is moved to B, timer 2 stays at A
+
+   cTccTimer old = autoTimer(1, "Sa", 2000, 2100);
+   cTccTimer copy = old;
+   cTccTimer other = autoTimer(2, "Sb", 2030, 2130);
+
+   copy.id = 7;
+   copy.assumed = false;
+   copy.inserted = at(1200);
+
+   cTccState s = distState();
+
+   s.wakeupHours = 2;
+   s.vdrs["uuidB"].hasMac = true;
+
+   addTimer(s, "uuidA", old);
+   addTimer(s, "uuidA", other);
+   expectMarked("markWithoutMove", s, "[]", at(1214));
+
+   addTimer(s, "uuidB", copy);
+   expectMarked("markMoving", s, "[1>uuidB ]", at(1214));
+   expectMarked("markNotTaken", s, "[]", at(1830));
+
+   // another conflict at A remains, at the same time and later
+
+   cTccState t = s;
+
+   addTimer(t, "uuidA", autoTimer(3, "Sc", 2030, 2130));
+   expectMarked("markRemains", t, "[]", at(1214));
+
+   t = s;
+   addTimer(t, "uuidA", autoTimer(3, "Sa", 2200, 2300));
+   addTimer(t, "uuidA", autoTimer(4, "Sb", 2200, 2300));
+   expectMarked("markOtherConflict", t, "[1>uuidB ][]", at(1214));
+
+   // the copy itself leads to a conflict at B, this one isn't solved
+
+   t = s;
+   addTimer(t, "uuidB", autoTimer(3, "Sb", 2030, 2130));
+   expectMarked("markConflictAtTarget", t, "[1>uuidB ][]", at(1214));
+
+   // 2 and 3 still collide, but this conflict is found earlier and with timer 4 which ends before
+
+   t = distState();
+   addTimer(t, "uuidA", old);
+   addTimer(t, "uuidB", copy);
+   addTimer(t, "uuidA", autoTimer(2, "Sb", 1910, 2130));
+   addTimer(t, "uuidA", autoTimer(3, "Sc", 1920, 2130));
+   addTimer(t, "uuidA", autoTimer(4, "Sa", 1900, 1930));
+   expectMarked("markRemainsSinceEarlier", t, "[][][]", at(1214));
+
+   // the old timer is already recording, it isn't removed anymore
+
+   t = s;
+   t.timers["uuidB"][0].inserted = at(1940);
+   t.timers["uuidB"][0].assumed = true;
+   expectMarked("markBeforeStart", t, "[1>uuidB ]", at(1959));
+   expectMarked("markRunning", t, "[]", at(2001));
+}
+
 //***************************************************************************
 // Main
 //***************************************************************************
@@ -1234,6 +1325,7 @@ int main()
    moveTests();
    copyTests();
    movingTests();
+   markMovingTests();
 
    printf("%d passed, %d failed\n", passed, failed);
 

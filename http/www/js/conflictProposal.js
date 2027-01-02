@@ -58,7 +58,12 @@ export function liveTunerNote(c) {
    return c.kind === 'livetuner' ? $('<div class="small state-E cp-live">').text(trt.liveTuner) : null;
 }
 
-// proposal line and the other options (collapsed) of the conflict 'c'
+// '<timer name> wird nach <VDR> verschoben'
+
+const movingText = (c, m) => trt.moving.replace('$timer$', () => timerName(c.timers.find((t) => t.id === m.id)))
+   .replace('$vdr$', () => m.vdrname || m.vdruuid);
+
+// proposal line (or the pending moves which solve it) and the other options (collapsed) of the conflict 'c'
 
 export function conflictProposal(c) {
    const options = c.options || [];
@@ -66,7 +71,9 @@ export function conflictProposal(c) {
    const others = options.filter((o) => o !== proposed);
    const $c = $('<div class="cp small">').on('click', (ev) => ev.stopPropagation());
 
-   if (proposed)
+   if (c.moving?.length)
+      $c.append(c.moving.map((m) => $('<div class="cp-line">').text(movingText(c, m))));
+   else if (proposed)
       $c.append($('<div class="cp-line">').append(
          $('<span class="cp-text">').append($('<b>').text(trt.proposal + ': '), document.createTextNode(optionText(c, proposed))),
          action(proposed)));

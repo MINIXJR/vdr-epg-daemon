@@ -2886,6 +2886,8 @@ json_t* cEpgHttpd::tccTimers2Json(const std::vector<cTccTimer>& timers)
 //  - the conflicts of the actual timers, independent of the messages
 //  - with all moves of a conflict timer to another VDR ('options') and the
 //    proposed one ('proposal', index in 'options' or -1)
+//  - 'moving' are the pending moves which solve the conflict, epgd has started them
+//    but the target VDR hasn't taken the timer yet
 //***************************************************************************
 
 int cEpgHttpd::doTimerConflicts(MHD_Connection* tcp, json_t* obj)
@@ -2920,6 +2922,18 @@ int cEpgHttpd::doTimerConflicts(MHD_Connection* tcp, json_t* obj)
          json_array_append_new(oOptions, oOption);
       }
 
+      json_t* oMoving = json_array();
+
+      for (const auto& moving : conflict.moving)
+      {
+         json_t* oMove = json_object();
+
+         json_object_set_new(oMove, "id", json_integer(moving.timerId));
+         json_object_set_new(oMove, "vdruuid", json_string(moving.vdrUuid.c_str()));
+         json_object_set_new(oMove, "vdrname", json_string(moving.vdrName.c_str()));
+         json_array_append_new(oMoving, oMove);
+      }
+
       auto proposal = proposals.find(i);
 
       json_object_set_new(oData, "vdruuid", json_string(conflict.vdrUuid.c_str()));
@@ -2928,6 +2942,7 @@ int cEpgHttpd::doTimerConflicts(MHD_Connection* tcp, json_t* obj)
       json_object_set_new(oData, "timers", tccTimers2Json(conflict.timers));
       json_object_set_new(oData, "proposal", json_integer(proposal != proposals.end() ? proposal->second : -1));
       json_object_set_new(oData, "options", oOptions);
+      json_object_set_new(oData, "moving", oMoving);
       json_array_append_new(oConflicts, oData);
    }
 

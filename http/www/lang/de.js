@@ -182,6 +182,7 @@ export default {
             move: 'Verschieben',
             woken: 'wird geweckt',
             noProposal: 'Kein einzelner Timer löst den Konflikt',
+            moving: '$timer$ wird bereits nach $vdr$ verschoben, das löst den Konflikt',
             liveTuner: 'Kein Tuner für Live-TV frei',
             reasons: {
                 devices: 'VDR meldet keine Geräte',
