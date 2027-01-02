@@ -2406,15 +2406,10 @@ int cEpgHttpd::updateDoneCache()
       std::vector<std::string> keys;
       char state = timersDoneDb->getStrValue("STATE")[0];
 
-      doneKeysOf(timersDoneDb->getStrValue("COMPTITLE"), timersDoneDb->getStrValue("EPISODECOMPSHORTNAME"),
-                 timersDoneDb->getStrValue("COMPSHORTTEXT"), timersDoneDb->getStrValue("EPISODECOMPPARTNAME"),
-                 keys);
-
-      if (doneCacheNoRepeat.count(timersDoneDb->getIntValue("AUTOTIMERID")))
-      {
-         noRepeatKeys.insert(keys.begin(), keys.end());
-         keys.clear();
-      }
+      if (!doneCacheNoRepeat.count(timersDoneDb->getIntValue("AUTOTIMERID")))
+         doneKeysOf(timersDoneDb->getStrValue("COMPTITLE"), timersDoneDb->getStrValue("EPISODECOMPSHORTNAME"),
+                    timersDoneDb->getStrValue("COMPSHORTTEXT"), timersDoneDb->getStrValue("EPISODECOMPPARTNAME"),
+                    keys);
 
       keys.push_back(doneAiringKey(timersDoneDb->getStrValue("CHANNELID"), timersDoneDb->getIntValue("STARTTIME")));
 
@@ -2431,17 +2426,37 @@ int cEpgHttpd::updateDoneCache()
    {
       std::vector<std::string> keys;
 
-      if (doneCacheNoRepeat.count(timersDoneDb->getIntValue("AUTOTIMERID")))
-         continue;
-
       doneKeysOf(timersDoneDb->getStrValue("COMPTITLE"), timersDoneDb->getStrValue("EPISODECOMPSHORTNAME"),
                  timersDoneDb->getStrValue("COMPSHORTTEXT"), timersDoneDb->getStrValue("EPISODECOMPPARTNAME"),
                  keys);
+
+      if (doneCacheNoRepeat.count(timersDoneDb->getIntValue("AUTOTIMERID")))
+      {
+         noRepeatKeys.insert(keys.begin(), keys.end());
+         continue;
+      }
 
       add(keys, timersDoneDb->getStrValue("STATE")[0]);
    }
 
    selectDoneRulesKeys->freeResult();
+
+   // the recording exists regardless of the state of the done entry (e.g. incomplete)
+
+   timersDoneDb->clear();
+
+   for (int f = selectNoRepeatDones->find(); f; f = selectNoRepeatDones->fetch())
+   {
+      std::vector<std::string> keys;
+
+      doneKeysOf(timersDoneDb->getStrValue("COMPTITLE"), timersDoneDb->getStrValue("EPISODECOMPSHORTNAME"),
+                 timersDoneDb->getStrValue("COMPSHORTTEXT"), timersDoneDb->getStrValue("EPISODECOMPPARTNAME"),
+                 keys);
+
+      noRepeatKeys.insert(keys.begin(), keys.end());
+   }
+
+   selectNoRepeatDones->freeResult();
 
    // existing recordings
 

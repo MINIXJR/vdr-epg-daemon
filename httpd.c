@@ -1143,6 +1143,25 @@ int cEpgHttpd::initDb()
                               searchtimerDb->getField("REPEATFIELDS")->getDbName());
 
    status += selectNoRepeatCheck->prepare();
+
+   // select comptitle, compshorttext, episodecompshortname, episodecomppartname
+   //   from timersdone
+   //   where autotimerid in (select id from searchtimers where ifnull(repeatfields, 0) = 0)
+
+   selectNoRepeatDones = new cDbStatement(timersDoneDb);
+
+   selectNoRepeatDones->build("select ");
+   selectNoRepeatDones->bind("COMPTITLE", cDBS::bndOut);
+   selectNoRepeatDones->bind("COMPSHORTTEXT", cDBS::bndOut, ", ");
+   selectNoRepeatDones->bind("EPISODECOMPSHORTNAME", cDBS::bndOut, ", ");
+   selectNoRepeatDones->bind("EPISODECOMPPARTNAME", cDBS::bndOut, ", ");
+   selectNoRepeatDones->build(" from %s where %s in (select %s from %s where ifnull(%s, 0) = 0)", timersDoneDb->TableName(),
+                              timersDoneDb->getField("AUTOTIMERID")->getDbName(),
+                              searchtimerDb->getField("ID")->getDbName(), searchtimerDb->TableName(),
+                              searchtimerDb->getField("REPEATFIELDS")->getDbName());
+
+   status += selectNoRepeatDones->prepare();
+
    // select title, shorttext, episodecompshortname, episodecomppartname, channelid, eventid
    //   from recordinglist
    //   where (state not in ('D','R') or state is null)
@@ -1604,6 +1623,7 @@ int cEpgHttpd::exitDb()
    delete selectDoneRulesVersion;    selectDoneRulesVersion = 0;
    delete selectDoneRulesKeys;       selectDoneRulesKeys = 0;
    delete selectNoRepeatCheck;       selectNoRepeatCheck = 0;
+   delete selectNoRepeatDones;       selectNoRepeatDones = 0;
    delete selectRecordingKeys;       selectRecordingKeys = 0;
    delete selectRecordingVersion;    selectRecordingVersion = 0;
    delete selectActiveVdrs;          selectActiveVdrs = 0;

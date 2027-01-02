@@ -431,6 +431,7 @@ class cEpgHttpd : public cFrame, public cWebTools, public cSystemNotification
       cDbStatement* selectDoneRulesKeys {};
       cDbStatement* selectDoneRulesVersion {};
       cDbStatement* selectNoRepeatCheck {};
+      cDbStatement* selectNoRepeatDones {};
       cDbStatement* selectAllLogos {};
       cDbStatement* selectLogosById {};
       cDbStatement* selectAllLogoSel {};
