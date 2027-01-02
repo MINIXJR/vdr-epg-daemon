@@ -1,5 +1,5 @@
 CREATE VIEW eventsview as select cnt_useid useid, cnt_eventid eventid, cnt_channelid channelid, cnt_source source, all_updsp updsp, cnt_updflg updflg, cnt_delflg delflg, cnt_fileref fileref, cnt_tableid tableid, cnt_version version, sub_title title,
-case when sub_shorttext is null then
+case when sub_shorttext is null or sub_compshorttext = sub_comptitle then
  concat(
   case when length(ifnull(sub_genre,'')) > 0 then sub_genre else '' end,
   case when length(ifnull(sub_genre,'')) > 0 and length(ifnull(sub_country,'')) + length(ifnull(sub_year,'')) > 0 then ' (' else '' end,
@@ -51,7 +51,7 @@ concat(
    concat(
     case when sub_txtrating is Null and sub_shortreview is null then '' else '||Bewertung: ' end,
     case when sub_txtrating is null then '' else sub_txtrating end,
-    case when sub_txtrating is Null or sub_shortreview is null then '' else ', ' end,
+    case when sub_txtrating is Null or sub_txtrating = '' or sub_shortreview is null then '' else ', ' end,
     case when sub_shortreview is Null then '' else sub_shortreview end,
     case when sub_topic is Null then '' else concat('||','Thema: ',sub_topic) end,
     case when sub_longdescription is Null then '' else concat('||',sub_longdescription) end,

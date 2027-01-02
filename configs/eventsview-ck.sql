@@ -24,7 +24,7 @@ concat(
     case when sub_shortdescription is Null then '' else concat('||',sub_shortdescription) end,
     case when sub_txtrating is Null and sub_shortreview is null then '' else '||' end,
     case when sub_txtrating is null then '' else sub_txtrating end,
-    case when sub_txtrating is Null or sub_shortreview is null then '' else ', ' end,
+    case when sub_txtrating is Null or sub_txtrating = '' or sub_shortreview is null then '' else ', ' end,
     case when sub_shortreview is Null then '' else sub_shortreview end,
     case when sub_tipp is Null and sub_rating is Null then '' else '||' end,
     case when sub_tipp is Null then '' else concat('|[',sub_tipp,']') end,

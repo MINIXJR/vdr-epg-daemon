@@ -4,7 +4,7 @@
  * -----------------------------------
  */
 
-#define _VERSION     "1.4.57"
+#define _VERSION     "1.4.58"
 #define VERSION_DATE "02.01.2027"
 #define DB_API       9
 
@@ -16,6 +16,11 @@
 
 /*
  * ------------------------------------
+
+2027-01-02: version 1.4.58 (horchi)
+   - Change: eventsview, short text is ignored if it is equal to the title
+   - Change: eventsview-horchi, DVB description added
+   - Bugfix: eventsview, needless comma in front of the short review
 
 2027-01-02: version 1.4.57 (horchi)
    - Bugfix: webif, overview, wrong time of the next EPG update while an update is running
